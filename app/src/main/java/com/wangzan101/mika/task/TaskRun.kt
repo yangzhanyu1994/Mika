@@ -1151,7 +1151,7 @@ class TaskRun(
                     if (phoneScreen.acquired && dispatcher?.surface != WEB) phone?.screen?.let { awaitUserPick(it, taskGate, w) }
                     if (taskGate.pass({ phoneScreen.acquired && dispatcher?.surface != WEB }, w))
                         throw com.wangzan101.mika.core.gate.ScreenRecoveryRequired()
-                }, knowledge = knowledge, sink = recordSink(registeredRecord), trace = trace, installedApps = { apps },
+                }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = recordSink(registeredRecord), trace = trace, installedApps = { apps },
                 // 选渠道用的事实:装了哪些 App、在 Mika 里登录过哪些网站、有没有内置浏览器
                 channelFacts = {
                     val registry = WebSites.registry(service)
@@ -1596,6 +1596,7 @@ class TaskRun(
             drafter = SkillDrafter(k.model),
             appDrafter = AppKnowledgeDrafter(k.light ?: k.model),
             appDrafts = memoryRuntime.appKnowledge(),
+            screenMaps = memoryRuntime.screenMaps(),
             ids = { UUID.randomUUID().toString() },
             autoApprove = env.evalHooks.autoApproveSkillDrafts,
             yieldToForeground = { while (service.hasActiveRuns()) delay(500) },
