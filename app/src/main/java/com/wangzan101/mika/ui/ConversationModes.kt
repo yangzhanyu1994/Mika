@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -45,6 +46,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
 import com.wangzan101.mika.ui.components.GeminiAuroraBackground
 import com.wangzan101.mika.ui.components.GeminiGreetingContent
+import com.wangzan101.mika.ui.components.GeminiSparkleIcon
+import com.wangzan101.mika.ui.components.GeminiThinkingIndicator
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -193,15 +196,18 @@ internal fun ResearchConversationScreen(
             }
         }
     }
+    val showEmptyAurora = stored.isEmpty() && working == null
+    val showThinkingAurora = working != null || routing
     PageBackground {
         Box(Modifier.fillMaxSize()) {
-            if (stored.isEmpty() && working == null) {
-                GeminiAuroraBackground(
-                    Modifier.matchParentSize(),
-                    isDark = c.isDark,
-                    reduceMotion = MikaTheme.reduceMotion,
-                )
-            }
+            GeminiAuroraBackground(
+                Modifier.matchParentSize(),
+                isDark = c.isDark,
+                reduceMotion = MikaTheme.reduceMotion,
+                visible = showEmptyAurora || showThinkingAurora,
+                intensity = if (showThinkingAurora) 1.18f else 1.0f,
+                verticalBias = if (showEmptyAurora) 0.44f else 0.86f,
+            )
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
                 val usage = rememberModeConversationUsage(app, id, loaded)
                 ConversationModeHeader(true, model, usage, onMode, onModel, onOpenDrawer, onNew,
@@ -254,6 +260,7 @@ internal fun ResearchConversationScreen(
                 },
                 onPickSpeech = onPickSpeech,
                 onVoiceCall = onVoiceCall,
+                thinking = showThinkingAurora,
                 draftKey = id,
                 sendEnabled = !routing && id?.let(pending::containsKey) != true,
             )
@@ -269,15 +276,12 @@ internal fun ResearchPendingReply(draft: ResearchDraft) {
         ResearchQuestion(draft.question, Modifier.align(Alignment.End))
         if (draft.text.isEmpty()) {
             val searching = draft.phase == ResearchPhase.Searching
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ResearchThinkingOrb(draft.phase.orbMotion)
-                Text(
-                    stringResource(if (searching) R.string.assistant_searching else R.string.assistant_thinking),
-                    style = MikaType.Caption, color = c.ink2,
-                )
-            }
+            GeminiThinkingIndicator(
+                label = stringResource(if (searching) R.string.assistant_searching else R.string.assistant_thinking),
+                reduceMotion = MikaTheme.reduceMotion,
+            )
         } else {
-            ResearchThinkingOrb(draft.phase.orbMotion, 20.dp)
+            GeminiSparkleIcon(Modifier.size(18.dp), reduceMotion = MikaTheme.reduceMotion)
             ResearchAnswer(draft.text, streaming = true)
         }
     }

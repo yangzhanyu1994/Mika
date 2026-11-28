@@ -448,16 +448,19 @@ fun ChatScreen(
     }
     val pinnedHeader = modeHeader != null
     val headerHeight = with(density) { topHeight.toDp() }
+    val showEmptyAurora = ui.exchanges.isEmpty() && ui.blocked == null && !transferDraft
+    val showThinkingAurora = ambient != AmbientMode.Idle
     PageBackground(ambient = ambient, reduceMotion = reduceMotion) {
         CompositionLocalProvider(LocalMessageMenu provides menuHost) {
             Box(Modifier.fillMaxSize()) {
-                if (ui.exchanges.isEmpty() && ui.blocked == null && !transferDraft) {
-                    GeminiAuroraBackground(
-                        Modifier.matchParentSize(),
-                        isDark = c.isDark,
-                        reduceMotion = reduceMotion,
-                    )
-                }
+                GeminiAuroraBackground(
+                    Modifier.matchParentSize(),
+                    isDark = c.isDark,
+                    reduceMotion = reduceMotion,
+                    visible = showEmptyAurora || showThinkingAurora,
+                    intensity = if (showThinkingAurora) 1.18f else 1.0f,
+                    verticalBias = if (showEmptyAurora) 0.44f else 0.86f,
+                )
                 LazyColumn(
                     Modifier.fillMaxSize()
                         .then(if (pinnedHeader) Modifier.padding(top = headerHeight).clipToBounds() else Modifier)
@@ -638,6 +641,7 @@ fun ChatScreen(
             onVoiceHolding = { voiceHolding = it },
             editRequest = editRequest,
             focusRequest = focusRequest,
+            thinking = showThinkingAurora,
             rotatingHintIds = if (!pinnedHeader && ui.exchanges.isEmpty() && ui.composer == ComposerMode.Idle) InputHints.home else emptyList(),
             personaBar = if (personas.isNotEmpty() || ui.personaId != null) {
                 {
@@ -1829,6 +1833,7 @@ internal fun Composer(
     /** 输入栏上方的人格 chip;为 null 时不显示。 */
     personaBar: (@Composable () -> Unit)? = null,
     onVoiceCall: (() -> Unit)? = null,
+    thinking: Boolean = false,
 ) {
     val c = MikaTheme.colors
     var fieldFocused by remember { mutableStateOf(false) }
@@ -1948,7 +1953,7 @@ internal fun Composer(
             GlassBar(
                 Modifier.fillMaxWidth().keepsKeyboard().geminiComposerGlow(
                     focused = fieldFocused,
-                    voiceActive = voiceHolding,
+                    voiceActive = voiceHolding || busy || thinking,
                     reduceMotion = reduceMotion,
                     isDark = c.isDark,
                     shape = MikaShapes.Composer,
