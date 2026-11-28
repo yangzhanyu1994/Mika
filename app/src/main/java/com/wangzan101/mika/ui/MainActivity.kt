@@ -590,10 +590,13 @@ private fun MikaRoot(
                 if (handedOff) false
                 else {
                     handedOff = true
-                    val sameChat = if (inPersonal) onOriginalScreen(conversationId) else
-                        nav.current == screen && personalChat == personalMode &&
+                    val sameChat = when {
+                        call != null -> call.active
+                        inPersonal -> onOriginalScreen(conversationId)
+                        else -> nav.current == screen && personalChat == personalMode &&
                             selectedChat == true &&
                             app.chat.ui.value.conversationId == id
+                    }
                     sameChat && sendToWork()
                 }
             }
@@ -606,9 +609,18 @@ private fun MikaRoot(
             return accepted
         }
 
-        if (call != null) return sendToWork()
+        if (call != null) {
+            val callTarget = com.wangzan101.mika.chat.routeVoiceCallRequest(
+                question,
+                skillMatch,
+                chatAvailable = store.configFor(ModelRole.Chat) != null,
+                searchAvailable = app.researchChat.canSearch(),
+            )
+            if (callTarget == ModelRole.Main) return sendToWork()
+            return if (submitChat(before.conversationId)) true else sendToWork()
+        }
         val knownRoute = if (skillMatch) ModelRole.Main else routeLiveWeather(question, app.researchChat.canSearch())
-        val target = knownRoute ?: if (call == null && app.researchChat.canDelegate()) ModelRole.Chat else run {
+        val target = knownRoute ?: if (app.researchChat.canDelegate()) ModelRole.Chat else run {
             val lastWork = withContext(Dispatchers.IO) {
                 val id = if (inPersonal) personalWorkId else before.conversationId
                 id?.let(app.conversations::turns)?.lastOrNull { !it.research && it.status in setOf("succeeded", "unverified") }
@@ -617,14 +629,14 @@ private fun MikaRoot(
         }
         val current = app.chat.ui.value
         if (!onOriginalScreen(before.conversationId) ||
-            ((fromVoice || call != null) && (current.input != before.input || current.composer != before.composer ||
+            (fromVoice && (current.input != before.input || current.composer != before.composer ||
                 current.attachments != before.attachments || current.quote != before.quote ||
                 current.sharedDraft != before.sharedDraft || current.importing))
         ) return false
 
         if (target == ModelRole.Main) return sendToWork()
         if (store.configFor(target) == null) {
-            if (call == null) openModeModels(target)
+            openModeModels(target)
             return false
         }
 

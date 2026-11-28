@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.Role
+import com.wangzan101.mika.ui.components.GeminiAuroraBackground
+import com.wangzan101.mika.ui.components.GeminiGreetingContent
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,35 +132,22 @@ internal fun ConversationModeHeader(
     if (showUsage) ConversationUsageSheet(conversationId, usage?.tokens) { showUsage = false }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConversationModeGuidance(chat: Boolean, onPrompt: (String) -> Unit) {
-    val c = MikaTheme.colors
-    val hour = remember { LocalTime.now().hour }
-    val prompts = if (chat) listOf(R.string.mode_chat_prompt1, R.string.mode_chat_prompt2, R.string.mode_chat_prompt3)
-        else listOf(R.string.mode_work_prompt1, R.string.mode_work_prompt2, R.string.mode_work_prompt3)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(ChatCopy.greeting(hour), style = MikaType.LargeTitle, color = c.ink, textAlign = TextAlign.Center)
-        Text(
-            stringResource(if (chat) R.string.mode_chat_description else R.string.mode_work_description),
-            color = c.ink2, style = MikaType.Body, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
+    val prompts = if (chat) {
+        listOf(
+            stringResource(R.string.mode_chat_prompt1),
+            stringResource(R.string.mode_chat_prompt2),
+            stringResource(R.string.mode_chat_prompt3),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            prompts.forEach { res ->
-                val prompt = stringResource(res)
-                Text(
-                    prompt, Modifier.clip(MikaShapes.Pill).background(c.surface).border(1.dp, c.hair, MikaShapes.Pill)
-                        .clickable(role = Role.Button) { onPrompt(prompt) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    color = c.ink2, style = MikaType.Caption, textAlign = TextAlign.Center,
-                )
-            }
-        }
+    } else {
+        listOf(
+            stringResource(R.string.mode_work_prompt1),
+            stringResource(R.string.mode_work_prompt2),
+            stringResource(R.string.mode_work_prompt3),
+        )
     }
+    GeminiGreetingContent(chat = chat, prompts = prompts, onPrompt = onPrompt)
 }
 
 @Composable
@@ -205,40 +194,48 @@ internal fun ResearchConversationScreen(
         }
     }
     PageBackground {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
-            val usage = rememberModeConversationUsage(app, id, loaded)
-            ConversationModeHeader(true, model, usage, onMode, onModel, onOpenDrawer, onNew,
-                title = id?.let(app.conversations::title), conversationId = id, reasoning = {
-                    ConversationReasoning(app.providers, com.wangzan101.mika.core.model.ModelRole.Chat)
-                })
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
-                state = scroll,
-                reverseLayout = true,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
-            ) {
-                if (working != null) item {
-                    ResearchPendingReply(working)
-                }
-                if (stored.isEmpty() && working == null) item {
-                    Box(Modifier.fillParentMaxHeight().fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        ConversationModeGuidance(true) { draft = it }
+        Box(Modifier.fillMaxSize()) {
+            if (stored.isEmpty() && working == null) {
+                GeminiAuroraBackground(
+                    Modifier.matchParentSize(),
+                    isDark = c.isDark,
+                    reduceMotion = MikaTheme.reduceMotion,
+                )
+            }
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
+                val usage = rememberModeConversationUsage(app, id, loaded)
+                ConversationModeHeader(true, model, usage, onMode, onModel, onOpenDrawer, onNew,
+                    title = id?.let(app.conversations::title), conversationId = id, reasoning = {
+                        ConversationReasoning(app.providers, com.wangzan101.mika.core.model.ModelRole.Chat)
+                    })
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                    state = scroll,
+                    reverseLayout = true,
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Top),
+                ) {
+                    if (working != null) item {
+                        ResearchPendingReply(working)
                     }
-                }
-                items(stored.asReversed()) { turn ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (turn.userText.isNotBlank()) ResearchQuestion(turn.userText, Modifier.align(Alignment.End))
-                        if (turn.outcome.isNotBlank()) {
-                            ResearchResultCard(app, id, turn, onShare = { share = ShareRequest(turn.userText, turn.outcome) })
+                    if (stored.isEmpty() && working == null) item {
+                        Box(Modifier.fillParentMaxHeight().fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            ConversationModeGuidance(true) { draft = it }
                         }
-                        if (turn.status == "succeeded" && turn.userText.isNotBlank() && turn.outcome.isNotBlank()) {
-                            TextButton(onClick = { onTransfer(turn) }) {
-                                Text(stringResource(R.string.mode_transfer), color = c.accent)
+                    }
+                    items(stored.asReversed()) { turn ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (turn.userText.isNotBlank()) ResearchQuestion(turn.userText, Modifier.align(Alignment.End))
+                            if (turn.outcome.isNotBlank()) {
+                                ResearchResultCard(app, id, turn, onShare = { share = ShareRequest(turn.userText, turn.outcome) })
+                            }
+                            if (turn.status == "succeeded" && turn.userText.isNotBlank() && turn.outcome.isNotBlank()) {
+                                TextButton(onClick = { onTransfer(turn) }) {
+                                    Text(stringResource(R.string.mode_transfer), color = c.accent)
+                                }
                             }
                         }
                     }
                 }
-            }
             Composer(
                 modifier = Modifier,
                 text = draft,
@@ -260,6 +257,7 @@ internal fun ResearchConversationScreen(
                 draftKey = id,
                 sendEnabled = !routing && id?.let(pending::containsKey) != true,
             )
+            }
         }
     }
 }

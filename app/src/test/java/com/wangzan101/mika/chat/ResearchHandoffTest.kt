@@ -17,5 +17,7 @@ class ResearchHandoffTest {
         assertFalse(replyNeedsWork("帮我发消息", "用户取消了这次操作"))
         assertFalse(replyNeedsWork("帮我付款", "这个请求被安全策略拒绝"))
         assertFalse(replyNeedsWork("怎么看日历", "聊天模式无法操作你的手机，请切换到工作模式"))
+        assertTrue(replyNeedsWork("帮我给张三发微信", "抱歉，我无法直接打开微信帮您发送消息。"))
+        assertTrue(replyNeedsWork("看看我的日程", "我不能访问你的本地日历数据。"))
     }
 }

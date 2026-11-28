@@ -346,9 +346,27 @@ class TaskRun(
     fun resume() {
         val g = gate ?: return
         val wasOnPage = g.userOnPagePending
+        val wasMovedAway = g.movedAwayPending
         g.resume()
         // 用户在页面上操作的那种暂停:循环可能还没走到关卡(还在想),按它此刻的状态重新显示,不再写着暂停
         if (wasOnPage) loop?.state?.value?.takeIf { it is TaskState.Running }?.let(::publish)
+        if (wasMovedAway) {
+            scope.launch {
+                val ok = try {
+                    g.recoverMovedAway()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (ok) {
+                    loop?.state?.value?.takeIf { it is TaskState.Running }?.let(::publish)
+                } else {
+                    val why = if (!g.isShellAvailable) TaskGate.SHELL_DOWN else TaskGate.MOVE_BACK_FAILED
+                    publish(TaskState.Held(TaskGate.paused(why)))
+                }
+            }
+        }
     }
     fun takeOver(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handOver(waitKey) } } }
     fun handBack(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handBack(waitKey) } } }
@@ -892,8 +910,16 @@ class TaskRun(
                     })
                 },
             ) {
-                val t = phone?.screen?.target?.value
-                t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
+                val s = phone?.screen
+                val t = s?.target?.value
+                val moved = t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
+                if (moved) true
+                else if (s != null && t != null && t.packageName.isNotBlank()) {
+                    val relaunched = if (t.userId >= 0) s.openAppCopy(t.packageName, t.userId, cold = false)
+                        else s.openApp(t.packageName, cold = false)
+                    relaunched is com.wangzan101.mika.core.uistate.ActionResult.Ok &&
+                        relaunched.opened == null && relaunched.chooser == null
+                } else false
             }
             gate = taskGate
             val registeredRecord = openRunRecord(onStore = { runStore = it }, onRecord = { record = it })

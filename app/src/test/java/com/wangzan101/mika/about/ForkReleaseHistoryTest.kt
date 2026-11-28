@@ -37,14 +37,14 @@ class ForkReleaseHistoryTest {
     @Test fun bundledHistoryKeepsTheNewestNotesAndOlderEntries() {
         val source = File("src/main/assets/fork-release-history.md").readText()
         val history = ForkReleaseHistory.parse(source)
-        assertTrue(history.size >= 5)
-        assertEquals("0.2.29", history.first().version)
+        assertTrue(history.size >= 6)
+        assertEquals("0.2.30", history.first().version)
+        assertTrue(history.any { it.version == "0.2.29" })
         assertTrue(history.any { it.version == "0.2.28" })
-        assertTrue(history.any { it.version == "0.2.27" })
         assertTrue(history.any { it.version == "0.2.14" })
         val notes = history.first().notes
-        assertTrue(notes.contains("页面地图"))
-        assertTrue(notes.contains("任务收尾"))
+        assertTrue(notes.contains("继续"))
+        assertTrue(notes.contains("问候页"))
         assertFalse(notes.contains("do_steps"))
     }
 }

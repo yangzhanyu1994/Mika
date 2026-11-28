@@ -70,4 +70,17 @@ class ConversationRouterTest {
         assertFalse(requestsWorkHandoff(listOf(search), allowed = true))
         assertFalse(requestsWorkHandoff(listOf(request), allowed = false))
     }
+
+    @Test fun voiceCallPrefersFastChatAndReservesDirectWorkForExplicitPhoneTasks() {
+        for (q in listOf("解释一下什么是动态配色", "明天去苏州的高铁有哪些", "怎么在微信里撤回消息", "帮我写个请假条")) {
+            assertEquals(q, ModelRole.Chat, routeVoiceCallRequest(q, skillMatch = false, chatAvailable = true, searchAvailable = true))
+        }
+        for (q in listOf("帮我锁车", "打开微信给张三发消息", "查一下我今天的日程", "现在几点了", "我在哪")) {
+            assertEquals(q, ModelRole.Main, routeVoiceCallRequest(q, skillMatch = false, chatAvailable = true, searchAvailable = true))
+        }
+        assertEquals(ModelRole.Chat, routeVoiceCallRequest("北京今天天气怎么样", skillMatch = false, chatAvailable = true, searchAvailable = true))
+        assertEquals(ModelRole.Main, routeVoiceCallRequest("我附近天气如何", skillMatch = false, chatAvailable = true, searchAvailable = true))
+        assertEquals(ModelRole.Main, routeVoiceCallRequest("解释一下什么是动态配色", skillMatch = true, chatAvailable = true, searchAvailable = true))
+        assertEquals(ModelRole.Main, routeVoiceCallRequest("解释一下什么是动态配色", skillMatch = false, chatAvailable = false, searchAvailable = true))
+    }
 }

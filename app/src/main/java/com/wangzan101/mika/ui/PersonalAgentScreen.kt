@@ -243,6 +243,13 @@ internal fun PersonalAgentScreen(
                 if (pending != null && (pending.reportedTokens == null || pending.usageIncomplete)) 1 else 0,
         ))
         Box(Modifier.weight(1f).fillMaxWidth().voiceDim(voiceHolding, reduceMotion)) {
+            if (showGuide) {
+                com.wangzan101.mika.ui.components.GeminiAuroraBackground(
+                    Modifier.matchParentSize(),
+                    isDark = c.isDark,
+                    reduceMotion = reduceMotion,
+                )
+            }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("personal-timeline"),
                 contentPadding = PaddingValues(horizontal = MikaSpace.Page, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {

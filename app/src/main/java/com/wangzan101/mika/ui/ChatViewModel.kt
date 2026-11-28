@@ -1625,7 +1625,11 @@ class ChatViewModel(
         }
         liveIndex = -1
     }
-    fun resume() = act({ actions.resume() }) { actions.resumeIn(it) }
+    fun resume() {
+        val id = _ui.value.conversationId
+        if (id != null && id in activeConversations.value) actions.resumeIn(id)
+        else act({ actions.resume() }) { actions.resumeIn(it) }
+    }
     fun takeOver() = act({ actions.takeOver() }) { actions.takeOverIn(it) }
     fun handBack() = act({ actions.handBack() }) { actions.handBackIn(it) }
     fun finishedMyself() = act({ actions.finishedMyself() }) { actions.finishedMyselfIn(it) }
