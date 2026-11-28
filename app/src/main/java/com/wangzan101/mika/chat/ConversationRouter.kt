@@ -20,6 +20,59 @@ internal suspend fun routeConversation(
 ): ModelRole = if (isWhereAmI(question)) ModelRole.Main
     else classifyConversation(question, providers, lastWork = lastWork) ?: ModelRole.Chat
 
+/** 语音通话内默认先走聊天模式快速回复；仅明确要求本地设备/App 操作时直接进工作模式，否则交给聊天按需自动转工作。 */
+internal fun routeVoiceCallRequest(
+    question: String,
+    skillMatch: Boolean,
+    chatAvailable: Boolean,
+    searchAvailable: Boolean,
+): ModelRole {
+    if (!chatAvailable || skillMatch) return ModelRole.Main
+    routeLiveWeather(question, searchAvailable)?.let { return it }
+    if (isDirectDeviceTask(question)) return ModelRole.Main
+    return ModelRole.Chat
+}
+
+internal fun isDirectDeviceTask(question: String): Boolean {
+    val text = question.trim()
+    if (text.isEmpty() || text.length > 160) return false
+    if (voiceInformational.containsMatchIn(text)) return false
+    if (isWhereAmI(text)) return true
+    return voiceLocalTime.containsMatchIn(text) ||
+        voicePersonalData.containsMatchIn(text) ||
+        voiceDirectAction.containsMatchIn(text) ||
+        voiceEnglishAction.containsMatchIn(text)
+}
+
+private val voiceInformational = Regex(
+    "(?:怎么|如何|怎样|为什么|啥叫|什么是|解释|翻译|介绍|科普|举例|写(?:一篇|一个|一段|封)|总结|概括|对比|区别|假如|如果|「|」|『|』)|" +
+        "\\b(?:how to|how (?:do|can) (?:I|you)|why|explain|translate|what is|summarize|compare)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private val voiceLocalTime = Regex(
+    "(?:现在几点|几点了|报一下时|现在是什么时间|今天几号|今天星期几|今天周几)",
+)
+
+private val voicePersonalData = Regex(
+    "(?:(?:查|看|看看|读|读取|帮我查|帮我看).{0,8}(?:我的|今天(?:的)?|明天(?:的)?)(?:日程|日历|安排|备忘|待办|通知|消息))|" +
+        "(?:(?:设|定|建|加|取消|删除)(?:一个|个)?(?:闹钟|提醒)|提醒我)",
+)
+
+private val voiceDirectAction = Regex(
+    "(?:(?:给|向|帮我给|帮我向).{1,16}(?:发微信|发消息|发短信|打电话|拨打|回电话))|" +
+        "(?:(?:发微信|发短信|打电话|拨号)(?:给)?)|" +
+        "(?:(?:打开|启动|打开一下|切换到|关掉|关闭)(?:手机上的|我的)?[\\p{IsHan}A-Za-z0-9_-]{1,16}(?:应用|软件|App|微信|支付宝|淘宝|京东|美团|抖音|高德|百度|设置|蓝牙|无线|Wi-?Fi|热点|奥迪|奥智联|飞书)?$)|" +
+        "^(?:帮我|替我|麻烦|请)?(?:锁车|解锁|查车况|看车况|看下车|导航到|导航去)",
+    RegexOption.IGNORE_CASE,
+)
+
+private val voiceEnglishAction = Regex(
+    "\\b(?:open|launch|close|turn on|turn off)\\s+(?:the\\s+)?(?:app|settings|wi-?fi|bluetooth|wechat)\\b|" +
+        "\\b(?:call|text|message)\\s+\\w+",
+    RegexOption.IGNORE_CASE,
+)
+
 /** A direct “where am I” question. Weather and nearby-search wording stay on their own routes. */
 internal fun isWhereAmI(question: String): Boolean {
     val text = question.trim()

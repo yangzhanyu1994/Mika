@@ -152,9 +152,12 @@ import com.wangzan101.mika.ui.components.MikaCard
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.PageBackground
 import com.wangzan101.mika.ui.components.AmbientMode
+import com.wangzan101.mika.ui.components.GeminiAuroraBackground
+import com.wangzan101.mika.ui.components.GeminiSparkleIcon
 import com.wangzan101.mika.ui.components.TopBar
 import com.wangzan101.mika.ui.components.cardSurface
 import com.wangzan101.mika.ui.components.floatShadow
+import com.wangzan101.mika.ui.components.geminiComposerGlow
 import com.wangzan101.mika.ui.components.glassSource
 import com.wangzan101.mika.ui.components.rememberGlassBackdrop
 import com.wangzan101.mika.ui.theme.MikaIcons
@@ -447,20 +450,28 @@ fun ChatScreen(
     val headerHeight = with(density) { topHeight.toDp() }
     PageBackground(ambient = ambient, reduceMotion = reduceMotion) {
         CompositionLocalProvider(LocalMessageMenu provides menuHost) {
-            LazyColumn(
-                Modifier.fillMaxSize()
-                    .then(if (pinnedHeader) Modifier.padding(top = headerHeight).clipToBounds() else Modifier)
-                    .behindMenu(menuOpen) { lift.value }.voiceDim(voiceHolding, reduceMotion)
-                    .glassSource(backdrop).testTag("chat-list"),
-                state = listState,
-                contentPadding = with(density) {
-                    PaddingValues(
-                        start = 16.dp, end = 16.dp,
-                        top = if (pinnedHeader) 4.dp else headerHeight + 4.dp,
-                        bottom = composerHeight.toDp() + 12.dp,
+            Box(Modifier.fillMaxSize()) {
+                if (ui.exchanges.isEmpty() && ui.blocked == null && !transferDraft) {
+                    GeminiAuroraBackground(
+                        Modifier.matchParentSize(),
+                        isDark = c.isDark,
+                        reduceMotion = reduceMotion,
                     )
-                },
-            ) {
+                }
+                LazyColumn(
+                    Modifier.fillMaxSize()
+                        .then(if (pinnedHeader) Modifier.padding(top = headerHeight).clipToBounds() else Modifier)
+                        .behindMenu(menuOpen) { lift.value }.voiceDim(voiceHolding, reduceMotion)
+                        .glassSource(backdrop).testTag("chat-list"),
+                    state = listState,
+                    contentPadding = with(density) {
+                        PaddingValues(
+                            start = 16.dp, end = 16.dp,
+                            top = if (pinnedHeader) 4.dp else headerHeight + 4.dp,
+                            bottom = composerHeight.toDp() + 12.dp,
+                        )
+                    },
+                ) {
                 if (transferDraft && input.isNotBlank() && ui.composer == ComposerMode.Idle) {
                     item("transfer-draft") {
                         MikaCard(Modifier.padding(bottom = 12.dp)) {
@@ -521,6 +532,7 @@ fun ChatScreen(
                             CardButton(stringResource(R.string.chat_go_settings), primary = true, onClick = { vm.dismissBlocked(); openSettings() })
                         }
                     }
+                }
                 }
             }
         }
@@ -882,9 +894,16 @@ private fun LazyListState.nearTail(thresholdPx: Int): Boolean {
 @Composable
 private fun HomeGreeting(conversation: String?) {
     val c = MikaTheme.colors
+    val reduceMotion = MikaTheme.reduceMotion
     val hour = remember(conversation) { LocalTime.now().hour }
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 52.dp)) {
-        Text(ChatCopy.greeting(hour), style = MikaType.LargeTitle, color = c.ink)
+    val titleBrush = remember(c) {
+        if (c.isDark) Brush.linearGradient(listOf(Color(0xFFF5F7FC), Color(0xFFDCE7FF), Color(0xFFC2B0FA)))
+        else Brush.linearGradient(listOf(c.ink, Color(0xFF2857C5), Color(0xFF6B4AB8)))
+    }
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 48.dp)) {
+        GeminiSparkleIcon(Modifier.size(20.dp), reduceMotion = reduceMotion)
+        Spacer(Modifier.height(10.dp))
+        Text(ChatCopy.greeting(hour), style = MikaType.LargeTitle.copy(brush = titleBrush))
         Text(ChatCopy.EMPTY_PROMPT, Modifier.padding(top = 6.dp), style = EmptyLead, color = c.ink2)
     }
 }
@@ -1926,7 +1945,16 @@ internal fun Composer(
                 VoiceFloat(vh, vState, title, backdrop, reduceMotion, thinkVoiceMotion)
             }
             Box(Modifier.fillMaxWidth()) {
-            GlassBar(Modifier.fillMaxWidth().keepsKeyboard(), backdrop) {
+            GlassBar(
+                Modifier.fillMaxWidth().keepsKeyboard().geminiComposerGlow(
+                    focused = fieldFocused,
+                    voiceActive = voiceHolding,
+                    reduceMotion = reduceMotion,
+                    isDark = c.isDark,
+                    shape = MikaShapes.Composer,
+                ),
+                backdrop,
+            ) {
                 if (showAttach) {
                     val label = if (panel == Panel.Open) AttachCopy.CLOSE else AttachCopy.ADD
                     val blockedHint = stringResource(R.string.attach_blocked_running)

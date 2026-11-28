@@ -258,7 +258,8 @@ internal class ResearchChat(
             "If asked to do so, suggest switching to Work. Never claim you took a phone action. " + REPLY_STYLE
         private const val ADAPTIVE_SYSTEM = """
 You are Mika. Answer in the user's language. Use web_search when available for public information.
-When a requested task needs the work assistant, hand it off instead of asking the user to switch modes.
+Answer normal questions, explanations, drafts, advice, and general conversation directly and fast in Chat without unnecessary handoffs.
+When a requested task needs the work assistant, call request_work immediately instead of explaining that you cannot do it.
 Hand off before replying when the user asks you to do something that requires their phone,
 an app-specific workflow, personalized app results, private data, or performing an action.
 This includes read-only checks, such as “我想买点水果帮我看看美团附近水果店” or “帮我看看我的日历”.
@@ -305,14 +306,30 @@ private val deviceCapability = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+private val selfIncapability = Regex(
+    "(?:我(?:无法|不能|没办法|做不到|暂不支持)|无法直接|不能直接|不支持直接|" +
+        "\\bI\\s+(?:can't|cannot|am unable to|don't have access to)\\b)",
+    RegexOption.IGNORE_CASE,
+)
+
+private val directActionCapability = Regex(
+    "(?:操作|控制)(?:你的|这部|本地)?(?:手机|设备|应用|屏幕)|" +
+        "(?:打开|启动)(?:你的)?(?:手机|应用|软件|微信|App|设置)|" +
+        "(?:访问|读取|查看)(?:你的)?(?:本地)?(?:手机|设备|日历|通讯录|通知|位置|数据)|" +
+        "直接(?:发送|发微信|发消息|拨打|打电话|打开|执行)|" +
+        "\\b(?:operate|control|open|access|interact with)\\s+(?:your|the|this)\\s+(?:phone|device|apps?|calendar|contacts|messages)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
 /** Recognize a model's explicit mode handoff, including older models that answer in prose. */
 internal fun replyNeedsWork(question: String, answer: String): Boolean {
     if (informationalRequest.containsMatchIn(question.trim())) return false
     val text = answer.trim()
     if (text.equals(WORK_SIGNAL, ignoreCase = true)) return !question.contains(WORK_SIGNAL, ignoreCase = true)
     val opening = text.take(400)
-    return chatCapabilityLimit.containsMatchIn(opening) &&
-        (deviceCapability.containsMatchIn(opening) || switchToWork.containsMatchIn(text.take(800)))
+    return (chatCapabilityLimit.containsMatchIn(opening) &&
+        (deviceCapability.containsMatchIn(opening) || switchToWork.containsMatchIn(text.take(800)))) ||
+        (selfIncapability.containsMatchIn(opening) && directActionCapability.containsMatchIn(opening))
 }
 
 private const val WORK_HANDOFF = "request_work"

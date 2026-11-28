@@ -127,7 +127,7 @@ internal class VoiceCallRoute(
                     progress(VoiceCallProgress(
                         state.orbMotion,
                         (state as? TaskState.Running)?.mcpConnector,
-                        status = statusText(callWorkStatus(state) { it }),
+                        status = statusText(callWorkStatus(state, ::toolDisplayLabel)),
                     ))
                 }
             }
@@ -170,4 +170,19 @@ internal class VoiceCallRoute(
             task.cancel()
         }
     }
+}
+
+private fun toolDisplayLabel(tool: String): String = when (tool) {
+    "skill_read", "skill_search" -> "技能库"
+    "memory_search", "memory_save", "memory_edit" -> "记忆"
+    "knowledge_search", "knowledge_read" -> "知识库"
+    "phone_list_apps" -> "应用列表"
+    "phone_launch_app" -> "打开应用"
+    "phone_observe", "phone_list_elements" -> "读取屏幕"
+    "phone_tap", "tap" -> "点击界面"
+    "phone_type", "type" -> "输入内容"
+    "phone_swipe", "swipe", "scroll" -> "滑动屏幕"
+    "web_search" -> "网页搜索"
+    "web_read_page" -> "读取网页"
+    else -> tool.removePrefix("phone_").replace('_', ' ')
 }

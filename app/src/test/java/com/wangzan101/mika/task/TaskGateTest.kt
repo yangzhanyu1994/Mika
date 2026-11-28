@@ -344,4 +344,50 @@ class TaskGateTest {
         assertTrue(webPassed)
         coroutineContext.cancelChildren()
     }
+
+    @Test
+    fun recoverMovedAwayBeforeGateMovesBackOnceAndUnblocksPass() = runTest {
+        gate.onTaskMovedAway()
+        gate.resume()
+        assertTrue(gate.recoverMovedAway())
+        assertFalse(gate.movedAwayPending)
+        assertEquals(1, moveBackCalls)
+
+        reported.clear()
+        gate.pass { reported += it }
+        assertEquals(1, moveBackCalls)
+        assertEquals(listOf<TaskState?>(null), reported)
+    }
+
+    @Test
+    fun recoverMovedAwayReturnsFalseWhenMoveBackFailsThenSucceedsOnRetry() = runTest {
+        moveBackResult = false
+        gate.onTaskMovedAway()
+        gate.resume()
+        assertFalse(gate.recoverMovedAway())
+        assertTrue(gate.movedAwayPending)
+
+        moveBackResult = true
+        gate.resume()
+        assertTrue(gate.recoverMovedAway())
+        assertFalse(gate.movedAwayPending)
+        assertEquals(2, moveBackCalls)
+    }
+
+    @Test
+    fun concurrentRecoverMovedAwayAndPassOnlyCallsMoveBackOnce() = runTest {
+        gate.onTaskMovedAway()
+        var passed = false
+        launch { gate.pass { reported += it }; passed = true }
+        runCurrent()
+        assertFalse(passed)
+
+        gate.resume()
+        val recovered = gate.recoverMovedAway()
+        runCurrent()
+        assertTrue(recovered)
+        assertTrue(passed)
+        assertFalse(gate.movedAwayPending)
+        assertEquals(1, moveBackCalls)
+    }
 }

@@ -62,16 +62,21 @@ internal fun MikaVoiceCallDialog(
     fun show(progress: VoiceCallProgress) {
         work = progress
         val line = progress.status ?: return
-        if (lines.lastOrNull() != line) lines = (lines + line).takeLast(12)
+        val genericWorking = context.getString(R.string.mika_voice_call_status_working)
+        // 已展示具体工具进度后，过滤中间反复穿插的泛化「正在处理」，避免调试日志式刷屏
+        if (line == genericWorking && lines.isNotEmpty()) return
+        if (lines.lastOrNull() != line) lines = (lines + line).takeLast(2)
     }
     MikaVoiceCallDialog(
         config.credentialsConfigured, onConfigure, onDismiss, work, lines, keepInBackground = true,
         onType = { text -> typed.tryEmit(text) },
     ) { onConnected ->
         work = null
+        lines = emptyList()
         MikaVoiceCallService.withMicrophone(context.applicationContext) {
             MikaVoiceCall(context, runtime).run(onConnected, saveTranscript, greet = greet, onGreeted = onGreeted, typed = typed) { words ->
-                show(VoiceCallProgress(OrbMotion.Thinking, status = context.getString(R.string.mika_voice_call_status_working)))
+                lines = emptyList()
+                work = VoiceCallProgress(OrbMotion.Thinking)
                 try {
                     handle(words) { show(it) }
                 } finally {

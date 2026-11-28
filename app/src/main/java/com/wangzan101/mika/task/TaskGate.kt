@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * AgentLoop 在每个会改动屏幕的工具之前调用 [pass]。按先后检查:
@@ -36,6 +38,7 @@ class TaskGate(
     private val movedAway = MutableStateFlow(false)
     private val userOnPage = MutableStateFlow(false)
     private val resumes = MutableStateFlow(0)
+    private val moveBackMutex = Mutex()
     private var hasPassed = false
     /** 发现被挪走那一刻的点击计数:之后点的「继续」都算数,哪怕 Agent 还没走到 gate。 */
     @Volatile private var resumesAtMove = 0
@@ -63,6 +66,15 @@ class TaskGate(
         userOnPage.value = false
     }
 
+    /** 主动把被用户挪到主屏的应用移回虚拟屏，与 [pass] 串行互斥，避免重复移回。 */
+    suspend fun recoverMovedAway(): Boolean = moveBackMutex.withLock {
+        if (!movedAway.value) return@withLock true
+        if (!shellAvailable.value) return@withLock false
+        moveBack().also { if (it) movedAway.value = false }
+    }
+
+    val isShellAvailable: Boolean get() = shellAvailable.value
+
     suspend fun pass(phone: () -> Boolean = { true }, setWaiting: (TaskState?) -> Unit): Boolean {
         var recoveredMidRun = false
         while (true) {
@@ -78,8 +90,22 @@ class TaskGate(
                 }
                 onPhone && movedAway.value -> {
                     pauseUntilResume(MOVED_AWAY, setWaiting, seen = resumesAtMove)
-                    while (shellAvailable.value && !moveBack()) pauseUntilResume(MOVE_BACK_FAILED, setWaiting)
-                    if (shellAvailable.value) movedAway.value = false
+                    var moved = !movedAway.value
+                    if (!moved && shellAvailable.value) {
+                        moved = moveBackMutex.withLock {
+                            if (!movedAway.value) true
+                            else if (!shellAvailable.value) false
+                            else moveBack().also { if (it) movedAway.value = false }
+                        }
+                    }
+                    while (shellAvailable.value && !moved) {
+                        pauseUntilResume(MOVE_BACK_FAILED, setWaiting)
+                        moved = moveBackMutex.withLock {
+                            if (!movedAway.value) true
+                            else if (!shellAvailable.value) false
+                            else moveBack().also { if (it) movedAway.value = false }
+                        }
+                    }
                 }
                 locked.value -> {
                     recoveredMidRun = recoveredMidRun || (hasPassed && recoverUnlockFailure())
