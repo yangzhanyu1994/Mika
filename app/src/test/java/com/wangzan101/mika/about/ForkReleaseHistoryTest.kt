@@ -38,14 +38,14 @@ class ForkReleaseHistoryTest {
         val source = File("src/main/assets/fork-release-history.md").readText()
         val history = ForkReleaseHistory.parse(source)
         assertTrue(history.size >= 6)
-        assertEquals("0.2.32", history.first().version)
+        assertEquals("0.2.33", history.first().version)
+        assertTrue(history.any { it.version == "0.2.32" })
         assertTrue(history.any { it.version == "0.2.31" })
         assertTrue(history.any { it.version == "0.2.30" })
-        assertTrue(history.any { it.version == "0.2.29" })
         assertTrue(history.any { it.version == "0.2.14" })
         val notes = history.first().notes
-        assertTrue(notes.contains("软键盘"))
-        assertTrue(notes.contains("自动直达工作模式"))
+        assertTrue(notes.contains("零灰雾"))
+        assertTrue(notes.contains("流光极光"))
         assertFalse(notes.contains("do_steps"))
     }
 }
