@@ -242,14 +242,16 @@ internal fun PersonalAgentScreen(
             answers.count { it.usageIncomplete && it.reportedTokens != null } +
                 if (pending != null && (pending.reportedTokens == null || pending.usageIncomplete)) 1 else 0,
         ))
+        val showThinkingAurora = pending != null || thinking || ambient != AmbientMode.Idle
         Box(Modifier.weight(1f).fillMaxWidth().voiceDim(voiceHolding, reduceMotion)) {
-            if (showGuide) {
-                com.wangzan101.mika.ui.components.GeminiAuroraBackground(
-                    Modifier.matchParentSize(),
-                    isDark = c.isDark,
-                    reduceMotion = reduceMotion,
-                )
-            }
+            com.wangzan101.mika.ui.components.GeminiAuroraBackground(
+                Modifier.matchParentSize(),
+                isDark = c.isDark,
+                reduceMotion = reduceMotion,
+                visible = showGuide || showThinkingAurora,
+                intensity = if (showThinkingAurora) 1.18f else 1.0f,
+                verticalBias = if (showGuide) 0.44f else 0.86f,
+            )
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("personal-timeline"),
                 contentPadding = PaddingValues(horizontal = MikaSpace.Page, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,10 +302,11 @@ internal fun PersonalAgentScreen(
                 if (pending != null) item("research-pending") {
                     ResearchPendingReply(pending)
                 } else if (thinking) item("thinking") {
-                    Row(Modifier.padding(start = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThinkingDots(reduceMotion)
-                        Text(stringResource(R.string.capsule_thinking), style = MikaType.Caption, color = c.ink2)
-                    }
+                    com.wangzan101.mika.ui.components.GeminiThinkingIndicator(
+                        label = stringResource(R.string.capsule_thinking),
+                        modifier = Modifier.padding(start = 14.dp, top = 4.dp),
+                        reduceMotion = reduceMotion,
+                    )
                 }
                 item("bottom") { Spacer(Modifier.height(4.dp)) }
             }
@@ -327,6 +330,7 @@ internal fun PersonalAgentScreen(
             voiceAutoSend = true,
             onPickSpeech = onPickSpeech,
             onVoiceCall = onVoiceCall,
+            thinking = showThinkingAurora,
             onVoiceHolding = { voiceHolding = it },
             sendFromIme = true,
         )
