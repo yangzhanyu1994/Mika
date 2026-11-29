@@ -459,7 +459,7 @@ fun ChatScreen(
                     reduceMotion = reduceMotion,
                     visible = showEmptyAurora || showThinkingAurora,
                     intensity = if (showThinkingAurora) 1.18f else 1.0f,
-                    verticalBias = if (showEmptyAurora) 0.48f else 0.95f,
+                    verticalBias = if (showEmptyAurora) 0.49f else 0.92f,
                 )
                 LazyColumn(
                     Modifier.fillMaxSize()

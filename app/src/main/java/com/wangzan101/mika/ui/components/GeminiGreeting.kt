@@ -99,7 +99,7 @@ internal fun GeminiAuroraBackground(
         rememberInfiniteTransition(label = "gemini-aurora").animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(8400, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(6520, easing = LinearEasing), RepeatMode.Restart),
             label = "aurora-phase",
         ).value
     }
@@ -145,28 +145,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFallbackAurora(
     val y0 = h * verticalBias
     val minDim = minOf(w, h)
     val scale = intensity.coerceIn(0.65f, 1.5f)
-    val modeAlpha = if (isDark) 0.42f else 0.24f
-    val dx = sin(phase) * 0.14f
-    drawRect(
-        Brush.radialGradient(
-            listOf(GeminiBlue.copy(alpha = modeAlpha * 0.45f * scale), Color.Transparent),
-            center = Offset(w * (0.34f + dx), y0),
-            radius = w * 0.52f,
-        ),
-    )
-    drawRect(
-        Brush.radialGradient(
-            listOf(GeminiViolet.copy(alpha = modeAlpha * 0.40f * scale), Color.Transparent),
-            center = Offset(w * (0.68f - dx), y0 + minDim * 0.01f),
-            radius = w * 0.48f,
-        ),
-    )
+    val modeAlpha = if (isDark) 0.68f else 0.48f
     val waveSpecs = listOf(
-        floatArrayOf(0.036f, 1.0f, 0.2f, 0f),
-        floatArrayOf(0.030f, -1.0f, 2.3f, 0.015f),
+        floatArrayOf(0.052f, 1.0f, 0.2f, -0.010f),
+        floatArrayOf(0.044f, -1.0f, 2.3f, 0.012f),
     )
     val path = Path()
-    val steps = 36
+    val steps = 40
     for ((idx, spec) in waveSpecs.withIndex()) {
         val amp = minDim * spec[0] * scale
         val speed = spec[1]
@@ -176,7 +161,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFallbackAurora(
         for (i in 0..steps) {
             val t = i / steps.toFloat()
             val env = sin(t * PI).toFloat()
-            val yWave = sin(t * 2f * PI.toFloat() * 1.1f - phase * speed + offset) * amp * env
+            val yWave = sin(t * 2f * PI.toFloat() * 1.15f - phase * speed + offset) * amp * env
             val px = t * w
             val py = y0 + yShift + yWave
             if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
@@ -184,22 +169,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFallbackAurora(
         val c1 = GeminiPalette[idx % GeminiPalette.size]
         val c2 = GeminiPalette[(idx + 1) % GeminiPalette.size]
         val c3 = GeminiPalette[(idx + 2) % GeminiPalette.size]
-        val bloomBrush = Brush.horizontalGradient(
+        val haloBrush = Brush.horizontalGradient(
             0.0f to Color.Transparent,
-            0.16f to c1.copy(alpha = modeAlpha * 0.55f * scale),
-            0.52f to c2.copy(alpha = modeAlpha * 0.72f * scale),
-            0.84f to c3.copy(alpha = modeAlpha * 0.55f * scale),
+            0.14f to c1.copy(alpha = modeAlpha * 0.42f * scale),
+            0.52f to c2.copy(alpha = modeAlpha * 0.56f * scale),
+            0.86f to c3.copy(alpha = modeAlpha * 0.42f * scale),
             1.0f to Color.Transparent,
         )
+        val coreTint = if (isDark) Color(0xFFEAF7FF) else c2
         val coreBrush = Brush.horizontalGradient(
             0.0f to Color.Transparent,
-            0.12f to c1.copy(alpha = modeAlpha * 0.85f * scale),
-            0.50f to c2.copy(alpha = modeAlpha * 1.05f * scale),
-            0.88f to c3.copy(alpha = modeAlpha * 0.85f * scale),
+            0.10f to c1.copy(alpha = modeAlpha * 0.90f * scale),
+            0.50f to coreTint.copy(alpha = (modeAlpha * 1.12f * scale).coerceAtMost(0.95f)),
+            0.90f to c3.copy(alpha = modeAlpha * 0.90f * scale),
             1.0f to Color.Transparent,
         )
-        drawPath(path, bloomBrush, style = Stroke(width = 22.dp.toPx()))
-        drawPath(path, coreBrush, style = Stroke(width = 8.dp.toPx()))
+        drawPath(path, haloBrush, style = Stroke(width = 12.dp.toPx()))
+        drawPath(path, coreBrush, style = Stroke(width = 3.dp.toPx()))
     }
 }
 
@@ -444,15 +430,15 @@ private const val AURORA_AGSL = """
 
     float3 palette(float t, float dark) {
         float p = fract(t) * 4.0;
-        float3 d0 = float3(0.18, 0.86, 0.98);
-        float3 d1 = float3(0.32, 0.58, 1.00);
-        float3 d2 = float3(0.68, 0.48, 0.96);
-        float3 d3 = float3(0.95, 0.44, 0.66);
+        float3 d0 = float3(0.10, 0.88, 1.00);
+        float3 d1 = float3(0.24, 0.56, 1.00);
+        float3 d2 = float3(0.68, 0.44, 1.00);
+        float3 d3 = float3(0.98, 0.38, 0.68);
 
-        float3 l0 = float3(0.08, 0.72, 0.94);
-        float3 l1 = float3(0.22, 0.50, 0.98);
-        float3 l2 = float3(0.56, 0.36, 0.92);
-        float3 l3 = float3(0.88, 0.34, 0.64);
+        float3 l0 = float3(0.00, 0.66, 0.94);
+        float3 l1 = float3(0.14, 0.44, 0.98);
+        float3 l2 = float3(0.50, 0.26, 0.92);
+        float3 l3 = float3(0.88, 0.24, 0.58);
 
         float3 c0 = mix(l0, d0, dark);
         float3 c1 = mix(l1, d1, dark);
@@ -466,68 +452,60 @@ private const val AURORA_AGSL = """
         return col;
     }
 
-    float4 over(float4 top, float4 bottom) {
-        return top + bottom * (1.0 - top.a);
-    }
-
-    float4 auroraRibbon(
+    float4 evalBand(
         float x,
         float y,
         float aspectY,
         float ph,
         float waveScale,
+        float brightScale,
         float dark,
         float yShift,
         float amp1,
         float freq1,
-        float speed1,
+        float spd1,
         float off1,
         float amp2,
         float freq2,
-        float speed2,
+        float spd2,
         float off2,
-        float coreW,
-        float bloomW,
-        float flowSpeed,
+        float cw,
+        float hw,
         float colorShift,
-        float opacity
+        float power
     ) {
         float tau = 6.2831853;
         float pi = 3.14159265;
         float sEnv = max(sin(x * pi), 0.0001);
-        float env = pow(sEnv, 0.72);
-        float dEnv = 0.72 * pow(sEnv, -0.28) * pi * cos(x * pi);
-        float edge = smoothstep(0.0, 0.14, x) * smoothstep(1.0, 0.86, x);
+        float env = pow(sEnv, 0.65);
+        float dEnv = 0.65 * pow(sEnv, -0.35) * pi * cos(x * pi);
+        float edge = smoothstep(0.0, 0.09, x) * smoothstep(1.0, 0.91, x);
 
         float k1 = freq1 * tau;
         float k2 = freq2 * tau;
-        float theta1 = x * k1 - ph * speed1 + off1;
-        float theta2 = x * k2 + ph * speed2 + off2;
+        float th1 = x * k1 - ph * spd1 + off1;
+        float th2 = x * k2 + ph * spd2 + off2;
 
         float a1 = amp1 * waveScale;
         float a2 = amp2 * waveScale;
 
-        float raw = a1 * sin(theta1) + a2 * sin(theta2);
-        float dRaw = a1 * k1 * cos(theta1) + a2 * k2 * cos(theta2);
+        float raw = a1 * sin(th1) + a2 * sin(th2);
+        float dRaw = a1 * k1 * cos(th1) + a2 * k2 * cos(th2);
 
         float waveY = yShift + raw * env;
         float slope = (dRaw * env + raw * dEnv) * aspectY;
-        float d = (y - waveY) / sqrt(1.0 + slope * slope);
+        float d = abs(y - waveY) / sqrt(1.0 + slope * slope);
 
-        float coreArg = d / max(coreW, 0.003);
-        float bloomArg = d / max(bloomW, 0.01);
-        float core = exp(-(coreArg * coreArg));
-        float bloom = exp(-(bloomArg * bloomArg));
+        float core = pow(clamp(cw / (d + cw), 0.0001, 1.0), 2.2);
+        float halo = exp(-d / hw) * smoothstep(hw * 3.4, hw * 0.2, d);
 
-        float crest = 0.62 + 0.38 * cos(x * tau - ph * flowSpeed + off1);
-        float shimmer = 0.82 + 0.18 * sin(x * tau * 2.0 + ph * flowSpeed + off2);
+        float travel = 0.58 + 0.42 * cos(x * tau * 1.2 - ph * 2.0 + off1);
+        float glint = pow(max(0.0001, sin(x * tau - ph * 3.0 + off2)), 4.0);
+        float e = (core * 1.15 + halo * 0.65) * edge * (travel + glint * 0.35) * power * brightScale;
 
         float3 col = palette(x * 0.85 - ph / tau + colorShift, dark);
-        float3 glowTint = mix(col, float3(0.95, 0.99, 1.0), core * mix(0.18, 0.42, dark));
-
-        float energy = (core * 0.46 + bloom * 0.54) * edge * crest * shimmer * opacity;
-        float a = clamp(energy, 0.0, 0.86);
-        return float4(glowTint * a, a);
+        float coreOut = core * edge * (0.7 + glint * 0.5) * power * brightScale;
+        return float4(col * e, coreOut);
     }
 
     half4 main(float2 fragCoord) {
@@ -539,39 +517,37 @@ private const val AURORA_AGSL = """
         float aspectY = minDim / w;
 
         float waveScale = clamp(0.88 + (intensity - 1.0) * 0.45, 0.72, 1.38);
-        float brightScale = clamp(0.84 + (intensity - 1.0) * 0.36, 0.65, 1.24);
-        float tau = 6.2831853;
+        float brightScale = clamp(0.85 + (intensity - 1.0) * 0.35, 0.65, 1.25);
 
-        float bottomMix = clamp((verticalBias - 0.72) / 0.18, 0.0, 1.0);
-        float bottomMask = mix(1.0, smoothstep(-0.32, -0.04, y) * (1.0 - smoothstep(0.03, 0.12, y)), bottomMix);
+        float bottomMix = clamp((verticalBias - 0.72) / 0.16, 0.0, 1.0);
+        float bottomMask = mix(1.0, smoothstep(-0.28, -0.02, y) * (1.0 - smoothstep(0.04, 0.14, y)), bottomMix);
 
-        float dx = sin(phase) * 0.16;
-        float dy = cos(phase) * 0.025;
-        float2 p1 = float2((x - (0.34 + dx)) * 1.15, (y - dy) * 3.2);
-        float2 p2 = float2((x - (0.68 - dx)) * 1.15, (y + dy * 0.8) * 3.2);
-        float wash1 = exp(-dot(p1, p1));
-        float wash2 = exp(-dot(p2, p2));
-        float3 washCol1 = palette(0.15 - phase / tau, darkMode);
-        float3 washCol2 = palette(0.62 - phase / tau, darkMode);
-        float washAlpha1 = wash1 * mix(0.11, 0.24, darkMode) * brightScale * bottomMask;
-        float washAlpha2 = wash2 * mix(0.10, 0.21, darkMode) * brightScale * bottomMask;
+        float4 b1 = evalBand(x, y, aspectY, phase, waveScale, brightScale, darkMode,
+            -0.010, 0.056, 1.05, 1.0, 0.2, 0.020, 2.0, 1.0, 1.4,
+            0.0045, 0.0192, 0.04, 1.05);
+        float4 b2 = evalBand(x, y, aspectY, phase, waveScale, brightScale, darkMode,
+            0.012, 0.046, 1.25, -1.0, 2.3, 0.018, 2.2, 1.0, 0.6,
+            0.0038, 0.0160, 0.44, 1.00);
 
-        float4 acc = float4(washCol1 * washAlpha1 + washCol2 * washAlpha2, clamp(washAlpha1 + washAlpha2 * 0.8, 0.0, 0.36));
+        float3 sumLight = (b1.rgb + b2.rgb) * bottomMask;
+        float sumCore = (b1.a + b2.a) * bottomMask;
 
-        float rAlpha = mix(0.40, 0.82, darkMode) * brightScale;
-        float4 r1 = auroraRibbon(
-            x, y, aspectY, phase, waveScale, darkMode,
-            0.008, 0.038, 1.0, 1.0, 0.2, 0.016, 1.85, 1.0, 1.6,
-            0.016, 0.068, 1.0, 0.08, rAlpha * 0.88 * bottomMask
-        );
-        float4 r2 = auroraRibbon(
-            x, y, aspectY, phase, waveScale, darkMode,
-            -0.010, 0.032, 1.2, -1.0, 2.4, 0.014, 2.05, 1.0, 0.5,
-            0.014, 0.056, 2.0, 0.46, rAlpha * 0.94 * bottomMask
-        );
+        // 夜间模式：零灰雾 HDR 物理曝光发光 + 冰白高光光心
+        float3 rawDark = sumLight * 0.90 + float3(0.88, 0.96, 1.0) * min(sumCore * 0.46, 0.78);
+        float3 glow = float3(1.0) - exp(-rawDark);
+        float maxG = max(glow.r, max(glow.g, glow.b));
+        float darkA = clamp(maxG, 0.0, 0.96);
+        float3 darkPremul = glow * (darkA / max(maxG, 0.0001));
 
-        acc = over(r1, acc);
-        acc = over(r2, acc);
-        return half4(half3(acc.rgb), half(clamp(acc.a, 0.0, 1.0)));
+        // 白天模式：高饱和宝石色清透混合，外缘彻底衰减为 0 不脏白底
+        float peak = max(sumLight.r, max(sumLight.g, sumLight.b));
+        float3 jewelCol = sumLight / max(peak, 0.0001);
+        float3 lightCol = mix(jewelCol, float3(0.76, 0.90, 1.0), clamp(sumCore * 0.20, 0.0, 0.24));
+        float lightA = clamp(peak * 0.72 + sumCore * 0.22, 0.0, 0.86);
+        float3 lightPremul = lightCol * lightA;
+
+        float3 outRgb = mix(lightPremul, darkPremul, darkMode);
+        float outA = mix(lightA, darkA, darkMode);
+        return half4(half3(outRgb), half(outA));
     }
 """
