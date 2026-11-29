@@ -52,5 +52,9 @@ class IncomingCallTaskToolTest {
         dispatcher.execute(Part.ToolCall("2", "phone_call_incoming_task",
             """{"target":"快递员","say":"请放西门快递柜","minutes":1441}"""))
         assertNull(saved)
+        val defaulted = dispatcher.execute(Part.ToolCall("3", "phone_call_incoming_task",
+            """{"target":"顺丰快递员","say":"上门取件码1583"}"""))
+        assertEquals(JsonPrimitive(true), defaulted.content["ok"])
+        assertEquals(Triple("顺丰快递员", "上门取件码1583", 1440), saved)
     }
 }

@@ -20,18 +20,43 @@ internal suspend fun routeConversation(
 ): ModelRole = if (isWhereAmI(question)) ModelRole.Main
     else classifyConversation(question, providers, lastWork = lastWork) ?: ModelRole.Chat
 
-/** 语音通话内默认先走聊天模式快速回复；仅明确要求本地设备/App 操作时直接进工作模式，否则交给聊天按需自动转工作。 */
+/** 语音通话内默认先走聊天模式快速回复；仅明确要求本地设备/App 操作或来电交代时直接进工作模式，否则交给聊天按需自动转工作。 */
 internal fun routeVoiceCallRequest(
     question: String,
     skillMatch: Boolean,
     chatAvailable: Boolean,
     searchAvailable: Boolean,
 ): ModelRole {
-    if (!chatAvailable || skillMatch) return ModelRole.Main
+    if (!chatAvailable || skillMatch || isIncomingCallInstruction(question)) return ModelRole.Main
     routeLiveWeather(question, searchAvailable)?.let { return it }
     if (isDirectDeviceTask(question)) return ModelRole.Main
     return ModelRole.Chat
 }
+
+/** 识别来电代接/处理交代（如快递上门取件来电交代），确保零延迟直达工作模式而非停在聊天拒绝。 */
+internal fun isIncomingCallInstruction(question: String): Boolean {
+    val text = question.trim()
+    if (text.isEmpty() || text.length > 260) return false
+    if (callMetaQuestion.containsMatchIn(text)) return false
+    return incomingCallContext.containsMatchIn(text) && incomingCallDuty.containsMatchIn(text)
+}
+
+private val callMetaQuestion = Regex(
+    "^(?:(?:请问|请|帮我|告诉我)\\s*)?(?:怎么|如何|怎样|为什么|啥叫|什么是|解释|翻译|介绍)|" +
+        "^\\s*(?:how to|how (?:do|can) (?:I|you)|why|explain|translate|what is)\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+private val incomingCallContext = Regex(
+    "(?:接到电话|接电话|来电|打(?:来)?电话|电话响|电话打来|快递(?:员)?电话|外卖(?:员)?电话)",
+    RegexOption.IGNORE_CASE,
+)
+
+private val incomingCallDuty = Regex(
+    "(?:你来?处理|帮我(?:处理|接|接听|回复|说|告诉|传达|转告|沟通|交代)|替我(?:接|处理|说|沟通|对话)|" +
+        "代接|取件码|寄件码|放(?:在)?门口|放前台|放快递柜|驿站|上门取件|快递员|外卖员)",
+    RegexOption.IGNORE_CASE,
+)
 
 internal fun isDirectDeviceTask(question: String): Boolean {
     val text = question.trim()

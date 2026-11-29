@@ -56,8 +56,13 @@ class CallTaskStore internal constructor(
         validate(row)
         val before = mutable.value
         check(before.none { it.id == row.id && it.dialScheduleState == "dispatching" }) { "拨号正在执行，请稍后再编辑" }
-        val next = if (before.any { it.id == row.id }) before.map { if (it.id == row.id) row else it } else before + row
-        require(next.size <= MAX_TASKS) { "最多保存 $MAX_TASKS 条通话任务" }
+        val base = if (before.none { it.id == row.id } && before.size >= MAX_TASKS) {
+            val doneOldest = before.filter { it.statusAt(now()) == CallTaskStatus.DONE && it.dialScheduleState != "dispatching" }
+                .minByOrNull { it.endMs ?: it.dialAtMs ?: it.createdAtMs }
+            if (doneOldest != null) before.filterNot { it.id == doneOldest.id } else before
+        } else before
+        val next = if (base.any { it.id == row.id }) base.map { if (it.id == row.id) row else it } else base + row
+        require(next.size <= MAX_TASKS) { "最多保存 $MAX_TASKS 条通话任务，请先清理旧任务" }
         persist(next)
         return row
     }

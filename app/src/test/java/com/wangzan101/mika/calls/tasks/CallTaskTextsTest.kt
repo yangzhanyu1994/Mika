@@ -178,4 +178,44 @@ class CallTaskTextsTest {
         assertTrue(CallTaskTexts.isManagementRequest("把外卖电话交代改成放前台"))
         assertFalse(CallTaskTexts.isManagementRequest("外卖员来电时让他放前台"))
     }
+
+    @Test fun evictsOldestDoneTaskWhenAtCapacityPreservingActiveOnes() {
+        val memory = object : CallTaskBackend {
+            var raw: String? = null
+            override fun read() = raw
+            override fun write(value: String) = true.also { raw = value }
+        }
+        var nextId = 0
+        var clock = 10_000L
+        val store = CallTaskStore(memory, now = { clock }, newId = { "t${++nextId}" })
+        // 先写入 30 条已过期任务（endMs = 1000 < clock）
+        repeat(CallTaskStore.MAX_TASKS) { idx ->
+            store.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "旧$idx", "快递员",
+                startMs = 100L + idx, endMs = 1000L + idx, say = "旧交代$idx", createdAtMs = 100L + idx))
+        }
+        assertEquals(CallTaskStore.MAX_TASKS, store.snapshot().size)
+        // 新增一条活跃任务应自动淘汰最旧的已过期条目（t1）
+        val added = store.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "顺丰取件", "快递员",
+            startMs = clock, endMs = clock + 60_000L, say = "取件码1583"))
+        assertEquals(CallTaskStore.MAX_TASKS, store.snapshot().size)
+        assertTrue(store.snapshot().any { it.id == added.id })
+        assertFalse(store.snapshot().any { it.id == "t1" })
+
+        // 若全部为活跃任务，再溢出则应拒绝
+        clock = 200L
+        val activeOnly = CallTaskStore(object : CallTaskBackend {
+            var raw: String? = null
+            override fun read() = raw
+            override fun write(value: String) = true.also { raw = value }
+        }, now = { clock }, newId = { "a${++nextId}" })
+        repeat(CallTaskStore.MAX_TASKS) { idx ->
+            activeOnly.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "活$idx", "快递员",
+                startMs = 100L, endMs = 50_000L + idx, say = "活跃$idx"))
+        }
+        val err = runCatching {
+            activeOnly.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "溢出", "快递员",
+                startMs = 100L, endMs = 60_000L, say = "超额"))
+        }.exceptionOrNull()
+        assertTrue(err is IllegalArgumentException)
+    }
 }
