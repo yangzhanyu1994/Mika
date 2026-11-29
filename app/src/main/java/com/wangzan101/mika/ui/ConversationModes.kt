@@ -206,7 +206,7 @@ internal fun ResearchConversationScreen(
                 reduceMotion = MikaTheme.reduceMotion,
                 visible = showEmptyAurora || showThinkingAurora,
                 intensity = if (showThinkingAurora) 1.18f else 1.0f,
-                verticalBias = if (showEmptyAurora) 0.44f else 0.86f,
+                verticalBias = if (showEmptyAurora) 0.48f else 0.95f,
             )
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).imePadding()) {
                 val usage = rememberModeConversationUsage(app, id, loaded)

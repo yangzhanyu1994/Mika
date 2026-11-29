@@ -250,7 +250,7 @@ internal fun PersonalAgentScreen(
                 reduceMotion = reduceMotion,
                 visible = showGuide || showThinkingAurora,
                 intensity = if (showThinkingAurora) 1.18f else 1.0f,
-                verticalBias = if (showGuide) 0.44f else 0.86f,
+                verticalBias = if (showGuide) 0.48f else 0.95f,
             )
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("personal-timeline"),
                 contentPadding = PaddingValues(horizontal = MikaSpace.Page, vertical = 12.dp),

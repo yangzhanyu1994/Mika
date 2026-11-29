@@ -36,9 +36,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,10 +52,36 @@ import com.wangzan101.mika.ui.theme.MikaTheme
 /** 按 Markdown 显示一段回答；流式草稿用临时闭合的语法预览。 */
 private val LocalReportStyle = staticCompositionLocalOf { false }
 
+/** 为流式输出末尾至多 [tailCount] 个字符施加渐进透明度，让新涌出的文字柔和浮现且不切坏代理对。 */
+internal fun fadeTrailingText(
+    text: AnnotatedString,
+    baseColor: Color,
+    tailCount: Int = 10,
+): AnnotatedString {
+    val raw = text.text
+    if (raw.isEmpty() || tailCount <= 0) return text
+    val totalCodePoints = raw.codePointCount(0, raw.length)
+    val count = minOf(tailCount, totalCodePoints)
+    if (count <= 0) return text
+    val startOffset = raw.offsetByCodePoints(raw.length, -count)
+    return buildAnnotatedString {
+        append(text)
+        var offset = startOffset
+        for (i in 0 until count) {
+            val nextOffset = raw.offsetByCodePoints(offset, 1)
+            val t = if (count == 1) 0f else i.toFloat() / (count - 1).toFloat()
+            val alpha = (0.94f - 0.76f * t).coerceIn(0.18f, 0.94f)
+            addStyle(SpanStyle(color = baseColor.copy(alpha = alpha)), offset, nextOffset)
+            offset = nextOffset
+        }
+    }
+}
+
 @Composable
 fun MarkdownText(markdown: String, style: TextStyle, modifier: Modifier = Modifier, streaming: Boolean = false, reportStyle: Boolean = false) {
+    val streamingTail = streaming && !MikaTheme.reduceMotion
     MarkdownDocument(markdown, streaming, reportStyle) { blocks ->
-        MarkdownBlocks(blocks, style, modifier, gap = if (reportStyle) 16 else 8)
+        MarkdownBlocks(blocks, style, modifier, gap = if (reportStyle) 16 else 8, streamingTail = streamingTail)
     }
 }
 
@@ -85,18 +114,26 @@ internal fun MarkdownDocument(markdown: String, streaming: Boolean = false, repo
 }
 
 @Composable
-internal fun MarkdownBlocks(blocks: List<MdBlock>, style: TextStyle, modifier: Modifier = Modifier, depth: Int = 0, gap: Int = 8) {
+internal fun MarkdownBlocks(
+    blocks: List<MdBlock>,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    depth: Int = 0,
+    gap: Int = 8,
+    streamingTail: Boolean = false,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-        blocks.forEach { Block(it, style, depth) }
+        blocks.forEachIndexed { idx, b -> Block(b, style, depth, streamingTail = streamingTail && idx == blocks.lastIndex) }
     }
 }
 
 @Composable
-private fun Block(b: MdBlock, style: TextStyle, depth: Int) {
+private fun Block(b: MdBlock, style: TextStyle, depth: Int, streamingTail: Boolean = false) {
+    val trailingColor = if (style.color != Color.Unspecified) style.color else MikaTheme.colors.ink
     when (b) {
-        is MdBlock.Para -> Text(b.text, style = style)
+        is MdBlock.Para -> Text(if (streamingTail) fadeTrailingText(b.text, trailingColor) else b.text, style = style)
         is MdBlock.Heading -> Text(
-            b.text,
+            if (streamingTail) fadeTrailingText(b.text, trailingColor) else b.text,
             Modifier.padding(top = if (LocalReportStyle.current) 12.dp else 2.dp),
             style = style.copy(
                 fontSize = when (b.level) { 1 -> 19.sp; 2 -> 17.5.sp; 3 -> 16.sp; else -> style.fontSize },
@@ -112,7 +149,7 @@ private fun Block(b: MdBlock, style: TextStyle, depth: Int) {
         }
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(MikaTheme.colors.hair, RoundedCornerShape(2.dp)))
-            MarkdownBlocks(b.blocks, style.copy(color = MikaTheme.colors.ink2), Modifier.padding(start = 10.dp), depth + 1)
+            MarkdownBlocks(b.blocks, style.copy(color = MikaTheme.colors.ink2), Modifier.padding(start = 10.dp), depth + 1, streamingTail = streamingTail)
         }
         is MdBlock.ListBlock -> {
             val rows = if (depth == 0 && !LocalReportStyle.current) remember(b) { b.resultRows() } else null
@@ -125,7 +162,7 @@ private fun Block(b: MdBlock, style: TextStyle, depth: Int) {
                         .background(MikaTheme.colors.bg).padding(14.dp) else Modifier)) {
                         val marker = if (b.start != null) "${b.start + i}." else if (depth % 2 == 0) "•" else "◦"
                         Text(marker, Modifier.widthIn(min = 18.dp).padding(end = 6.dp), style = style.copy(color = if (reportItem) MikaTheme.colors.accent else MikaTheme.colors.ink2))
-                        MarkdownBlocks(item, style, depth = depth + 1, gap = if (b.tight) 3 else 8)
+                        MarkdownBlocks(item, style, depth = depth + 1, gap = if (b.tight) 3 else 8, streamingTail = streamingTail && i == b.items.lastIndex)
                     }
                 }
             }

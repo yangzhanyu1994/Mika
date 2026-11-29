@@ -97,9 +97,13 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
     }
 
     override suspend fun saveIncomingTask(target: String, say: String, minutes: Int): JsonObject {
-        if (target.isBlank() || target.length > 80 || say.isBlank() || say.length > 800 || minutes !in 1..1440) {
-            return buildJsonObject { put("ok", false); put("message", "来电任务参数无效") }
+        val reason = when {
+            target.isBlank() || target.length > 80 -> "来电对象需为 1–80 字"
+            say.isBlank() || say.length > 800 -> "来电交代需为 1–800 字"
+            minutes !in 1..1440 -> "有效时长需在 1–1440 分钟之间"
+            else -> null
         }
+        if (reason != null) return buildJsonObject { put("ok", false); put("message", reason) }
         return try {
             val now = System.currentTimeMillis()
             val (saved, created) = runtime.tasks.saveIncomingOnce(com.wangzan101.mika.calls.tasks.CallAssistantTask(
@@ -113,6 +117,10 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
                 put("id", saved.id); put("target", saved.target); put("say", saved.say); saved.endMs?.let { put("expires_at_ms", it) }
                 put("auto_answer", runtime.settings.state.value.autoAnswer)
             }
+        } catch (e: IllegalArgumentException) {
+            buildJsonObject { put("ok", false); put("message", e.message ?: "来电交代参数有误") }
+        } catch (e: IllegalStateException) {
+            buildJsonObject { put("ok", false); put("message", e.message ?: "来电交代保存失败，请到通话中心检查") }
         } catch (_: Exception) {
             buildJsonObject { put("ok", false); put("message", "来电交代保存失败，请到通话中心检查") }
         }

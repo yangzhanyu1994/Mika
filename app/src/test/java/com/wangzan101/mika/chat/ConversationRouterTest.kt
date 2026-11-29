@@ -83,4 +83,13 @@ class ConversationRouterTest {
         assertEquals(ModelRole.Main, routeVoiceCallRequest("解释一下什么是动态配色", skillMatch = true, chatAvailable = true, searchAvailable = true))
         assertEquals(ModelRole.Main, routeVoiceCallRequest("解释一下什么是动态配色", skillMatch = false, chatAvailable = false, searchAvailable = true))
     }
+
+    @Test fun incomingCallInstructionsRouteDirectlyToWorkAndIgnoreMetaQuestions() {
+        val courier = "今天上午有个上门取件，是顺丰快递，取件码1583，如果接到电话，你来处理一下"
+        assertTrue(isIncomingCallInstruction(courier))
+        assertEquals(ModelRole.Main, routeVoiceCallRequest(courier, skillMatch = false, chatAvailable = true, searchAvailable = true))
+        assertTrue(isIncomingCallInstruction("一会儿外卖员来电帮我跟他说放门口"))
+        assertFalse(isIncomingCallInstruction("怎么让 AI 帮我接快递电话"))
+        assertFalse(isIncomingCallInstruction("顺丰快递上门取件要带身份证吗"))
+    }
 }

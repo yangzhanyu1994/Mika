@@ -459,7 +459,7 @@ fun ChatScreen(
                     reduceMotion = reduceMotion,
                     visible = showEmptyAurora || showThinkingAurora,
                     intensity = if (showThinkingAurora) 1.18f else 1.0f,
-                    verticalBias = if (showEmptyAurora) 0.44f else 0.86f,
+                    verticalBias = if (showEmptyAurora) 0.48f else 0.95f,
                 )
                 LazyColumn(
                     Modifier.fillMaxSize()
@@ -1914,6 +1914,12 @@ internal fun Composer(
             panel = Panel.Open
         }
     }
+    val submitSend = {
+        panel = Panel.Closed
+        focus.clearFocus()
+        keyboard?.hide()
+        onSend()
+    }
     val turn by animateFloatAsState(if (panel == Panel.Open) 45f else 0f, if (reduceMotion) snap() else tween(200), label = "plus")
     Box(
         modifier.fillMaxWidth()
@@ -2006,7 +2012,7 @@ internal fun Composer(
                         maxLines = 5,
                         keyboardOptions = if (sendFromIme) KeyboardOptions(imeAction = ImeAction.Send) else KeyboardOptions.Default,
                         keyboardActions = if (sendFromIme) KeyboardActions(onSend = {
-                            if (sendEnabled && AttachTray.canSend(text, attachments, importing)) onSend()
+                            if (sendEnabled && AttachTray.canSend(text, attachments, importing)) submitSend()
                         }) else KeyboardActions.Default,
                     )
                     // 服务商松开后在转:输入框里转圈,转好的字填进来
@@ -2060,7 +2066,7 @@ internal fun Composer(
                         Modifier.size(MikaSize.IconButton)
                             .background(if (canSend) c.accent else c.greySoft, CircleShape)
                             .clip(CircleShape)
-                            .clickable(enabled = canSend, onClickLabel = stringResource(R.string.chat_send)) { panel = Panel.Closed; onSend() },
+                            .clickable(enabled = canSend, onClickLabel = stringResource(R.string.chat_send)) { submitSend() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(MikaIcons.Up, stringResource(R.string.chat_send), Modifier.size(20.dp), tint = if (canSend) c.onAccent else c.ink3)

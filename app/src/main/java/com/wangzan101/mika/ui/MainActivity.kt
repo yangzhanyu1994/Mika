@@ -619,7 +619,11 @@ private fun MikaRoot(
             if (callTarget == ModelRole.Main) return sendToWork()
             return if (submitChat(before.conversationId)) true else sendToWork()
         }
-        val knownRoute = if (skillMatch) ModelRole.Main else routeLiveWeather(question, app.researchChat.canSearch())
+        val knownRoute = if (skillMatch || com.wangzan101.mika.chat.isIncomingCallInstruction(question)) {
+            ModelRole.Main
+        } else {
+            routeLiveWeather(question, app.researchChat.canSearch())
+        }
         val target = knownRoute ?: if (app.researchChat.canDelegate()) ModelRole.Chat else run {
             val lastWork = withContext(Dispatchers.IO) {
                 val id = if (inPersonal) personalWorkId else before.conversationId
