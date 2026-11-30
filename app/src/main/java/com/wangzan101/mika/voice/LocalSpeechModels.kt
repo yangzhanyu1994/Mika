@@ -86,12 +86,30 @@ object LocalSpeechModels {
         ),
     )
 
+    private val cacheLock = Any()
+    @Volatile private var cachedDirPath: String? = null
+    @Volatile private var cachedReady: Boolean? = null
+
     fun dir(context: Context): File = File(context.applicationContext.filesDir, "speech-models/sense-voice")
 
-    fun isReady(context: Context): Boolean = isReady(dir(context))
+    fun isReady(context: Context): Boolean {
+        val target = dir(context)
+        val path = target.absolutePath
+        cachedReady?.takeIf { cachedDirPath == path }?.let { return it }
+        val ready = isReady(target)
+        synchronized(cacheLock) {
+            cachedDirPath = path
+            cachedReady = ready
+        }
+        return ready
+    }
 
     fun isReady(dir: File): Boolean =
         validFile(File(dir, MODEL_FILE), MIN_MODEL_BYTES) && validFile(File(dir, TOKENS_FILE), MIN_TOKENS_BYTES)
+
+    fun invalidateCache() = synchronized(cacheLock) {
+        cachedReady = null
+    }
 
     fun hasVad(context: Context): Boolean = hasVad(dir(context))
 
@@ -117,6 +135,7 @@ object LocalSpeechModels {
             }
         }
         if (dir.listFiles().isNullOrEmpty()) dir.delete()
+        invalidateCache()
         return allOk
     }
 
@@ -129,6 +148,7 @@ internal class ModelArtifactDownloader(
     private val dirProvider: (Context) -> File,
     private val readyCheck: (File) -> Boolean,
     private val onBeforeRemove: () -> Unit = {},
+    private val onAfterChange: () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<LocalModelDownloadState>(LocalModelDownloadState.Idle)
@@ -161,6 +181,7 @@ internal class ModelArtifactDownloader(
                     if (!readyCheck(dir)) {
                         throw IOException("Downloaded model files are incomplete")
                     }
+                    onAfterChange()
                     _state.value = LocalModelDownloadState.Idle
                     onReady()
                 } catch (_: CancellationException) {
@@ -192,6 +213,7 @@ internal class ModelArtifactDownloader(
         }
         onBeforeRemove()
         cleaner(dir)
+        onAfterChange()
         _state.value = LocalModelDownloadState.Idle
     }
 
@@ -290,6 +312,7 @@ object LocalSpeechModelManager {
         dirProvider = LocalSpeechModels::dir,
         readyCheck = LocalSpeechModels::isReady,
         onBeforeRemove = LocalSenseVoiceEngine::release,
+        onAfterChange = LocalSpeechModels::invalidateCache,
     )
 
     val state: StateFlow<LocalModelDownloadState> = downloader.state

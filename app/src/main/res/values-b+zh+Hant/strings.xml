@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">請先下載上方本機離線朗讀模型，再開啟通知播報。</string>
     <string name="voice_read_notices_grant">前往開啟「通知使用權」</string>
     <string name="voice_read_notices_grant_sub">開啟系統通知使用權列表並勾選 Mika 後即可自動播報通知。</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 自然多音色（推薦）</string>
+    <string name="voice_kokoro_tts_note">擬真韻律自然停頓，支援 6 種男女聲串流朗讀（約 %1$d MB）</string>
+    <string name="voice_kokoro_spk_1">溫柔女聲</string>
+    <string name="voice_kokoro_spk_2">清亮女聲</string>
+    <string name="voice_kokoro_spk_3">知性女聲</string>
+    <string name="voice_kokoro_spk_4">溫和男聲</string>
+    <string name="voice_kokoro_spk_5">沉穩男聲</string>
+    <string name="voice_kokoro_spk_6">磁性男聲</string>
 </resources>

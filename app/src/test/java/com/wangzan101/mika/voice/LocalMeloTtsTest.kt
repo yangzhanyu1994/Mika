@@ -125,6 +125,40 @@ class LocalMeloTtsTest {
         assertNotNull(playedBytes)
     }
 
+    @Test
+    fun splitIntoTtsChunksMakesShortFirstChunkAndRespectsPunctuation() {
+        assertTrue(splitIntoTtsChunks("   ").isEmpty())
+        val text = "今天天气很好！我们顺便去看看下午三点的会议安排，然后把结果整理成清单发送出去。"
+        val chunks = splitIntoTtsChunks(text, firstMaxChars = 24, maxChars = 42)
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.first().length <= 24)
+        assertEquals("今天天气很好！", chunks.first())
+        assertTrue(chunks.all { it.length <= 42 })
+    }
+
+    @Test
+    fun kokoroReadinessAndFstsStayIsolatedFromMelo() {
+        val kokoroDir = tempFolder.newFolder("kokoro-v11")
+        val meloDir = tempFolder.newFolder("melo-zh-en")
+        assertFalse(LocalTtsModels.isReady(kokoroDir, LocalTtsModelId.KokoroV11))
+
+        allocateSparse(File(kokoroDir, LocalTtsModels.TOKENS_FILE), LocalTtsModels.MIN_TOKENS_BYTES)
+        allocateSparse(File(kokoroDir, LocalTtsModels.KOKORO_LEXICON_ZH), LocalTtsModels.KOKORO_MIN_LEX_ZH_BYTES)
+        allocateSparse(File(kokoroDir, LocalTtsModels.KOKORO_LEXICON_US_EN), LocalTtsModels.KOKORO_MIN_LEX_EN_BYTES)
+        allocateSparse(File(kokoroDir, LocalTtsModels.KOKORO_VOICES_FILE), LocalTtsModels.KOKORO_MIN_VOICES_BYTES)
+        assertFalse(LocalTtsModels.isReady(kokoroDir, LocalTtsModelId.KokoroV11))
+
+        allocateSparse(File(kokoroDir, LocalTtsModels.MODEL_FILE), LocalTtsModels.KOKORO_MIN_MODEL_BYTES)
+        assertTrue(LocalTtsModels.isReady(kokoroDir, LocalTtsModelId.KokoroV11))
+        assertFalse(LocalTtsModels.isReady(meloDir, LocalTtsModelId.MeloZhEn))
+
+        allocateSparse(File(kokoroDir, "phone-zh.fst"), LocalTtsModels.MIN_FST_BYTES)
+        assertTrue(LocalTtsModels.ruleFstPaths(kokoroDir, LocalTtsModelId.KokoroV11).contains("phone-zh.fst"))
+
+        assertTrue(LocalTtsModels.deleteAll(kokoroDir, LocalTtsModelId.KokoroV11))
+        assertFalse(LocalTtsModels.isReady(kokoroDir, LocalTtsModelId.KokoroV11))
+    }
+
     private fun allocateSparse(file: File, size: Long) {
         RandomAccessFile(file, "rw").use { it.setLength(size) }
     }

@@ -197,4 +197,12 @@
     <string name="voice_read_notices_need_model">Açmadan önce yukarıdaki yerel MeloTTS modelini indirin.</string>
     <string name="voice_read_notices_grant">Bildirim erişimi ver</string>
     <string name="voice_read_notices_grant_sub">Sistem bildirim erişimi ayarlarını açın ve Mika\'yı etkinleştirin.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (Doğal çoklu ses · Önerilen)</string>
+    <string name="voice_kokoro_tts_note">Doğal tonlama, 6 ses ve çevrimdışı akış oynatma (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">Sıcak kadın</string>
+    <string name="voice_kokoro_spk_2">Canlı kadın</string>
+    <string name="voice_kokoro_spk_3">Sakin kadın</string>
+    <string name="voice_kokoro_spk_4">Nazik erkek</string>
+    <string name="voice_kokoro_spk_5">Oturaklı erkek</string>
+    <string name="voice_kokoro_spk_6">Bas erkek</string>
 </resources>

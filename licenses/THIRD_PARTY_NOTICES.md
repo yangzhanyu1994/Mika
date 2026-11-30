@@ -336,3 +336,10 @@ THE SOFTWARE.
 - Model: `csukuangfj/vits-melo-tts-zh_en`（INT8 量化版，由用户在设置页按需下载到手机存储，不打入 APK）
 - License: MIT
 - Usage: 本机中英混读离线语音合成（基于 `sherpa-onnx` `OfflineTts` 运行），用于离线朗读答复与离线读出通知。
+
+## Kokoro-82M
+
+- Project: https://huggingface.co/hexgrad/Kokoro-82M
+- Model: `csukuangfj/kokoro-int8-multi-lang-v1_1`（INT8 多音色量化版，由用户在设置页按需下载到手机存储，不打入 APK）
+- License: Apache-2.0
+- Usage: 本机多音色高自然度中英离线流式朗读与通知播报（基于 `sherpa-onnx` `OfflineTts` 运行）。

@@ -368,7 +368,31 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         withContext(Dispatchers.IO) { calls.settings.credentials() }
     }
 
-    internal fun localTtsReadout(caps: TtsCapabilities) = com.wangzan101.mika.voice.LocalMeloTtsModel(this, caps)
+    internal fun localTtsReadout(caps: TtsCapabilities): com.wangzan101.mika.voice.LocalMeloTtsModel {
+        val st = voiceSettings.state.value
+        val modelId = com.wangzan101.mika.voice.LocalTtsModels.resolveReadyModel(this, st.localTtsModel) ?: st.localTtsModel
+        return com.wangzan101.mika.voice.LocalMeloTtsModel(this, caps, modelId, st.localTtsSpeakerId, st.localTtsSpeed)
+    }
+
+    /** 若当前开启了本机离线朗读，走后台低优先级线程按句流式合成播放，消除 UI 卡顿并缩短首字等待。 */
+    internal suspend fun speakWithLocalStream(
+        text: String,
+        player: com.wangzan101.mika.voice.VoicePlayer = voicePlayer,
+        preview: Boolean = false,
+    ): Boolean {
+        val st = voiceSettings.state.value
+        if (!st.useLocalTts || (!st.enabled && !preview)) return false
+        val modelId = com.wangzan101.mika.voice.LocalTtsModels.resolveReadyModel(this, st.localTtsModel) ?: return false
+        val maxChars = voiceSettings.capabilities()?.maxChars ?: st.maxCharsPerSpeak
+        return com.wangzan101.mika.voice.LocalMeloTtsEngine.streamSpeech(
+            context = this,
+            text = text.take(maxChars),
+            preferredModel = modelId,
+            speakerId = st.localTtsSpeakerId,
+            speed = st.localTtsSpeed,
+            player = player,
+        )
+    }
 
     internal suspend fun readReply(text: String, preview: Boolean = false, play: suspend (TtsResponse) -> Unit) {
         com.wangzan101.mika.media.readAloud(
@@ -397,7 +421,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     /** 合成一句话并在本机播放;总开关关闭或没配置声音模型时跳过。 */
     private suspend fun speak(text: String) {
         try {
-            readReply(text) { voicePlayer.play(it.bytes, it.mime) }
+            if (!speakWithLocalStream(text, voicePlayer)) {
+                readReply(text) { voicePlayer.play(it.bytes, it.mime) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

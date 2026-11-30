@@ -129,11 +129,17 @@ object NoticeReadoutRuntime {
             scope.launch {
                 for (text in queue) {
                     if (!isEnabled(app) || !LocalTtsModels.isReady(app)) continue
-                    val wav = runCatching { LocalMeloTtsEngine.synthesizeWav(app, text) }.getOrNull() ?: continue
+                    val vs = runCatching { VoiceSettings.get(app).state.value }.getOrNull()
                     runCatching {
-                        player.play(wav.bytes, wav.mime)
                         withTimeoutOrNull(PLAY_WAIT_TIMEOUT_MS) {
-                            player.state.first { it !is VoicePlayback.Loading && it !is VoicePlayback.Playing }
+                            LocalMeloTtsEngine.streamSpeech(
+                                context = app,
+                                text = text,
+                                preferredModel = vs?.localTtsModel ?: com.wangzan101.mika.voice.LocalTtsModelId.KokoroV11,
+                                speakerId = vs?.localTtsSpeakerId ?: LocalTtsModels.DEFAULT_KOKORO_SPEAKER_ID,
+                                speed = vs?.localTtsSpeed ?: 1.0f,
+                                player = player,
+                            )
                         }
                     }
                 }

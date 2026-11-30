@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,11 +54,13 @@ import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.components.SelectChip
 import com.wangzan101.mika.ui.components.StatusPill
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.voice.LocalModelDownloadState
+import com.wangzan101.mika.voice.LocalTtsModelId
 import com.wangzan101.mika.voice.LocalTtsModelManager
 import com.wangzan101.mika.voice.LocalTtsModels
 import com.wangzan101.mika.voice.VoicePlayback
@@ -105,7 +109,13 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
         }
     }
     val localTtsDownload by LocalTtsModelManager.state.collectAsState()
-    val localTtsReady = remember(localTtsDownload) { LocalTtsModels.isReady(app) }
+    val downloadingTtsModel by LocalTtsModelManager.activeModel.collectAsState()
+    val kokoroReady = remember(localTtsDownload) { LocalTtsModels.isReady(app, LocalTtsModelId.KokoroV11) }
+    val meloReady = remember(localTtsDownload) { LocalTtsModels.isReady(app, LocalTtsModelId.MeloZhEn) }
+    val localTtsReady = kokoroReady || meloReady
+    val activeLocalModel = remember(state.localTtsModel, kokoroReady, meloReady) {
+        LocalTtsModels.resolveReadyModel(app, state.localTtsModel) ?: state.localTtsModel
+    }
     var noticeAuthorized by remember { mutableStateOf(app.proactive.authorized()) }
     LifecycleStartEffect(Unit) {
         noticeAuthorized = app.proactive.authorized()
@@ -154,19 +164,36 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
         GroupLabel(tr(R.string.voice_local_tts_group), Modifier.padding(top = 6.dp))
         LocalTtsSection(
             app = app,
-            selected = state.useLocalTts,
-            ready = localTtsReady,
+            useLocalTts = state.useLocalTts,
+            selectedModel = activeLocalModel,
+            kokoroReady = kokoroReady,
+            meloReady = meloReady,
+            speakerId = state.localTtsSpeakerId,
+            speed = state.localTtsSpeed,
+            downloadingModel = downloadingTtsModel,
             downloadState = localTtsDownload,
             busy = busy,
-            onPick = { settings.setUseLocalTts(true) },
-            onDownloadAndUse = {
-                LocalTtsModelManager.startDownload(app) { settings.setUseLocalTts(true) }
+            onPickModel = { id ->
+                settings.setLocalTtsModel(id)
+                settings.setUseLocalTts(true)
+            },
+            onPickSpeaker = settings::setLocalTtsSpeakerId,
+            onPickSpeed = settings::setLocalTtsSpeed,
+            onDownloadAndUse = { id ->
+                LocalTtsModelManager.startDownload(app, id) {
+                    settings.setLocalTtsModel(id)
+                    settings.setUseLocalTts(true)
+                }
             },
             onCancel = { LocalTtsModelManager.cancel() },
-            onRemove = {
+            onRemove = { id ->
                 player.stop()
-                LocalTtsModelManager.remove(app)
-                if (settings.state.value.useLocalTts) settings.setUseLocalTts(false)
+                LocalTtsModelManager.remove(app, id)
+                if (settings.state.value.useLocalTts && settings.state.value.localTtsModel == id) {
+                    val fallback = LocalTtsModels.resolveReadyModel(app, id)
+                    if (fallback != null) settings.setLocalTtsModel(fallback)
+                    else settings.setUseLocalTts(false)
+                }
             },
         )
 
@@ -205,10 +232,14 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
                         requestJob = scope.launch {
                             try {
                                 var played = false
-                                withTimeout(PREVIEW_TIMEOUT_MS) {
-                                    app.readReply(sample, preview = true) {
-                                        player.play(it.bytes, it.mime)
-                                        played = true
+                                if (state.useLocalTts && localTtsReady) {
+                                    played = app.speakWithLocalStream(sample, player, preview = true)
+                                } else {
+                                    withTimeout(PREVIEW_TIMEOUT_MS) {
+                                        app.readReply(sample, preview = true) {
+                                            player.play(it.bytes, it.mime)
+                                            played = true
+                                        }
                                     }
                                 }
                                 if (!played) testStatus = tr(R.string.calls_key_missing)
@@ -346,77 +377,139 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
     }
 }
 
+private val LOCAL_TTS_SPEEDS = listOf(0.85f, 1.0f, 1.15f, 1.25f)
+
+private fun kokoroSpeakerName(id: Int): String = tr(
+    when (id) {
+        3 -> R.string.voice_kokoro_spk_1
+        18 -> R.string.voice_kokoro_spk_2
+        30 -> R.string.voice_kokoro_spk_3
+        53 -> R.string.voice_kokoro_spk_4
+        65 -> R.string.voice_kokoro_spk_5
+        78 -> R.string.voice_kokoro_spk_6
+        else -> R.string.voice_kokoro_spk_1
+    },
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LocalTtsSection(
     app: MikaApp,
-    selected: Boolean,
-    ready: Boolean,
+    useLocalTts: Boolean,
+    selectedModel: LocalTtsModelId,
+    kokoroReady: Boolean,
+    meloReady: Boolean,
+    speakerId: Int,
+    speed: Float,
+    downloadingModel: LocalTtsModelId?,
     downloadState: LocalModelDownloadState,
     busy: Boolean,
-    onPick: () -> Unit,
-    onDownloadAndUse: () -> Unit,
+    onPickModel: (LocalTtsModelId) -> Unit,
+    onPickSpeaker: (Int) -> Unit,
+    onPickSpeed: (Float) -> Unit,
+    onDownloadAndUse: (LocalTtsModelId) -> Unit,
     onCancel: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (LocalTtsModelId) -> Unit,
 ) {
     val c = MikaTheme.colors
     val downloading = downloadState as? LocalModelDownloadState.Downloading
     val error = (downloadState as? LocalModelDownloadState.Error)?.message
-    val sizeMb = ((LocalTtsModels.installedBytes(app) + 512 * 1024) / (1024 * 1024)).toInt().coerceAtLeast(1)
+    val models = listOf(LocalTtsModelId.KokoroV11 to kokoroReady, LocalTtsModelId.MeloZhEn to meloReady)
 
     GroupCard {
-        if (ready) {
-            RadioRow(
-                title = tr(R.string.voice_local_tts_model),
-                selected = selected,
-                first = true,
-                enabled = !busy && downloading == null,
-                subtitle = tr(R.string.voice_local_tts_ready_note, sizeMb),
-                onClick = onPick,
-                trailing = { StatusPill(tr(R.string.voice_local_tts_badge), PillTone.Ok) },
-            )
-            Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    tr(R.string.voice_local_tts_remove),
-                    Modifier.clip(MikaShapes.Pill).clickable(enabled = !busy, onClick = onRemove)
-                        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("voice-local-tts-remove"),
-                    style = MikaType.Body, color = c.bad,
+        models.forEachIndexed { idx, (modelId, ready) ->
+            val first = idx == 0
+            val title = tr(if (modelId == LocalTtsModelId.KokoroV11) R.string.voice_kokoro_tts_model else R.string.voice_local_tts_model)
+            val isDownloadingThis = downloading != null && downloadingModel == modelId
+            if (ready) {
+                val sizeMb = ((LocalTtsModels.installedBytes(app, modelId) + 512 * 1024) / (1024 * 1024)).toInt().coerceAtLeast(1)
+                RadioRow(
+                    title = title,
+                    selected = useLocalTts && selectedModel == modelId,
+                    first = first,
+                    enabled = !busy && downloading == null,
+                    subtitle = tr(R.string.voice_local_tts_ready_note, sizeMb),
+                    onClick = { onPickModel(modelId) },
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusPill(tr(R.string.voice_local_tts_badge), PillTone.Ok)
+                            Text(
+                                tr(R.string.confirm_delete),
+                                Modifier.clip(MikaShapes.Pill).clickable(enabled = !busy, onClick = { onRemove(modelId) })
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                style = MikaType.Hint, color = c.bad,
+                            )
+                        }
+                    },
                 )
-            }
-        } else if (downloading != null) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val mb = downloading.downloadedBytes / (1024.0 * 1024.0)
-                val totalMb = downloading.totalBytes / (1024.0 * 1024.0)
-                val progressText = if (downloading.totalBytes > 0L) {
-                    String.format(java.util.Locale.US, "%.1f / %.1f MB", mb, totalMb)
-                } else {
-                    String.format(java.util.Locale.US, "%.1f MB", mb)
+            } else if (isDownloadingThis) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val mb = downloading!!.downloadedBytes / (1024.0 * 1024.0)
+                    val totalMb = downloading.totalBytes / (1024.0 * 1024.0)
+                    val progressText = if (downloading.totalBytes > 0L) {
+                        String.format(java.util.Locale.US, "%.1f / %.1f MB", mb, totalMb)
+                    } else {
+                        String.format(java.util.Locale.US, "%.1f MB", mb)
+                    }
+                    Text("$title · " + tr(R.string.speech_local_downloading, downloading.fileName, progressText), style = MikaType.Body, color = c.ink)
+                    if (downloading.totalBytes > 0L) {
+                        val fraction = (downloading.downloadedBytes.toFloat() / downloading.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = c.accent,
+                            trackColor = c.accentSoft,
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
+                    }
+                    MikaButton(tr(R.string.speech_local_cancel_download), onClick = onCancel, Modifier.fillMaxWidth())
                 }
-                Text(tr(R.string.speech_local_downloading, downloading.fileName, progressText), style = MikaType.Body, color = c.ink)
-                if (downloading.totalBytes > 0L) {
-                    val fraction = (downloading.downloadedBytes.toFloat() / downloading.totalBytes.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = c.accent,
-                        trackColor = c.accentSoft,
-                    )
+            } else {
+                val note = if (modelId == LocalTtsModelId.KokoroV11) {
+                    tr(R.string.voice_kokoro_tts_note, modelId.approxSizeMb)
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
+                    tr(R.string.voice_local_tts_note, modelId.approxSizeMb)
                 }
-                MikaButton(tr(R.string.speech_local_cancel_download), onClick = onCancel, Modifier.fillMaxWidth())
-            }
-        } else {
-            ListRow(
-                icon = null,
-                title = tr(R.string.voice_local_tts_model),
-                subtitle = tr(R.string.voice_local_tts_note, LocalTtsModels.APPROX_SIZE_MB),
-                first = true,
-                onClick = if (!busy) onDownloadAndUse else null,
-            ) {
-                Text(tr(R.string.voice_local_tts_download), style = MikaType.Value, color = c.accent)
+                ListRow(
+                    icon = null,
+                    title = title,
+                    subtitle = note,
+                    first = first,
+                    onClick = if (!busy && downloading == null) ({ onDownloadAndUse(modelId) }) else null,
+                ) {
+                    Text(tr(R.string.voice_local_tts_download), style = MikaType.Value, color = c.accent)
+                }
             }
         }
     }
+
+    if (useLocalTts && ((selectedModel == LocalTtsModelId.KokoroV11 && kokoroReady) || (selectedModel == LocalTtsModelId.MeloZhEn && meloReady))) {
+        if (selectedModel == LocalTtsModelId.KokoroV11 && kokoroReady) {
+            GroupLabel(tr(R.string.voice_name), Modifier.padding(top = 6.dp))
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LocalTtsModels.KOKORO_SPEAKERS.forEach { spk ->
+                    SelectChip(kokoroSpeakerName(spk.id), speakerId == spk.id, { if (!busy) onPickSpeaker(spk.id) })
+                }
+            }
+        }
+        GroupLabel(tr(R.string.voice_speed), Modifier.padding(top = 6.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LOCAL_TTS_SPEEDS.forEach { sp ->
+                val label = if (sp == 1.0f) "1.0x" else "${sp}x"
+                SelectChip(label, kotlin.math.abs(speed - sp) < 0.01f, { if (!busy) onPickSpeed(sp) })
+            }
+        }
+    }
+
     if (error != null) {
         FooterNote(error, Modifier.padding(top = 4.dp), color = c.bad)
     }

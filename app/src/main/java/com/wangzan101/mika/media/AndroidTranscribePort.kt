@@ -50,9 +50,7 @@ class AndroidTranscribePort(
                 val pcm16k = withContext(Dispatchers.Default) {
                     LocalAudioDecoder.decodeToPcm16k(context, bytes, path.substringAfterLast('/'))
                 } ?: throw TranscribeError.Unsupported("could not decode this audio file format on device")
-                val text = withContext(Dispatchers.Default) {
-                    LocalSenseVoiceEngine.recognizePcm16(context, pcm16k, Wav.RATE, choice.language)
-                }
+                val text = LocalSenseVoiceEngine.recognizePcm16Suspend(context, pcm16k, Wav.RATE, choice.language)
                 Transcript(text, language)
             }
             is SpeechChoice.Provider -> {

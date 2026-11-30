@@ -507,11 +507,19 @@ class AssistantOverlayActivity : ComponentActivity() {
                     assistantReadoutText(markdown, fallback)
                 }
                 var finished = false
-                if (words.isNotBlank()) app.readReply(words) {
-                    readoutPlayer.play(it.bytes, it.mime)
-                    finished = readoutPlayer.state.first { state ->
-                        state == VoicePlayback.Idle || state is VoicePlayback.Error
-                    } == VoicePlayback.Idle
+                if (words.isNotBlank()) {
+                    if (app.voiceSettings.state.value.useLocalTts &&
+                        com.wangzan101.mika.voice.LocalTtsModels.isReady(app)
+                    ) {
+                        finished = app.speakWithLocalStream(words, readoutPlayer)
+                    } else {
+                        app.readReply(words) {
+                            readoutPlayer.play(it.bytes, it.mime)
+                            finished = readoutPlayer.state.first { state ->
+                                state == VoicePlayback.Idle || state is VoicePlayback.Error
+                            } == VoicePlayback.Idle
+                        }
+                    }
                 }
                 finished
             } catch (e: CancellationException) {

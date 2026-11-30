@@ -74,7 +74,10 @@ internal fun rememberDrawerConfiguration(open: Boolean, accessibilityEnabled: Bo
     val silent by app.speech.systemSilent.collectAsState()
     val voice by app.voiceSettings.state.collectAsState()
     val localTtsDownload by com.wangzan101.mika.voice.LocalTtsModelManager.state.collectAsState()
-    val localTtsReady = remember(localTtsDownload) { com.wangzan101.mika.voice.LocalTtsModels.isReady(app) }
+    val resolvedLocalTts = remember(localTtsDownload, voice.localTtsModel) {
+        com.wangzan101.mika.voice.LocalTtsModels.resolveReadyModel(app, voice.localTtsModel)
+    }
+    val localTtsReady = resolvedLocalTts != null
     val calls by app.calls.settings.state.collectAsState()
     val bluetooth by BluetoothSceneMonitor.monitoring.collectAsState()
     val environment by EnvironmentSceneMonitor.monitoring.collectAsState()
@@ -114,7 +117,13 @@ internal fun rememberDrawerConfiguration(open: Boolean, accessibilityEnabled: Bo
     }
     val selectedProvider = providerList.firstOrNull { it.id == voice.choice?.providerId }
     val readoutName = when {
-        voice.useLocalTts -> stringResource(R.string.voice_local_tts_model)
+        voice.useLocalTts -> {
+            val activeLocal = resolvedLocalTts ?: voice.localTtsModel
+            stringResource(
+                if (activeLocal == com.wangzan101.mika.voice.LocalTtsModelId.KokoroV11) R.string.voice_kokoro_tts_model
+                else R.string.voice_local_tts_model,
+            )
+        }
         voice.useDoubao -> stringResource(R.string.assistant_readout_doubao)
         else -> selectedProvider?.let { provider ->
             when (val preset = VoiceProviderPreset.entries.firstOrNull { it.matches(provider) }) {

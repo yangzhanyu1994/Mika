@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">Unduh model MeloTTS lokal di atas sebelum mengaktifkan fitur ini.</string>
     <string name="voice_read_notices_grant">Berikan akses notifikasi</string>
     <string name="voice_read_notices_grant_sub">Buka pengaturan akses notifikasi sistem dan aktifkan Mika.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (Multisuara alami · Disarankan)</string>
+    <string name="voice_kokoro_tts_note">Intonasi alami, 6 suara &amp; pemutaran streaming offline (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">Wanita lembut</string>
+    <string name="voice_kokoro_spk_2">Wanita cerah</string>
+    <string name="voice_kokoro_spk_3">Wanita tenang</string>
+    <string name="voice_kokoro_spk_4">Pria ramah</string>
+    <string name="voice_kokoro_spk_5">Pria mantap</string>
+    <string name="voice_kokoro_spk_6">Pria berat</string>
 </resources>

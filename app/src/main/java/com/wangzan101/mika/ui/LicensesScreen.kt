@@ -78,6 +78,7 @@ object Licenses {
         Entry("SenseVoice", "Apache-2.0", "开源多语言离线语音识别模型（SenseVoice INT8），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/FunAudioLLM/SenseVoice"),
         Entry("Silero VAD", "MIT", "开源本机人声端点检测模型（silero_vad.onnx），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/snakers4/silero-vad"),
         Entry("MeloTTS", "MIT", "开源中英混读语音合成模型（vits-melo-tts-zh_en INT8），由用户在设置页按需下载到手机本地离线朗读使用，不打入 APK。https://github.com/myshell-ai/MeloTTS"),
+        Entry("Kokoro-82M", "Apache-2.0", "开源高自然度多音色语音合成模型（kokoro-int8-multi-lang-v1_1），由用户在设置页按需下载到手机本地流式朗读使用，不打入 APK。https://huggingface.co/hexgrad/Kokoro-82M"),
     )
 }
 

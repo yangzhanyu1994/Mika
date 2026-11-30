@@ -182,4 +182,12 @@
     <string name="voice_read_notices_need_model">ابتدا مدل محلی MeloTTS بالا را دانلود کنید.</string>
     <string name="voice_read_notices_grant">دادن دسترسی اعلان‌ها</string>
     <string name="voice_read_notices_grant_sub">تنظیمات دسترسی اعلان سیستم را باز کرده و Mika را فعال کنید.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (چندصدای طبیعی · پیشنهادی)</string>
+    <string name="voice_kokoro_tts_note">آهنگ گفتار طبیعی با ۶ صدا و پخش جریانی آفلاین (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">زن ملایم</string>
+    <string name="voice_kokoro_spk_2">زن شفاف</string>
+    <string name="voice_kokoro_spk_3">زن متین</string>
+    <string name="voice_kokoro_spk_4">مرد آرام</string>
+    <string name="voice_kokoro_spk_5">مرد استوار</string>
+    <string name="voice_kokoro_spk_6">مرد بم</string>
 </resources>

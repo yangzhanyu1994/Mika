@@ -198,4 +198,12 @@
     <string name="voice_read_notices_need_model">Download the local MeloTTS model above before turning this on.</string>
     <string name="voice_read_notices_grant">Grant Notification Access</string>
     <string name="voice_read_notices_grant_sub">Open system Notification Access settings and turn on Mika to read notifications.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (Natural multi-voice · Recommended)</string>
+    <string name="voice_kokoro_tts_note">Natural prosody, 6 Chinese/English voices, streaming playback (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">Warm female</string>
+    <string name="voice_kokoro_spk_2">Bright female</string>
+    <string name="voice_kokoro_spk_3">Calm female</string>
+    <string name="voice_kokoro_spk_4">Gentle male</string>
+    <string name="voice_kokoro_spk_5">Steady male</string>
+    <string name="voice_kokoro_spk_6">Deep male</string>
 </resources>

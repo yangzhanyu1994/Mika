@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">켜기 전에 위의 로컬 MeloTTS 모델을 먼저 다운로드하세요.</string>
     <string name="voice_read_notices_grant">알림 접근 권한 허용</string>
     <string name="voice_read_notices_grant_sub">시스템 알림 접근 설정을 열고 Mika를 켜세요.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (자연스러운 다중 음성 · 권장)</string>
+    <string name="voice_kokoro_tts_note">자연스러운 억양, 6가지 음성 스트리밍 재생 (약 %1$d MB)</string>
+    <string name="voice_kokoro_spk_1">부드러운 여성</string>
+    <string name="voice_kokoro_spk_2">맑은 여성</string>
+    <string name="voice_kokoro_spk_3">차분한 여성</string>
+    <string name="voice_kokoro_spk_4">온화한 남성</string>
+    <string name="voice_kokoro_spk_5">안정적인 남성</string>
+    <string name="voice_kokoro_spk_6">중저음 남성</string>
 </resources>
