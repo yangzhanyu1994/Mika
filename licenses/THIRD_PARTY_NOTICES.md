@@ -308,3 +308,24 @@ THE SOFTWARE.
 - Artifacts: `dev.rikka.shizuku:api:13.1.5`, `dev.rikka.shizuku:provider:13.1.5`
 - License: Apache-2.0
 - Usage: Library dependency used to optionally bind a local privileged user service when Shizuku is already installed, running, and authorized by the user.
+
+## sherpa-onnx
+
+- Project: https://github.com/k2-fsa/sherpa-onnx
+- Artifact: `com.k2fsa.sherpa:sherpa-onnx-static-link-onnxruntime:2.0.3`
+- License: Apache-2.0
+- Usage: 本机离线语音推理库（包含静态链接 ONNX Runtime，随 APK 打包），在用户按需下载模型后用于离线语音转文字与人声检测。
+
+## SenseVoice
+
+- Project: https://github.com/FunAudioLLM/SenseVoice
+- Model: `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09`（由用户在设置页按需下载到手机存储，不打入 APK）
+- License: Apache-2.0
+- Usage: 多语言离线语音识别模型。
+
+## Silero VAD
+
+- Project: https://github.com/snakers4/silero-vad
+- Model: `silero_vad.onnx`（由用户在设置页按需下载到手机存储，不打入 APK）
+- License: MIT
+- Usage: 本机人声端点检测，用于切分长音频中的有效人声片段。

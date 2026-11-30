@@ -55,4 +55,6 @@
     <string name="capsule_voice_need_mic">Mika\'da mikrofona izin vermek için dokunun</string>
     <string name="capsule_voice_not_ready">Ses girişi hazır değil · dokunun</string>
     <string name="capsule_voice_open">Mika\'yı aç</string>
+    <string name="voice_engine_local_offline">Yerel · çevrimdışı</string>
+    <string name="voice_unavailable_local_missing">Konuşmadan yazıya ayarı yerel SenseVoice olarak seçildi ancak model henüz indirilmedi. Ayarlar › Modeller › Konuşmadan yazıya altından indirin.</string>
 </resources>

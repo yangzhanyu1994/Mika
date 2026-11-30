@@ -131,4 +131,21 @@
     <string name="terminal_task_running">يعمل Mika أيضاً في مساحة العمل هذه؛ قد تتعارض التغييرات من الجانبين.</string>
     <string name="terminal_copy_all">نسخ الكل</string>
     <string name="terminal_copied">تم النسخ</string>
+    <string name="speech_local_group">نماذج محلية دون اتصال</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (على الجهاز)</string>
+    <string name="speech_local_sensevoice_ready">جاهز دون اتصال</string>
+    <string name="speech_local_sensevoice_not_downloaded">النموذج غير مُنزَّل</string>
+    <string name="speech_local_sensevoice_note">تعرّف دون اتصال (صينية/إنجليزية/يابانية/كورية/كانتونية) دون مفتاح API (~%1$d MB)</string>
+    <string name="speech_local_sensevoice_ready_note">مُنزَّل · يعمل دون اتصال على الجهاز بلا مفتاح API</string>
+    <string name="speech_local_sensevoice_setup_hint">ينزّل نموذج SenseVoice INT8 مفتوح المصدر وSilero VAD إلى هاتفك. بعد التنزيل يعمل الإدخال الصوتي وتفريغ الملفات الصوتية محليًا دون مفتاح API.</string>
+    <string name="speech_local_status">حالة النموذج</string>
+    <string name="speech_local_status_missing">غير مُنزَّل (يتطلب نحو %1$d MB)</string>
+    <string name="speech_local_status_ready_vad">جاهز (%1$d MB · يشمل Silero VAD)</string>
+    <string name="speech_local_status_ready_no_vad">جاهز (%1$d MB)</string>
+    <string name="speech_local_downloading">جارٍ تنزيل %1$s (%2$s)…</string>
+    <string name="speech_local_download_and_use">تنزيل واستخدام (~%1$d MB)</string>
+    <string name="speech_local_cancel_download">إلغاء التنزيل</string>
+    <string name="speech_local_save_and_use">حفظ واستخدام</string>
+    <string name="speech_local_remove">حذف النموذج المحلي</string>
+    <string name="speech_local_sensevoice_privacy">تُجلب الأوزان من مستودعات مفتوحة المصدر (k2-fsa/sherpa-onnx وFunAudioLLM/SenseVoice). تتم المعالجة على جهازك فقط.</string>
 </resources>

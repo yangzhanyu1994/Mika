@@ -3,6 +3,7 @@ package com.wangzan101.mika.voice
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import com.wangzan101.mika.core.model.ModelError
 import com.wangzan101.mika.i18n.AppLanguage
 import com.wangzan101.mika.settings.Provider
 import com.wangzan101.mika.settings.ProviderStore
@@ -28,7 +29,12 @@ class VoiceInput(
 
     /** 界面先问一下能不能用、用的是哪个(卡片顶上那个小标签)。 */
     override fun spec(): SpeechEngineSpec =
-        SpeechResolver.resolve(settings.choice.value, SystemSpeech.capability(context, settings.systemSilent.value), providers.providers.value)
+        SpeechResolver.resolve(
+            settings.choice.value,
+            SystemSpeech.capability(context, settings.systemSilent.value),
+            providers.providers.value,
+            localModelReady = LocalSpeechModels.isReady(context),
+        )
 
     /**
      * 开一次会话,按下时调(要在主线程)。[language] 是识别语言(BCP-47);null 跟 App 界面语言。
@@ -68,6 +74,14 @@ class VoiceInput(
                     t.transcribe(p, providers.providerKey(p.id), spec.model, spec.method, wav, iso)
                 })
             }
+            is SpeechEngineSpec.LocalSenseVoice -> ProviderSpeech(
+                PcmRecorder(),
+                transcribe = { wav ->
+                    val (pcm, rate) = Wav.decodePcm16(wav) ?: throw ModelError.BadResponse("Invalid recorded audio")
+                    LocalSenseVoiceEngine.recognizePcm16(context, pcm, rate, spec.language)
+                },
+                timeoutMs = 60_000L,
+            )
             is SpeechEngineSpec.Unavailable -> FailedSession(SpeechFailure.Unavailable(spec.why))
         }
     }

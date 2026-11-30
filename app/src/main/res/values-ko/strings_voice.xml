@@ -55,4 +55,6 @@
     <string name="capsule_voice_need_mic">눌러서 Mika의 마이크 허용</string>
     <string name="capsule_voice_not_ready">음성 입력이 준비되지 않았어요 · 누르기</string>
     <string name="capsule_voice_open">Mika 열기</string>
+    <string name="voice_engine_local_offline">로컬 · 오프라인</string>
+    <string name="voice_unavailable_local_missing">음성 텍스트 변환이 로컬 SenseVoice로 설정되어 있지만 모델이 아직 다운로드되지 않았습니다. 설정 › 모델 › 음성 텍스트 변환에서 다운로드하세요.</string>
 </resources>

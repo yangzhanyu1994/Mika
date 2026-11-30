@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">タップして Mika のマイクを許可</string>
     <string name="capsule_voice_not_ready">音声入力の準備ができていません · タップ</string>
     <string name="capsule_voice_open">Mika を開く</string>
+    <string name="voice_engine_local_offline">ローカル · オフライン</string>
+    <string name="voice_unavailable_local_missing">音声文字変換にローカルの SenseVoice が設定されていますが、モデルが未ダウンロードです。「設定 › モデル › 音声文字変換」からダウンロードしてください。</string>
 </resources>

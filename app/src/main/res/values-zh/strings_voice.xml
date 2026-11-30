@@ -56,4 +56,6 @@
     <string name="capsule_voice_need_mic">点这里到 Mika 允许录音</string>
     <string name="capsule_voice_not_ready">还不能语音输入 · 点这里</string>
     <string name="capsule_voice_open">打开 Mika</string>
+    <string name="voice_engine_local_offline">本机 · 离线</string>
+    <string name="voice_unavailable_local_missing">语音转文字选的是本机离线 SenseVoice，但模型还没下载。到「设置 › 模型 › 语音转文字」下载后就能用。</string>
 </resources>

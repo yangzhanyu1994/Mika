@@ -131,4 +131,21 @@
     <string name="terminal_task_running">Mika もこのワークスペースで作業しています。同時に変更すると互いに影響する場合があります。</string>
     <string name="terminal_copy_all">すべてコピー</string>
     <string name="terminal_copied">コピーしました</string>
+    <string name="speech_local_group">ローカルオフラインモデル</string>
+    <string name="speech_local_sensevoice_model">SenseVoice（端末内オフライン）</string>
+    <string name="speech_local_sensevoice_ready">オフライン対応</string>
+    <string name="speech_local_sensevoice_not_downloaded">モデル未ダウンロード</string>
+    <string name="speech_local_sensevoice_note">中・英・日・韓・広東語のオフライン認識、API キー不要（約 %1$d MB）</string>
+    <string name="speech_local_sensevoice_ready_note">ダウンロード済み · API キー不要で端末内オフライン実行</string>
+    <string name="speech_local_sensevoice_setup_hint">オープンソースの SenseVoice INT8 音声モデルと Silero VAD を端末にダウンロードします。完了後は音声入力と音声ファイルの文字起こしが API キーなしでオフライン動作します。</string>
+    <string name="speech_local_status">モデルの状態</string>
+    <string name="speech_local_status_missing">未ダウンロード（約 %1$d MB 必要）</string>
+    <string name="speech_local_status_ready_vad">準備完了（%1$d MB · Silero VAD 含む）</string>
+    <string name="speech_local_status_ready_no_vad">準備完了（%1$d MB）</string>
+    <string name="speech_local_downloading">%1$s をダウンロード中（%2$s）…</string>
+    <string name="speech_local_download_and_use">ダウンロードして使用（約 %1$d MB）</string>
+    <string name="speech_local_cancel_download">ダウンロードを中止</string>
+    <string name="speech_local_save_and_use">保存して使用</string>
+    <string name="speech_local_remove">ローカルモデルを削除</string>
+    <string name="speech_local_sensevoice_privacy">モデルはオープンソースリポジトリ（k2-fsa/sherpa-onnx と FunAudioLLM/SenseVoice）から取得され、認識は端末内のみで完結します。</string>
 </resources>

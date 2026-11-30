@@ -150,6 +150,12 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // 静态链接版 sherpa-onnx AAR（仅按需下载外部模型文件运行本机离线 ASR/VAD）
+    implementation(libs.sherpa.onnx) {
+        artifact {
+            type = "aar"
+        }
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -24,7 +24,7 @@ object SpeechOptions {
     /** 卡片右边两行:[title] 是选了什么,[sub] 是补充(可能没有),[subOk] 为真时补充用「可用」的绿色。 */
     data class Summary(val title: String, val sub: String?, val subOk: Boolean)
 
-    fun summary(choice: SpeechChoice, system: SystemCapability, providers: List<Provider>): Summary {
+    fun summary(choice: SpeechChoice, system: SystemCapability, providers: List<Provider>, localModelReady: Boolean = false): Summary {
         val unset = Summary(tr(R.string.settings_not_set), null, false)
         // 系统说有、试过却不响应
         val silent = Summary(tr(R.string.speech_system), tr(R.string.speech_system_silent), false)
@@ -36,6 +36,11 @@ object SpeechOptions {
                 choice.model,
                 tr(R.string.speech_bailian_provider) + " · " + tr(if (choice.region == BailianRegion.Singapore) R.string.speech_bailian_singapore else R.string.speech_bailian_beijing),
                 false,
+            )
+            is SpeechChoice.LocalSenseVoice -> Summary(
+                tr(R.string.speech_local_sensevoice_model),
+                tr(if (localModelReady) R.string.speech_local_sensevoice_ready else R.string.speech_local_sensevoice_not_downloaded),
+                subOk = localModelReady,
             )
             SpeechChoice.Auto -> when {
                 system.usable -> systemSummary(system)

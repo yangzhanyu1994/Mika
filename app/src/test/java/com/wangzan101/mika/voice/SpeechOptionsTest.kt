@@ -76,4 +76,16 @@ class SpeechOptionsTest {
     @Test fun offShowsNone() {
         assertEquals("不用", SpeechOptions.summary(SpeechChoice.Off, SystemCapability(true, true), emptyList()).title)
     }
+
+    @Test fun localSenseVoiceSummaryReflectsModelPresence() {
+        val missing = SpeechOptions.summary(SpeechChoice.LocalSenseVoice(), SystemCapability(false, false), emptyList(), localModelReady = false)
+        assertEquals("SenseVoice 本机离线", missing.title)
+        assertEquals("未下载模型", missing.sub)
+        assertFalse(missing.subOk)
+
+        val ready = SpeechOptions.summary(SpeechChoice.LocalSenseVoice(AsrLanguage.Chinese), SystemCapability(false, false), emptyList(), localModelReady = true)
+        assertEquals("SenseVoice 本机离线", ready.title)
+        assertEquals("可离线", ready.sub)
+        assertTrue(ready.subOk)
+    }
 }

@@ -93,6 +93,7 @@ internal fun rememberDrawerConfiguration(open: Boolean, accessibilityEnabled: Bo
                 is SpeechEngineSpec.Bailian -> configuredBadge(!app.speech.bailianKey(engine.region).isNullOrBlank())
                 is SpeechEngineSpec.Provider -> configuredBadge(ready(engine.provider))
                 is SpeechEngineSpec.FunAsr -> DrawerBadge.Configured
+                is SpeechEngineSpec.LocalSenseVoice -> DrawerBadge.Configured
                 is SpeechEngineSpec.System -> DrawerBadge.NotConfigured
                 is SpeechEngineSpec.Unavailable -> when (engine.why) {
                     SpeechEngineSpec.Why.Off -> DrawerBadge.NotEnabled

@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">Tap to allow the mic in Mika</string>
     <string name="capsule_voice_not_ready">Voice input isn’t ready · tap</string>
     <string name="capsule_voice_open">Open Mika</string>
+    <string name="voice_engine_local_offline">Local · offline</string>
+    <string name="voice_unavailable_local_missing">Speech to text is set to local SenseVoice, but the model is not downloaded yet. Download it in Settings › Models › Speech to text.</string>
 </resources>

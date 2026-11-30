@@ -131,4 +131,21 @@
     <string name="terminal_task_running">Mika 也在這個工作區裡工作，兩邊同時改可能互相影響。</string>
     <string name="terminal_copy_all">複製全部</string>
     <string name="terminal_copied">已複製</string>
+    <string name="speech_local_group">本機離線模型</string>
+    <string name="speech_local_sensevoice_model">SenseVoice 本機離線</string>
+    <string name="speech_local_sensevoice_ready">可離線</string>
+    <string name="speech_local_sensevoice_not_downloaded">未下載模型</string>
+    <string name="speech_local_sensevoice_note">中英日韓粵離線辨識，無需 API Key（約 %1$d MB）</string>
+    <string name="speech_local_sensevoice_ready_note">已下載 · 斷網可用，辨識全程在手機本地完成</string>
+    <string name="speech_local_sensevoice_setup_hint">將開源 SenseVoice INT8 語音模型與 Silero VAD 人聲檢測模型下載到手機。下載完成後，語音輸入與音訊檔案轉寫皆可免 API Key 離線執行。</string>
+    <string name="speech_local_status">模型狀態</string>
+    <string name="speech_local_status_missing">未下載（需要約 %1$d MB 空間）</string>
+    <string name="speech_local_status_ready_vad">已就緒（%1$d MB · 含 Silero VAD）</string>
+    <string name="speech_local_status_ready_no_vad">已就緒（%1$d MB）</string>
+    <string name="speech_local_downloading">正在下載 %1$s（%2$s）…</string>
+    <string name="speech_local_download_and_use">下載並啟用（約 %1$d MB）</string>
+    <string name="speech_local_cancel_download">取消下載</string>
+    <string name="speech_local_save_and_use">儲存並使用</string>
+    <string name="speech_local_remove">刪除本地模型</string>
+    <string name="speech_local_sensevoice_privacy">模型權重來自上游開源倉庫（k2-fsa/sherpa-onnx 與 FunAudioLLM/SenseVoice），啟用後辨識全程在手機本地運行，不上傳錄音。</string>
 </resources>

@@ -74,6 +74,9 @@ object Licenses {
         Entry("xterm.js", "MIT", "版本 5.5.0(及 @xterm/addon-fit 0.10.0),用户终端页的终端仿真器。https://github.com/xtermjs/xterm.js"),
         Entry("Shizuku API", "Apache-2.0", "版本 13.1.5(api 与 provider),仅在设备已安装、启动并授权 Shizuku 时按官方 API 绑定本地助手服务。https://github.com/RikkaApps/Shizuku-API"),
         Entry("thinking-orbs", "MIT", "九种点阵状态移植自 https://github.com/Jakubantalik/thinking-orbs 。Copyright (c) 2026 Jakub Antalik。几何在 ThinkingOrbEngine.kt，蓝青着色是 Mika 的。"),
+        Entry("sherpa-onnx", "Apache-2.0", "版本 2.0.3（静态链接 ONNX Runtime），随 APK 打包，用于在手机本地运行离线语音识别与 VAD。https://github.com/k2-fsa/sherpa-onnx"),
+        Entry("SenseVoice", "Apache-2.0", "开源多语言离线语音识别模型（SenseVoice INT8），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/FunAudioLLM/SenseVoice"),
+        Entry("Silero VAD", "MIT", "开源本机人声端点检测模型（silero_vad.onnx），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/snakers4/silero-vad"),
     )
 }
 

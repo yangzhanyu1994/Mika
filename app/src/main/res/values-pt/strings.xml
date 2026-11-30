@@ -131,4 +131,21 @@
     <string name="terminal_task_running">Mika também está trabalhando neste espaço. Alterações dos dois lados podem interferir.</string>
     <string name="terminal_copy_all">Copiar tudo</string>
     <string name="terminal_copied">Copiado</string>
+    <string name="speech_local_group">Modelos locais offline</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (no dispositivo)</string>
+    <string name="speech_local_sensevoice_ready">Pronto offline</string>
+    <string name="speech_local_sensevoice_not_downloaded">Modelo não baixado</string>
+    <string name="speech_local_sensevoice_note">Reconhecimento offline (ZH/EN/JA/KO/YUE), sem chave de API (~%1$d MB)</string>
+    <string name="speech_local_sensevoice_ready_note">Baixado · funciona offline no dispositivo sem chave de API</string>
+    <string name="speech_local_sensevoice_setup_hint">Baixa o modelo de código aberto SenseVoice INT8 e o Silero VAD para o celular. Após o download, a entrada por voz e a transcrição de áudio funcionam offline sem chave de API.</string>
+    <string name="speech_local_status">Status do modelo</string>
+    <string name="speech_local_status_missing">Não baixado (~%1$d MB necessários)</string>
+    <string name="speech_local_status_ready_vad">Pronto (%1$d MB · inclui Silero VAD)</string>
+    <string name="speech_local_status_ready_no_vad">Pronto (%1$d MB)</string>
+    <string name="speech_local_downloading">Baixando %1$s (%2$s)…</string>
+    <string name="speech_local_download_and_use">Baixar e usar (~%1$d MB)</string>
+    <string name="speech_local_cancel_download">Cancelar download</string>
+    <string name="speech_local_save_and_use">Salvar e usar</string>
+    <string name="speech_local_remove">Excluir modelo local</string>
+    <string name="speech_local_sensevoice_privacy">Os pesos vêm de repositórios de código aberto (k2-fsa/sherpa-onnx e FunAudioLLM/SenseVoice). O reconhecimento ocorre apenas no dispositivo.</string>
 </resources>

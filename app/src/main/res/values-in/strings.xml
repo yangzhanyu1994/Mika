@@ -131,4 +131,21 @@
     <string name="terminal_task_running">Mika juga sedang bekerja di ruang kerja ini; perubahan dari kedua sisi bisa saling mengganggu.</string>
     <string name="terminal_copy_all">Salin semua</string>
     <string name="terminal_copied">Disalin</string>
+    <string name="speech_local_group">Model lokal offline</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (di perangkat)</string>
+    <string name="speech_local_sensevoice_ready">Siap offline</string>
+    <string name="speech_local_sensevoice_not_downloaded">Model belum diunduh</string>
+    <string name="speech_local_sensevoice_note">ASR offline (ZH/EN/JA/KO/YUE), tanpa kunci API (~%1$d MB)</string>
+    <string name="speech_local_sensevoice_ready_note">Terunduh · berjalan offline di perangkat tanpa kunci API</string>
+    <string name="speech_local_sensevoice_setup_hint">Mengunduh model open-source SenseVoice INT8 dan Silero VAD ke ponsel Anda. Setelah selesai, input suara dan transkripsi file audio berjalan offline tanpa kunci API.</string>
+    <string name="speech_local_status">Status model</string>
+    <string name="speech_local_status_missing">Belum diunduh (butuh ~%1$d MB)</string>
+    <string name="speech_local_status_ready_vad">Siap (%1$d MB · dengan Silero VAD)</string>
+    <string name="speech_local_status_ready_no_vad">Siap (%1$d MB)</string>
+    <string name="speech_local_downloading">Mengunduh %1$s (%2$s)…</string>
+    <string name="speech_local_download_and_use">Unduh dan pakai (~%1$d MB)</string>
+    <string name="speech_local_cancel_download">Batalkan unduhan</string>
+    <string name="speech_local_save_and_use">Simpan dan pakai</string>
+    <string name="speech_local_remove">Hapus model lokal</string>
+    <string name="speech_local_sensevoice_privacy">Bobot berasal dari repositori open-source (k2-fsa/sherpa-onnx &amp; FunAudioLLM/SenseVoice). Pengenalan suara berjalan sepenuhnya di ponsel.</string>
 </resources>

@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">Toca para permitir el micrófono en Mika</string>
     <string name="capsule_voice_not_ready">La entrada de voz no está lista · toca</string>
     <string name="capsule_voice_open">Abrir Mika</string>
+    <string name="voice_engine_local_offline">Local · sin conexión</string>
+    <string name="voice_unavailable_local_missing">Voz a texto está configurado en SenseVoice local, pero el modelo aún no se ha descargado. Descárgalo en Ajustes › Modelos › Voz a texto.</string>
 </resources>

@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">انقر للسماح للميكروفون في Mika</string>
     <string name="capsule_voice_not_ready">الإدخال الصوتي غير جاهز · انقر</string>
     <string name="capsule_voice_open">فتح Mika</string>
+    <string name="voice_engine_local_offline">محلي · دون اتصال</string>
+    <string name="voice_unavailable_local_missing">تم ضبط تحويل الكلام إلى نص على SenseVoice المحلي، لكن النموذج غير مُنزَّل بعد. نزّله من الإعدادات › النماذج › تحويل الكلام إلى نص.</string>
 </resources>

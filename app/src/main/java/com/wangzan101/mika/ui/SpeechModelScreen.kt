@@ -11,10 +11,15 @@ import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.SegmentedControl
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaType
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,10 +53,14 @@ import com.wangzan101.mika.voice.SpeechOptions
 import com.wangzan101.mika.voice.SystemSpeech
 import com.wangzan101.mika.voice.DoubaoCredentials
 import com.wangzan101.mika.voice.DoubaoProtocol
+import com.wangzan101.mika.voice.AsrLanguage
 import com.wangzan101.mika.voice.BailianProtocol
 import com.wangzan101.mika.voice.BailianRegion
 import com.wangzan101.mika.voice.FunAsrProtocol
 import com.wangzan101.mika.voice.LiveAsrTransport
+import com.wangzan101.mika.voice.LocalModelDownloadState
+import com.wangzan101.mika.voice.LocalSpeechModelManager
+import com.wangzan101.mika.voice.LocalSpeechModels
 import com.wangzan101.mika.voice.probeLiveAsr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,6 +84,10 @@ class SpeechPickActions(
     val openFunAsr: () -> Unit = {},
     /** 沿用上次那种(自建的地址,或百炼某个地域的模型),当场选用。 */
     val useFunAsr: () -> Unit = {},
+    /** 进「本机离线 SenseVoice」的下载与设置页。 */
+    val openLocalSenseVoice: () -> Unit = {},
+    /** 模型已下载时,直接启用本机离线 SenseVoice。 */
+    val useLocalSenseVoice: () -> Unit = {},
 )
 
 /**
@@ -100,6 +113,8 @@ fun SpeechModelScreen(store: ProviderStore, onBack: () -> Unit) {
     var funAsrSaved by remember { mutableStateOf(funAsrSaved()) }
     var funAsrLast by remember { mutableStateOf(settings?.lastLive) }
     var funAsrOpen by remember { mutableStateOf(false) }
+    var localSenseVoiceOpen by remember { mutableStateOf(false) }
+    val localDownload by LocalSpeechModelManager.state.collectAsState()
     var liveProbe by remember { mutableStateOf(LiveProbeUi()) }
     // 先连一次走一遍开场和收尾,通了才存;失败留在设置页上说原因
     fun probeThen(protocol: com.wangzan101.mika.voice.LiveAsrProtocol, url: String, headers: Map<String, String>, save: () -> Unit) {
@@ -122,6 +137,7 @@ fun SpeechModelScreen(store: ProviderStore, onBack: () -> Unit) {
                 val silent = settings?.systemSilent?.value ?: false
                 SystemSpeech.capability(context.applicationContext, silent)
             },
+            localSpeechReady = { LocalSpeechModels.isReady(context.applicationContext) },
         )
     }
     val ui by vm.state.collectAsState()
@@ -152,6 +168,13 @@ fun SpeechModelScreen(store: ProviderStore, onBack: () -> Unit) {
                 is SpeechChoice.FunAsr -> { settings.saveFunAsr(last.url, last.language); vm.pickSpeech(settings.choice.value) }
                 is SpeechChoice.Bailian -> { settings.saveBailian("", last); vm.pickSpeech(settings.choice.value) }
                 else -> { liveProbe = LiveProbeUi(); funAsrOpen = true }
+            }
+        },
+        openLocalSenseVoice = { localSenseVoiceOpen = true },
+        useLocalSenseVoice = {
+            settings?.let {
+                it.saveLocalSenseVoice(it.localSenseVoiceLanguage)
+                vm.pickSpeech(it.choice.value)
             }
         },
     )
@@ -185,6 +208,38 @@ fun SpeechModelScreen(store: ProviderStore, onBack: () -> Unit) {
                 },
                 onClearBailian = { region -> settings?.clearBailian(region); funAsrDone() },
             ) { funAsrOpen = false }
+        }
+        localSenseVoiceOpen -> {
+            BackHandler { localSenseVoiceOpen = false }
+            LocalSenseVoiceSetupPage(
+                savedLanguage = (ui.speech as? SpeechChoice.LocalSenseVoice)?.language ?: (settings?.localSenseVoiceLanguage ?: AsrLanguage.Auto),
+                modelReady = ui.localSpeechReady,
+                hasVad = LocalSpeechModels.hasVad(context),
+                installedBytes = LocalSpeechModels.installedBytes(context),
+                downloadState = localDownload,
+                onDownloadAndUse = { lang ->
+                    val s = settings ?: return@LocalSenseVoiceSetupPage
+                    LocalSpeechModelManager.startDownload(context.applicationContext) {
+                        s.saveLocalSenseVoice(lang)
+                        vm.refreshSpeech()
+                    }
+                },
+                onCancelDownload = { LocalSpeechModelManager.cancel() },
+                onUse = { lang ->
+                    settings?.saveLocalSenseVoice(lang)
+                    vm.refreshSpeech()
+                    localSenseVoiceOpen = false
+                },
+                onRemove = {
+                    LocalSpeechModelManager.remove(context.applicationContext)
+                    if (settings?.choice?.value is SpeechChoice.LocalSenseVoice) {
+                        settings.set(SpeechChoice.Auto)
+                    }
+                    vm.refreshSpeech()
+                    localSenseVoiceOpen = false
+                },
+                onBack = { localSenseVoiceOpen = false },
+            )
         }
         else -> SpeechModelContent(ui, probe, actions, onBack, doubaoConfigured, funAsrLast != null)
     }
@@ -233,6 +288,7 @@ fun SpeechModelContent(
             )
         }
         LiveRows(choice, doubaoConfigured, funAsrConfigured, actions)
+        LocalOfflineSection(choice, ui.localSpeechReady, actions)
         SpeechOptions.groups(ui.providers).forEach { g ->
             val p = g.provider
             val testing = ui.speechTesting == p.id
@@ -368,5 +424,138 @@ fun DoubaoSetupPage(choice: SpeechChoice, configured: Boolean, actions: SpeechPi
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LocalOfflineSection(choice: SpeechChoice, ready: Boolean, actions: SpeechPickActions) {
+    GroupLabel(tr(R.string.speech_local_group))
+    GroupCard {
+        val selected = ready && choice is SpeechChoice.LocalSenseVoice
+        val note = if (ready) tr(R.string.speech_local_sensevoice_ready_note)
+        else tr(R.string.speech_local_sensevoice_note, LocalSpeechModels.APPROX_SIZE_MB)
+        LiveServiceRow(
+            title = tr(R.string.speech_local_sensevoice_model),
+            subtitle = note,
+            selected = selected,
+            configured = ready,
+            first = true,
+            tag = "speech-local-sensevoice-edit",
+            onPick = actions.useLocalSenseVoice,
+            onOpen = actions.openLocalSenseVoice,
+        )
+    }
+}
+
+/** 本机离线 SenseVoice 的下载、识别语言选择与模型管理页。 */
+@Composable
+fun LocalSenseVoiceSetupPage(
+    savedLanguage: AsrLanguage,
+    modelReady: Boolean,
+    hasVad: Boolean,
+    installedBytes: Long,
+    downloadState: LocalModelDownloadState,
+    onDownloadAndUse: (AsrLanguage) -> Unit,
+    onCancelDownload: () -> Unit,
+    onUse: (AsrLanguage) -> Unit,
+    onRemove: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    var language by remember(savedLanguage) { mutableStateOf(savedLanguage) }
+    val downloading = downloadState as? LocalModelDownloadState.Downloading
+    val error = (downloadState as? LocalModelDownloadState.Error)?.message
+    val sizeMb = ((installedBytes + 512 * 1024) / (1024 * 1024)).toInt().coerceAtLeast(1)
+
+    Page(tr(R.string.speech_local_sensevoice_model), onBack) {
+        Text(
+            tr(R.string.speech_local_sensevoice_setup_hint),
+            Modifier.padding(top = 4.dp, bottom = 4.dp),
+            fontSize = 14.5.sp, lineHeight = 22.sp, color = c.ink2,
+        )
+        GroupLabel(tr(R.string.speech_local_status))
+        GroupCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    downloading != null -> {
+                        val mb = downloading.downloadedBytes / (1024.0 * 1024.0)
+                        val totalMb = downloading.totalBytes / (1024.0 * 1024.0)
+                        val progressText = if (downloading.totalBytes > 0L) {
+                            String.format(java.util.Locale.US, "%.1f / %.1f MB", mb, totalMb)
+                        } else {
+                            String.format(java.util.Locale.US, "%.1f MB", mb)
+                        }
+                        Text(
+                            tr(R.string.speech_local_downloading, downloading.fileName, progressText),
+                            style = MikaType.Body, color = c.ink,
+                        )
+                        if (downloading.totalBytes > 0L) {
+                            val fraction = (downloading.downloadedBytes.toFloat() / downloading.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            LinearProgressIndicator(
+                                progress = { fraction },
+                                modifier = Modifier.fillMaxWidth().testTag("speech-local-progress"),
+                                color = c.accent,
+                                trackColor = c.accentSoft,
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().testTag("speech-local-progress"),
+                                color = c.accent,
+                                trackColor = c.accentSoft,
+                            )
+                        }
+                    }
+                    modelReady -> {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                tr(if (hasVad) R.string.speech_local_status_ready_vad else R.string.speech_local_status_ready_no_vad, sizeMb),
+                                style = MikaType.Body, color = c.ink,
+                            )
+                            StatusPill(tr(R.string.speech_local_sensevoice_ready), PillTone.Ok)
+                        }
+                    }
+                    else -> {
+                        Text(
+                            tr(R.string.speech_local_status_missing, LocalSpeechModels.APPROX_SIZE_MB),
+                            style = MikaType.Body, color = c.ink2,
+                        )
+                    }
+                }
+            }
+        }
+        if (error != null) {
+            FooterNote(error, Modifier.padding(top = 6.dp).testTag("speech-local-error"), color = c.bad)
+        }
+        Spacer(Modifier.height(6.dp))
+        LanguagePicker(language) { language = it }
+        Spacer(Modifier.height(10.dp))
+        when {
+            downloading != null -> MikaButton(
+                tr(R.string.speech_local_cancel_download),
+                onClick = onCancelDownload,
+                Modifier.fillMaxWidth().testTag("speech-local-cancel"),
+            )
+            modelReady -> MikaButton(
+                tr(R.string.speech_local_save_and_use),
+                onClick = { onUse(language) },
+                Modifier.fillMaxWidth().testTag("speech-local-save"),
+            )
+            else -> MikaButton(
+                tr(R.string.speech_local_download_and_use, LocalSpeechModels.APPROX_SIZE_MB),
+                onClick = { onDownloadAndUse(language) },
+                Modifier.fillMaxWidth().testTag("speech-local-download"),
+            )
+        }
+        if (modelReady && downloading == null) {
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    tr(R.string.speech_local_remove),
+                    Modifier.clip(MikaShapes.Pill).clickable(onClick = onRemove).padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("speech-local-remove"),
+                    style = MikaType.Body, color = c.bad,
+                )
+            }
+        }
+        FooterNote(tr(R.string.speech_local_sensevoice_privacy), Modifier.padding(top = 8.dp))
     }
 }

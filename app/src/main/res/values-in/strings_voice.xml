@@ -55,4 +55,6 @@
     <string name="capsule_voice_need_mic">Ketuk untuk mengizinkan mikrofon di Mika</string>
     <string name="capsule_voice_not_ready">Input suara belum siap · ketuk</string>
     <string name="capsule_voice_open">Buka Mika</string>
+    <string name="voice_engine_local_offline">Lokal · offline</string>
+    <string name="voice_unavailable_local_missing">Ucapan ke teks diatur ke SenseVoice lokal, tetapi modelnya belum diunduh. Unduh di Pengaturan › Model › Ucapan ke teks.</string>
 </resources>
