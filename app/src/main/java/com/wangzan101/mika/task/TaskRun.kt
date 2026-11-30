@@ -577,8 +577,9 @@ class TaskRun(
                 else -> choice?.let { app.providers.ttsModel(it, caps) }
             }
             voiceModel?.let { model ->
+                val speed = if (state.useLocalTts) state.localTtsSpeed else choice?.speed ?: 1f
                 com.wangzan101.mika.media.AndroidAudioPort(service, conversationId, model, caps, onSaved = ::addSavedAudio,
-                    onGenerated = ::addAudio, defaultVoice = choice?.voice?.ifBlank { null }, defaultSpeed = choice?.speed ?: 1f,
+                    onGenerated = ::addAudio, defaultVoice = choice?.voice?.ifBlank { null }, defaultSpeed = speed,
                     onSpeak = { response -> app.voicePlayer.play(response.bytes, response.mime) })
             }
         }

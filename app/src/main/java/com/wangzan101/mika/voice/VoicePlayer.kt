@@ -3,14 +3,18 @@ package com.wangzan101.mika.voice
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import androidx.annotation.MainThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -31,8 +35,9 @@ class VoicePlayer(private val context: Context) {
     private val _state = MutableStateFlow<VoicePlayback>(VoicePlayback.Idle)
     val state: StateFlow<VoicePlayback> = _state.asStateFlow()
 
-    private var generation = 0L
+    @Volatile private var generation = 0L
     private var player: MediaPlayer? = null
+    @Volatile private var streamTrack: AudioTrack? = null
     private var file: File? = null
     private var focus: AudioFocusRequest? = null
     private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
@@ -92,6 +97,141 @@ class VoicePlayer(private val context: Context) {
         }
     }
 
+    /**
+     * 通过 AudioTrack 实时流式播放本地合成的 PCM16 单声道音频块，零临时文件 I/O，
+     * 首句合成完成立刻开口发声，被 [stop] 或新播放打断时立即安全释放。
+     */
+    suspend fun playPcmStream(
+        sampleRate: Int,
+        producer: suspend (writeChunk: suspend (ShortArray) -> Unit) -> Unit,
+    ): Boolean {
+        val request: Long
+        withContext(Dispatchers.Main.immediate) {
+            active?.release(VoicePlayback.Idle)
+            active = this@VoicePlayer
+            request = ++generation
+            _state.value = VoicePlayback.Loading
+        }
+        var track: AudioTrack? = null
+        var focusReq: AudioFocusRequest? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                )
+                if (minBuf <= 0) {
+                    failOnMain(request, "audio output unavailable")
+                    return@withContext false
+                }
+                val created = AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setSampleRate(sampleRate)
+                            .build(),
+                    )
+                    .setBufferSizeInBytes(maxOf(minBuf * 2, sampleRate * 2 / 4))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                if (created.state != AudioTrack.STATE_INITIALIZED) {
+                    runCatching { created.release() }
+                    failOnMain(request, "audio output unavailable")
+                    return@withContext false
+                }
+                track = created
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attributes)
+                    .setOnAudioFocusChangeListener { change ->
+                        if (!owns(request)) return@setOnAudioFocusChangeListener
+                        when (change) {
+                            AudioManager.AUDIOFOCUS_LOSS -> releaseOnMain(request, VoicePlayback.Idle)
+                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> runCatching { created.pause() }
+                            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> runCatching { created.setVolume(0.2f) }
+                            AudioManager.AUDIOFOCUS_GAIN -> {
+                                runCatching { created.setVolume(1f); created.play() }
+                            }
+                        }
+                    }
+                    .build()
+                if (audioManager.requestAudioFocus(req) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    runCatching { created.release() }
+                    failOnMain(request, "audio focus is not available")
+                    return@withContext false
+                }
+                focusReq = req
+                withContext(Dispatchers.Main.immediate) {
+                    if (owns(request)) {
+                        streamTrack = created
+                        focus = req
+                    }
+                }
+                if (!owns(request)) return@withContext false
+
+                var totalFrames = 0L
+                var started = false
+                producer { samples ->
+                    if (samples.isEmpty() || !owns(request) || !isActive) return@producer
+                    if (!started) {
+                        started = true
+                        created.play()
+                        withContext(Dispatchers.Main.immediate) {
+                            if (owns(request)) _state.value = VoicePlayback.Playing
+                        }
+                    }
+                    var off = 0
+                    while (off < samples.size && owns(request) && isActive) {
+                        val written = created.write(samples, off, samples.size - off, AudioTrack.WRITE_BLOCKING)
+                        if (written < 0) break
+                        off += written
+                        totalFrames += written
+                        if (written == 0) delay(10)
+                    }
+                }
+                if (started && totalFrames > 0L && owns(request) && isActive) {
+                    runCatching { created.stop() }
+                    var waitedMs = 0
+                    while (owns(request) && isActive && waitedMs < 4_000) {
+                        val head = created.playbackHeadPosition.toLong() and 0xFFFF_FFFFL
+                        if (head >= totalFrames) break
+                        delay(30)
+                        waitedMs += 30
+                    }
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    if (owns(request)) release(VoicePlayback.Idle)
+                }
+                started
+            }
+        } catch (ce: CancellationException) {
+            withContext(Dispatchers.Main.immediate) {
+                if (owns(request)) release(VoicePlayback.Idle)
+            }
+            throw ce
+        } catch (e: Exception) {
+            failOnMain(request, e.message ?: "cannot play audio")
+            return false
+        } finally {
+            if (!owns(request)) {
+                runCatching { track?.release() }
+                focusReq?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
+            }
+        }
+    }
+
+    private suspend fun failOnMain(request: Long, message: String) {
+        withContext(Dispatchers.Main.immediate) {
+            if (owns(request)) release(VoicePlayback.Error(message))
+        }
+    }
+
+    private fun releaseOnMain(request: Long, state: VoicePlayback) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (owns(request)) release(state)
+        }
+    }
+
     /** 停下来并释放。 */
     @MainThread fun stop() = release(VoicePlayback.Idle)
 
@@ -121,9 +261,13 @@ class VoicePlayer(private val context: Context) {
     @MainThread
     private fun release(state: VoicePlayback) {
         if (active === this) active = null
+        generation++
         val oldPlayer = player
         player = null
         runCatching { oldPlayer?.release() }
+        val oldTrack = streamTrack
+        streamTrack = null
+        runCatching { oldTrack?.pause(); oldTrack?.flush(); oldTrack?.release() }
         focus?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
         focus = null
         file?.delete()

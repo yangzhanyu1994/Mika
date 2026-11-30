@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">Сначала загрузите локальную модель MeloTTS выше.</string>
     <string name="voice_read_notices_grant">Разрешить доступ к уведомлениям</string>
     <string name="voice_read_notices_grant_sub">Откройте системные настройки доступа к уведомлениям и включите Mika.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (Живая речь · Рекомендуется)</string>
+    <string name="voice_kokoro_tts_note">Естественная интонация, 6 голосов и потоковое озвучивание (~%1$d МБ)</string>
+    <string name="voice_kokoro_spk_1">Мягкий женский</string>
+    <string name="voice_kokoro_spk_2">Звонкий женский</string>
+    <string name="voice_kokoro_spk_3">Спокойный женский</string>
+    <string name="voice_kokoro_spk_4">Мягкий мужской</string>
+    <string name="voice_kokoro_spk_5">Уверенный мужской</string>
+    <string name="voice_kokoro_spk_6">Глубокий мужской</string>
 </resources>

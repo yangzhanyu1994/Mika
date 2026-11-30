@@ -78,7 +78,7 @@ class VoiceInput(
                 PcmRecorder(),
                 transcribe = { wav ->
                     val (pcm, rate) = Wav.decodePcm16(wav) ?: throw ModelError.BadResponse("Invalid recorded audio")
-                    LocalSenseVoiceEngine.recognizePcm16(context, pcm, rate, spec.language)
+                    LocalSenseVoiceEngine.recognizePcm16Suspend(context, pcm, rate, spec.language)
                 },
                 timeoutMs = 60_000L,
             )

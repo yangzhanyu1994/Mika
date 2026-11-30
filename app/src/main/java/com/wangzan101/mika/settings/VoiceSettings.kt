@@ -3,6 +3,8 @@ package com.wangzan101.mika.settings
 import android.content.Context
 import android.content.SharedPreferences
 import com.wangzan101.mika.core.model.TtsCapabilities
+import com.wangzan101.mika.voice.LocalTtsModelId
+import com.wangzan101.mika.voice.LocalTtsModels
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +60,12 @@ data class VoiceSettingsState(
     val maxCharsPerSpeak: Int = DEFAULT_MAX_CHARS,
     val useDoubao: Boolean = false,
     val useLocalTts: Boolean = false,
+    /** 优先使用的本机离线朗读模型（默认 Kokoro v1.1）。 */
+    val localTtsModel: LocalTtsModelId = LocalTtsModelId.KokoroV11,
+    /** Kokoro v1.1 说话人编号。 */
+    val localTtsSpeakerId: Int = LocalTtsModels.DEFAULT_KOKORO_SPEAKER_ID,
+    /** 本机离线朗读语速（0.5x ~ 2.0x）。 */
+    val localTtsSpeed: Float = 1.0f,
     /** 本机离线读出通知总开关（默认关闭）。 */
     val readNotices: Boolean = false,
 ) {
@@ -84,6 +92,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     fun setEnabled(on: Boolean) = update { copy(enabled = on) }
     fun setUseDoubao(on: Boolean) = update { copy(useDoubao = on, useLocalTts = if (on) false else useLocalTts) }
     fun setUseLocalTts(on: Boolean) = update { copy(useLocalTts = on, useDoubao = if (on) false else useDoubao) }
+    fun setLocalTtsModel(modelId: LocalTtsModelId) = update { copy(localTtsModel = modelId) }
+    fun setLocalTtsSpeakerId(sid: Int) = update { copy(localTtsSpeakerId = sid.coerceAtLeast(0)) }
+    fun setLocalTtsSpeed(speed: Float) = update { copy(localTtsSpeed = speed.coerceIn(0.5f, 2.0f)) }
     fun setReadNotices(on: Boolean) = update { copy(readNotices = on) }
 
     fun setChoice(choice: VoiceChoice?) = update {
@@ -141,6 +152,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
         put("enabled", state.enabled)
         put("useDoubao", state.useDoubao)
         put("useLocalTts", state.useLocalTts)
+        put("localTtsModel", state.localTtsModel.wire)
+        put("localTtsSpeakerId", state.localTtsSpeakerId)
+        put("localTtsSpeed", state.localTtsSpeed)
         put("readNotices", state.readNotices)
         put("autoRead", state.autoRead)
         put("speakTool", state.speakTool)
@@ -173,6 +187,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
             enabled = bool("enabled", true),
             useDoubao = bool("useDoubao", false),
             useLocalTts = bool("useLocalTts", false),
+            localTtsModel = LocalTtsModelId.of((obj["localTtsModel"] as? JsonPrimitive)?.contentOrNull),
+            localTtsSpeakerId = ((obj["localTtsSpeakerId"] as? JsonPrimitive)?.intOrNull ?: LocalTtsModels.DEFAULT_KOKORO_SPEAKER_ID).coerceAtLeast(0),
+            localTtsSpeed = ((obj["localTtsSpeed"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2.0f),
             readNotices = bool("readNotices", false),
             choice = choice,
             autoRead = bool("autoRead", false),

@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">نزّل نموذج MeloTTS المحلي أعلاه قبل تفعيل هذه الميزة.</string>
     <string name="voice_read_notices_grant">منح إذن الوصول للإشعارات</string>
     <string name="voice_read_notices_grant_sub">افتح إعدادات الوصول للإشعارات وفعّل Mika.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (أصوات متعددة طبيعية · موصى به)</string>
+    <string name="voice_kokoro_tts_note">نبرة طبيعية مع 6 أصوات وتشغيل متدفق دون اتصال (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">أنثى دافئة</string>
+    <string name="voice_kokoro_spk_2">أنثى مشرقة</string>
+    <string name="voice_kokoro_spk_3">أنثى هادئة</string>
+    <string name="voice_kokoro_spk_4">رجل لطيف</string>
+    <string name="voice_kokoro_spk_5">رجل رصين</string>
+    <string name="voice_kokoro_spk_6">رجل عميق</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.wangzan101.mika.voice
 
 import android.content.Context
+import android.os.Process
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -11,6 +12,9 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import com.wangzan101.mika.core.model.ModelError
 import java.io.File
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 private val SENSEVOICE_META_TAG_REGEX = Regex("""<\|[^|>]+\|>""")
 private val MULTI_SPACE_REGEX = Regex("""[ \t]{2,}""")
@@ -44,6 +48,23 @@ object LocalSenseVoiceEngine {
     private val lock = Any()
     private var cachedKey: String? = null
     private var recognizer: OfflineRecognizer? = null
+
+    /** 专属低优先级单线程调度器：避免推理抢占 Compose 主渲染线程与 120Hz 动画核心。 */
+    private val asrDispatcher = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            runnable.run()
+        }, "mika-local-asr").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+
+    suspend fun recognizePcm16Suspend(
+        context: Context,
+        pcm16: ShortArray,
+        sampleRate: Int = Wav.RATE,
+        language: AsrLanguage = AsrLanguage.Auto,
+    ): String = withContext(asrDispatcher) {
+        recognizePcm16(context, pcm16, sampleRate, language)
+    }
 
     fun recognizePcm16(
         context: Context,
@@ -96,7 +117,7 @@ object LocalSenseVoiceEngine {
         val current = recognizer
         if (current != null && cachedKey == key) return@synchronized current
         runCatching { current?.release() }
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = 2
         val config = OfflineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = Wav.RATE, featureDim = 80),
             modelConfig = OfflineModelConfig(

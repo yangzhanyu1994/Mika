@@ -181,4 +181,12 @@
     <string name="voice_read_notices_need_model">Baixe o modelo MeloTTS local acima antes de ativar.</string>
     <string name="voice_read_notices_grant">Conceder acesso a notificações</string>
     <string name="voice_read_notices_grant_sub">Abra as configurações de acesso a notificações do sistema e ative o Mika.</string>
+    <string name="voice_kokoro_tts_model">Kokoro v1.1 (Multivoz natural · Recomendado)</string>
+    <string name="voice_kokoro_tts_note">Entonação natural, 6 vozes e reprodução em fluxo offline (~%1$d MB)</string>
+    <string name="voice_kokoro_spk_1">Fem. acolhedora</string>
+    <string name="voice_kokoro_spk_2">Fem. clara</string>
+    <string name="voice_kokoro_spk_3">Fem. serena</string>
+    <string name="voice_kokoro_spk_4">Masc. gentil</string>
+    <string name="voice_kokoro_spk_5">Masc. firme</string>
+    <string name="voice_kokoro_spk_6">Masc. grave</string>
 </resources>

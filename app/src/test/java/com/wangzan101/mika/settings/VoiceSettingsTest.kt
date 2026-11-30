@@ -117,4 +117,21 @@ class VoiceSettingsTest {
         settings.setChoice(VoiceChoice("p1", "tts-1", TtsProtocol.OpenAiSpeech, "alloy"))
         assertFalse(settings.state.value.useLocalTts)
     }
+
+    @Test fun kokoroModelSpeakerAndSpeedPersistWithClamping() {
+        val prefs = MemoryPrefs()
+        val settings = VoiceSettings(prefs)
+        assertEquals(com.wangzan101.mika.voice.LocalTtsModelId.KokoroV11, settings.state.value.localTtsModel)
+        assertEquals(3, settings.state.value.localTtsSpeakerId)
+        assertEquals(1.0f, settings.state.value.localTtsSpeed)
+
+        settings.setLocalTtsModel(com.wangzan101.mika.voice.LocalTtsModelId.MeloZhEn)
+        settings.setLocalTtsSpeakerId(53)
+        settings.setLocalTtsSpeed(3.0f)
+
+        val reloaded = VoiceSettings(prefs).state.value
+        assertEquals(com.wangzan101.mika.voice.LocalTtsModelId.MeloZhEn, reloaded.localTtsModel)
+        assertEquals(53, reloaded.localTtsSpeakerId)
+        assertEquals(2.0f, reloaded.localTtsSpeed)
+    }
 }
