@@ -164,4 +164,25 @@
     <string name="speech_local_save_and_use">Kaydet ve kullan</string>
     <string name="speech_local_remove">Yerel modeli sil</string>
     <string name="speech_local_sensevoice_privacy">Model ağırlıkları açık kaynak depolardan (k2-fsa/sherpa-onnx ve FunAudioLLM/SenseVoice) indirilir; konuşma tanıma yalnızca cihazınızda çalışır.</string>
+    <string name="memory_view_list">Liste</string>
+    <string name="memory_view_graph">Bilgi grafiği</string>
+    <string name="memory_entity_person">Kişi</string>
+    <string name="memory_entity_place">Yer</string>
+    <string name="memory_entity_item">Öğe</string>
+    <string name="memory_entity_topic">Konu</string>
+    <string name="memory_entity_org">Kurum</string>
+    <string name="memory_entity_other">Diğer</string>
+    <string name="memory_graph_all">Tümü</string>
+    <string name="memory_graph_stats">%1$d varlık · %2$d bağ</string>
+    <string name="memory_graph_reset">Görünümü sıfırla</string>
+    <string name="memory_graph_node_summary">%1$d ilişki · %2$d bağlı anı</string>
+    <string name="memory_graph_linked_memories">Bağlı anılar</string>
+    <string name="memory_graph_add_relation">+ İlişki ekle</string>
+    <string name="memory_graph_hint">İlişkilerine ve bağlı anılara odaklanmak için herhangi bir düğüme dokunun. Sürükleyerek kaydırın, kıstırarak yakınlaştırın.</string>
+    <string name="memory_rel_subject">Özne (ör. ben)</string>
+    <string name="memory_rel_predicate">İlişki (ör. yaşar / tercih eder)</string>
+    <string name="memory_rel_target">Hedef varlık</string>
+    <string name="memory_rel_target_type">Hedef varlık türü</string>
+    <string name="memory_rel_hide">İlişki düzenleyiciyi gizle</string>
+    <string name="memory_rel_append">İlişki üçlüsü ekle</string>
 </resources>

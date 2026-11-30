@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">Guardar y usar</string>
     <string name="speech_local_remove">Eliminar modelo local</string>
     <string name="speech_local_sensevoice_privacy">Los pesos proceden de repositorios de código abierto (k2-fsa/sherpa-onnx y FunAudioLLM/SenseVoice). El reconocimiento se ejecuta solo en tu teléfono.</string>
+    <string name="memory_view_list">Lista</string>
+    <string name="memory_view_graph">Grafo de conocimiento</string>
+    <string name="memory_entity_person">Persona</string>
+    <string name="memory_entity_place">Lugar</string>
+    <string name="memory_entity_item">Objeto</string>
+    <string name="memory_entity_topic">Tema</string>
+    <string name="memory_entity_org">Org.</string>
+    <string name="memory_entity_other">Otro</string>
+    <string name="memory_graph_all">Todo</string>
+    <string name="memory_graph_stats">%1$d entidades · %2$d enlaces</string>
+    <string name="memory_graph_reset">Restablecer vista</string>
+    <string name="memory_graph_node_summary">%1$d relaciones · %2$d recuerdos vinculados</string>
+    <string name="memory_graph_linked_memories">Recuerdos vinculados</string>
+    <string name="memory_graph_add_relation">+ Añadir relación</string>
+    <string name="memory_graph_hint">Toca cualquier nodo para centrar sus relaciones y recuerdos vinculados. Arrastra para mover, pellizca para ampliar.</string>
+    <string name="memory_rel_subject">Sujeto (p. ej. yo)</string>
+    <string name="memory_rel_predicate">Relación (p. ej. vive en / prefiere)</string>
+    <string name="memory_rel_target">Entidad destino</string>
+    <string name="memory_rel_target_type">Tipo de entidad destino</string>
+    <string name="memory_rel_hide">Ocultar editor de relaciones</string>
+    <string name="memory_rel_append">Añadir tripleta</string>
 </resources>

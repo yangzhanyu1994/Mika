@@ -149,4 +149,25 @@
     <string name="speech_local_save_and_use">ذخیره و استفاده</string>
     <string name="speech_local_remove">حذف مدل محلی</string>
     <string name="speech_local_sensevoice_privacy">وزن‌های مدل از مخازن متن‌باز (k2-fsa/sherpa-onnx و FunAudioLLM/SenseVoice) دریافت می‌شوند و پردازش تنها روی گوشی انجام می‌گیرد.</string>
+    <string name="memory_view_list">فهرست</string>
+    <string name="memory_view_graph">گراف دانش</string>
+    <string name="memory_entity_person">شخص</string>
+    <string name="memory_entity_place">مکان</string>
+    <string name="memory_entity_item">مورد</string>
+    <string name="memory_entity_topic">موضوع</string>
+    <string name="memory_entity_org">سازمان</string>
+    <string name="memory_entity_other">سایر</string>
+    <string name="memory_graph_all">همه</string>
+    <string name="memory_graph_stats">%1$d موجودیت · %2$d پیوند</string>
+    <string name="memory_graph_reset">بازنشانی نما</string>
+    <string name="memory_graph_node_summary">%1$d پیوند · %2$d خاطرهٔ مرتبط</string>
+    <string name="memory_graph_linked_memories">خاطره‌های مرتبط</string>
+    <string name="memory_graph_add_relation">+ افزودن رابطه</string>
+    <string name="memory_graph_hint">روی هر گره بزنید تا بر روابط و خاطره‌های آن تمرکز شود. برای جابه‌جایی بکشید و برای بزرگ‌نمایی نیشگون بگیرید.</string>
+    <string name="memory_rel_subject">نهاد (مثلاً من)</string>
+    <string name="memory_rel_predicate">رابطه (مثلاً ساکن / ترجیح می‌دهد)</string>
+    <string name="memory_rel_target">موجودیت هدف</string>
+    <string name="memory_rel_target_type">نوع موجودیت هدف</string>
+    <string name="memory_rel_hide">پنهان کردن ویرایشگر رابطه</string>
+    <string name="memory_rel_append">افزودن رابطه</string>
 </resources>

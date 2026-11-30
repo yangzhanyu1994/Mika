@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">حفظ واستخدام</string>
     <string name="speech_local_remove">حذف النموذج المحلي</string>
     <string name="speech_local_sensevoice_privacy">تُجلب الأوزان من مستودعات مفتوحة المصدر (k2-fsa/sherpa-onnx وFunAudioLLM/SenseVoice). تتم المعالجة على جهازك فقط.</string>
+    <string name="memory_view_list">قائمة</string>
+    <string name="memory_view_graph">مخطط المعرفة</string>
+    <string name="memory_entity_person">شخص</string>
+    <string name="memory_entity_place">مكان</string>
+    <string name="memory_entity_item">عنصر</string>
+    <string name="memory_entity_topic">موضوع</string>
+    <string name="memory_entity_org">جهة</string>
+    <string name="memory_entity_other">أخرى</string>
+    <string name="memory_graph_all">الكل</string>
+    <string name="memory_graph_stats">%1$d كيانًا · %2$d رابطًا</string>
+    <string name="memory_graph_reset">إعادة ضبط العرض</string>
+    <string name="memory_graph_node_summary">%1$d علاقات · %2$d ذكريات مرتبطة</string>
+    <string name="memory_graph_linked_memories">الذكريات المرتبطة</string>
+    <string name="memory_graph_add_relation">+ إضافة علاقة</string>
+    <string name="memory_graph_hint">انقر على أي عقدة للتركيز على علاقاتها وذكرياتها المرتبطة. اسحب للتحريك وقرّب للتكبير.</string>
+    <string name="memory_rel_subject">الفاعل (مثل: أنا)</string>
+    <string name="memory_rel_predicate">العلاقة (مثل: يسكن في / يفضل)</string>
+    <string name="memory_rel_target">الكيان الهدف</string>
+    <string name="memory_rel_target_type">نوع الكيان الهدف</string>
+    <string name="memory_rel_hide">إخفاء محرر العلاقات</string>
+    <string name="memory_rel_append">إضافة علاقة</string>
 </resources>

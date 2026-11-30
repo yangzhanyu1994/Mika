@@ -4,6 +4,7 @@ import android.content.Context
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.core.agent.SystemPrompt
+import com.wangzan101.mika.core.memory.MemoryContext
 import com.wangzan101.mika.core.prompt.PersonaPrompt
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.core.agent.Turn
@@ -180,10 +181,29 @@ internal class ResearchChat(
             else -> SYSTEM
         }
         val system = SystemPrompt.withPersona(prompt, persona?.let { PersonaPrompt.layer(it.name, it.prompt) })
+        val memoryBlock = withContext(Dispatchers.IO) {
+            runCatching {
+                val mem = (app as? MikaApp)?.memory ?: return@runCatching null
+                if (!mem.settings().switches.value.useMemory) return@runCatching null
+                val memStore = mem.store()
+                if (!memStore.reloadIfNeeded()) return@runCatching null
+                val block = MemoryContext.build(
+                    memStore.items.value, question, history.lastOrNull()?.userText,
+                    mode = MemoryContext.Mode.Auto,
+                )
+                if (block.message != null && block.usedIds.isNotEmpty()) {
+                    runCatching { memStore.markUsed(block.usedIds) }
+                }
+                block.message
+            }.getOrNull()
+        }
         val messages = buildList {
             history.forEach {
                 add(Message(Role.User, listOf(Part.Text(it.userText.take(4_000))), Author.User))
                 add(Message(Role.Assistant, listOf(Part.Text(it.outcome.take(4_000))), Author.Mika))
+            }
+            if (memoryBlock != null) {
+                add(Message(Role.User, listOf(Part.Text(memoryBlock)), Author.Mika))
             }
             add(Message(Role.User, listOf(Part.Text(question)), Author.User))
         }.toMutableList()

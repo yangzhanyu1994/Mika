@@ -1,7 +1,9 @@
 package com.wangzan101.mika.ui
 
 import com.wangzan101.mika.i18n.ChineseTexts
+import com.wangzan101.mika.core.memory.EntityType
 import com.wangzan101.mika.core.memory.MemoryKind
+import com.wangzan101.mika.core.memory.MemoryRelation
 import com.wangzan101.mika.core.memory.MemorySource
 import com.wangzan101.mika.settings.MemorySettings
 import com.wangzan101.mika.task.memoryStore
@@ -223,5 +225,36 @@ class MemoryViewModelTest {
         // 自学的草稿起草时已经按那次运行的工具查过,没改过就照旧收下
         vm.approveSkill("d2"); runCurrent()
         assertTrue(skills.get("learned") != null)
+    }
+
+    @Test fun knowledgeGraphTracksNodesFiltersAndRelationEdits() = runTest {
+        val vm = vm()
+        vm.setViewMode(MemoryViewMode.Graph); runCurrent()
+        assertEquals(MemoryViewMode.Graph, vm.ui.value.viewMode)
+        assertTrue(vm.ui.value.graph.nodes.any { it.id == "我" })
+        assertTrue(vm.ui.value.graph.edges.isNotEmpty())
+
+        val factRow = vm.ui.value.rows.first { it.kind == MemoryKind.fact }
+        vm.addRelation(factRow.id, MemoryRelation("我", "居住", "张江", EntityType.person, EntityType.place)); runCurrent()
+        assertTrue(vm.ui.value.graph.nodes.any { it.label == "张江" && it.type == EntityType.place })
+
+        vm.setEntityFilter(EntityType.place); runCurrent()
+        assertTrue(vm.ui.value.graph.nodes.any { it.label == "张江" })
+
+        vm.selectNode("张江"); runCurrent()
+        assertEquals("张江", vm.ui.value.selectedNodeId)
+
+        val layout = computeGraphLayout(vm.ui.value.graph)
+        assertEquals(0f, layout.getValue("我").x, 0.001f)
+        assertEquals(0f, layout.getValue("我").y, 0.001f)
+        for ((_, p) in layout) {
+            assertTrue(p.x.isFinite() && p.y.isFinite())
+            assertTrue(p.x in -1f..1f && p.y in -1f..1f)
+        }
+        // 确定性检查：重复布局坐标完全一致
+        assertEquals(layout, computeGraphLayout(vm.ui.value.graph))
+
+        vm.removeRelation(factRow.id, MemoryRelation("我", "居住", "张江", EntityType.person, EntityType.place)); runCurrent()
+        assertTrue(vm.ui.value.rows.first { it.id == factRow.id }.relations.isEmpty())
     }
 }

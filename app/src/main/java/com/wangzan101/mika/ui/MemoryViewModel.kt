@@ -2,13 +2,18 @@ package com.wangzan101.mika.ui
 
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
+import com.wangzan101.mika.core.memory.EntityType
+import com.wangzan101.mika.core.memory.GraphNode
+import com.wangzan101.mika.core.memory.KnowledgeGraphSnapshot
 import com.wangzan101.mika.core.memory.MemoryIndex
 import com.wangzan101.mika.core.memory.MemoryItem
 import com.wangzan101.mika.core.memory.MemoryKind
 import com.wangzan101.mika.core.memory.MemoryRejected
+import com.wangzan101.mika.core.memory.MemoryRelation
 import com.wangzan101.mika.core.memory.MemorySource
 import com.wangzan101.mika.core.memory.MemoryStatus
 import com.wangzan101.mika.core.memory.MemoryStore
+import com.wangzan101.mika.core.memory.PersonalKnowledgeGraph
 import com.wangzan101.mika.core.memory.TaskMemory
 import com.wangzan101.mika.core.memory.TaskMemoryStore
 import com.wangzan101.mika.core.knowledge.FrontMatter
@@ -42,10 +47,14 @@ import com.wangzan101.mika.core.tool.Verb
 /** 页面三段:已记下的、个人技能、等你确认的(待批准的做法 + 技能与 App 知识草稿)。 */
 enum class Segment { Memories, Skills, Pending }
 
+/** 记忆分段里的展示形态：传统分类列表或交互式个人知识图谱。 */
+enum class MemoryViewMode { List, Graph }
+
 /** 列表里的一条记忆;[source] 是「你在 10 月 23 日说:『…』」或「你手写的」。 */
 data class Row(
     val id: String, val kind: MemoryKind, val content: String, val keywords: List<String>, val source: String,
     val pinned: Boolean, val pending: Boolean, val replaces: String?,
+    val relations: List<MemoryRelation> = emptyList(),
 )
 
 /** [clearStage]:0 没在清除,1 第一次确认,2 第二次确认。[message] 是一次性的提示(比如「这类信息我不会记」)。 */
@@ -59,6 +68,10 @@ data class MemoryUi(
     val message: String? = null,
     val clearStage: Int = 0,
     val skills: SkillsUi = SkillsUi(),
+    val viewMode: MemoryViewMode = MemoryViewMode.List,
+    val entityFilter: EntityType? = null,
+    val selectedNodeId: String? = null,
+    val graph: KnowledgeGraphSnapshot = KnowledgeGraphSnapshot.EMPTY,
 ) {
     /** 「待确认」段的条数:待批准的记忆 + 技能草稿 + 还没收下的 App 知识草稿。 */
     val pendingCount: Int get() = pending.size + skills.drafts.size + skills.appKnowledge.count { it.stage == AppKnowledgeStage.Draft }
@@ -101,20 +114,29 @@ class MemoryViewModel(
 
     val ui: StateFlow<MemoryUi> = combine(local, store.items, settings.switches, brokenNotice, skillsVersion) { l, items, sw, broken, _ ->
         val all = filtered(items, l.query)
+        val activeItems = all.filter { it.status == MemoryStatus.active }
+        val fullGraph = PersonalKnowledgeGraph.build(activeItems, includePending = false, inferFallback = true)
+        val filteredGraph = filterGraph(fullGraph, l.entityFilter)
+        val validSelection = l.selectedNodeId?.takeIf { id -> filteredGraph.nodes.any { it.id == id } }
         l.copy(
             pending = all.filter { it.status == MemoryStatus.pending }.map(::row),
-            rows = all.filter { it.status == MemoryStatus.active }.map(::row),
+            rows = activeItems.map(::row),
             brokenNotice = broken, switches = sw,
             skills = skillsUi(),
+            selectedNodeId = validSelection,
+            graph = filteredGraph,
         )
     }.stateIn(scope, SharingStarted.Eagerly, MemoryUi())
 
     fun select(s: Segment) = local.update { it.copy(segment = s) }
     fun search(q: String) = local.update { it.copy(query = q) }
+    fun setViewMode(mode: MemoryViewMode) = local.update { it.copy(viewMode = mode) }
+    fun setEntityFilter(type: EntityType?) = local.update { it.copy(entityFilter = type, selectedNodeId = null) }
+    fun selectNode(nodeId: String?) = local.update { it.copy(selectedNodeId = if (nodeId != null && it.selectedNodeId == nodeId) null else nodeId) }
     fun dismissMessage() = local.update { it.copy(message = null) }
 
-    fun edit(id: String, content: String, keywords: List<String>) =
-        report(store.update(id, content, keywords, MemorySource("manual", atMs = clock())).exceptionOrNull())
+    fun edit(id: String, content: String, keywords: List<String>, relations: List<MemoryRelation>? = null) =
+        report(store.update(id, content, keywords, MemorySource("manual", atMs = clock()), relations).exceptionOrNull())
     fun setPinned(id: String, pinned: Boolean) = store.setPinned(id, pinned)
     fun delete(id: String) {
         if (store.forget(id).isSuccess) onForgotten(id)
@@ -123,8 +145,19 @@ class MemoryViewModel(
     /** 待批准的做法点「不要」= 删除。 */
     fun reject(id: String) = delete(id)
 
-    fun add(kind: MemoryKind, content: String, keywords: List<String>) =
-        report(store.add(kind, content, keywords, MemorySource("manual", atMs = clock())).exceptionOrNull())
+    fun add(kind: MemoryKind, content: String, keywords: List<String>, relations: List<MemoryRelation> = emptyList()) =
+        report(store.add(kind, content, keywords, MemorySource("manual", atMs = clock()), relations).exceptionOrNull())
+
+    fun addRelation(memoryId: String, relation: MemoryRelation) {
+        val current = store.items.value.firstOrNull { it.id == memoryId } ?: return
+        report(store.update(memoryId, current.content, current.keywords, MemorySource("manual", atMs = clock()), current.relations + relation).exceptionOrNull())
+    }
+
+    fun removeRelation(memoryId: String, relation: MemoryRelation) {
+        val current = store.items.value.firstOrNull { it.id == memoryId } ?: return
+        val next = current.relations.filterNot { it == relation }
+        report(store.update(memoryId, current.content, current.keywords, MemorySource("manual", atMs = clock()), next).exceptionOrNull())
+    }
 
     fun requestClear() = local.update { it.copy(clearStage = 1) }
     fun cancelClear() = local.update { it.copy(clearStage = 0) }
@@ -156,7 +189,17 @@ class MemoryViewModel(
         if (query.isBlank()) items.sortedByDescending { it.updatedAt }
         else MemoryIndex(items).search(query, items.size.coerceAtLeast(1), includePending = true).map { it.first }
 
-    private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces)
+    private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces, m.relations)
+
+    private fun filterGraph(snapshot: KnowledgeGraphSnapshot, type: EntityType?): KnowledgeGraphSnapshot {
+        if (type == null || snapshot.nodes.isEmpty()) return snapshot
+        val keepIds = snapshot.nodes.filter { it.type == type || PersonalKnowledgeGraph.isSelfEntity(it.id) }.map { it.id }.toSet()
+        val edges = snapshot.edges.filter { it.fromId in keepIds && it.toId in keepIds }
+        val connected = edges.flatMapTo(HashSet()) { listOf(it.fromId, it.toId) }
+        val nodes = snapshot.nodes.filter { it.id in connected || it.type == type }
+        val adj = snapshot.adjacency.mapValues { (_, v) -> v.filter { it in connected }.toSet() }
+        return KnowledgeGraphSnapshot(nodes, edges, adj, snapshot.memoryToNodes)
+    }
 
     // ---- 技能分段 ----
     private fun skillsUi(): SkillsUi = skills?.let { SkillsUi.of(it, appDrafts) } ?: SkillsUi()

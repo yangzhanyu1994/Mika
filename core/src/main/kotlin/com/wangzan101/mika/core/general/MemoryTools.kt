@@ -3,11 +3,14 @@ package com.wangzan101.mika.core.general
 import com.wangzan101.mika.core.observation.ObsKind
 import com.wangzan101.mika.core.observation.Observation
 import com.wangzan101.mika.core.memory.Change
+import com.wangzan101.mika.core.memory.EntityType
 import com.wangzan101.mika.core.memory.MemoryIndex
 import com.wangzan101.mika.core.memory.MemoryKind
 import com.wangzan101.mika.core.memory.MemoryRejected
+import com.wangzan101.mika.core.memory.MemoryRelation
 import com.wangzan101.mika.core.memory.MemorySource
 import com.wangzan101.mika.core.memory.MemoryStore
+import com.wangzan101.mika.core.memory.PersonalKnowledgeGraph
 import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.prompt.Prompts
 import com.wangzan101.mika.core.tool.AgentTool
@@ -31,10 +34,51 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
+import kotlinx.serialization.json.JsonNull
+
 private const val MEMORY_SEARCH_LIMIT = 8
 
 /** 记忆和用户本次说过的话都给了才提供。 */
 private fun memoryOn(ctx: ToolContext) = ctx.config.memory != null && ctx.config.utterances != null
+
+private fun relationsSchema(description: String) = buildJsonObject {
+    put("type", "array")
+    put("description", description)
+    put("items", buildJsonObject {
+        put("type", "object")
+        put("properties", buildJsonObject {
+            put("subject", buildJsonObject { put("type", "string") })
+            put("predicate", buildJsonObject { put("type", "string") })
+            put("target", buildJsonObject { put("type", "string") })
+            put("subjectType", buildJsonObject { put("type", "string") })
+            put("targetType", buildJsonObject { put("type", "string") })
+        })
+        put("required", JsonArray(listOf(JsonPrimitive("subject"), JsonPrimitive("predicate"), JsonPrimitive("target"))))
+    })
+}
+
+private fun parseToolRelations(a: Args, allowedEntity: (String) -> Boolean): Result<List<MemoryRelation>?> {
+    val raw = a.o["relations"]
+    if (raw == null || raw is JsonNull) return Result.success(null)
+    if (raw !is JsonArray) throw ArgError("relations", "must be an array of relation objects")
+    if (raw.size > MemoryStore.MAX_RELATIONS) throw ArgError("relations", "must have at most ${MemoryStore.MAX_RELATIONS} items")
+    val parsed = raw.map { el ->
+        val obj = el as? JsonObject ?: throw ArgError("relations", "each relation must be an object")
+        fun str(vararg keys: String): String? = keys.firstNotNullOfOrNull { k ->
+            (obj[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        val subject = str("subject") ?: throw ArgError("relations", "subject is required")
+        val predicate = str("predicate", "relation") ?: throw ArgError("relations", "predicate is required")
+        val target = str("target", "object") ?: throw ArgError("relations", "target is required")
+        val subOk = PersonalKnowledgeGraph.isSelfEntity(subject) || allowedEntity(subject)
+        val tgtOk = PersonalKnowledgeGraph.isSelfEntity(target) || allowedEntity(target)
+        if (!subOk || !tgtOk) return Result.failure(MemoryRejected("content_not_from_user"))
+        val subjectType = EntityType.entries.find { it.name == str("subjectType") } ?: EntityType.other
+        val targetType = EntityType.entries.find { it.name == str("targetType") } ?: EntityType.other
+        MemoryRelation(subject, predicate, target, subjectType, targetType)
+    }
+    return Result.success(parsed)
+}
 
 internal object MemorySearch : AgentTool {
     override val verb = Verb.MemorySearch
@@ -52,7 +96,22 @@ internal object MemorySearch : AgentTool {
         ctx.noteMemorySearch(found.map { (m, _) -> m.id })
         return ok {
             put("memories", JsonArray(found.map { (m, _) ->
-                buildJsonObject { put("id", m.id); put("kind", m.kind.name); put("content", m.content) }
+                buildJsonObject {
+                    put("id", m.id)
+                    put("kind", m.kind.name)
+                    put("content", m.content)
+                    if (m.relations.isNotEmpty()) {
+                        put("relations", JsonArray(m.relations.map { r ->
+                            buildJsonObject {
+                                put("subject", r.subject)
+                                put("predicate", r.predicate)
+                                put("target", r.target)
+                                put("subjectType", r.subjectType.name)
+                                put("targetType", r.targetType.name)
+                            }
+                        }))
+                    }
+                }
             }))
         }
     }
@@ -81,6 +140,7 @@ internal object MemorySave : AgentTool {
                 put("type", "array"); put("description", "Optional, up to 8 search words incl. synonyms.")
                 put("items", buildJsonObject { put("type", "string") })
             },
+            "relations" to relationsSchema("Optional, up to 5 knowledge-graph triples {subject, predicate, target, subjectType?, targetType?}."),
         ), listOf("kind", "content", "quote"))
 
     override fun available(ctx: ToolContext) = memoryOn(ctx)
@@ -97,9 +157,12 @@ internal object MemorySave : AgentTool {
         // 引文对上了,内容里的具体值(地址、号码、名字)也得是用户说过的,不能从屏幕上补
         if ((listOf(content) + keywords).any { utterances.unsupportedMemorySpecifics(it, quote).isNotEmpty() }) return fail("content_not_from_user",
             Feedback["memory.content_not_from_user"], recoverable = false)
+        val relations = parseToolRelations(a) { utterances.unsupportedMemorySpecifics(it, quote).isEmpty() }.getOrElse {
+            return fail("content_not_from_user", Feedback["memory.content_not_from_user"], recoverable = false)
+        } ?: emptyList()
         val store = ctx.config.memory!!
         val added = store.add(kind, content, keywords, MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(),
-            ctx.config.runSpec?.provenance?.origin?.name))
+            ctx.config.runSpec?.provenance?.origin?.name), relations)
         added.getOrNull()?.let(ctx::noteSaved)
         return added.fold(
             onSuccess = { c -> ok { put("id", c.item.id); put("kind", c.item.kind.name); put("status", c.item.status.name) } },
@@ -131,6 +194,7 @@ internal object MemoryEdit : AgentTool {
                 put("type", "array"); put("description", "For update: optional replacement search words, up to 8.")
                 put("items", buildJsonObject { put("type", "string") })
             },
+            "relations" to relationsSchema("For update: optional replacement knowledge-graph triples, up to 5."),
         ), listOf("op", "id", "quote"))
 
     override fun available(ctx: ToolContext) = memoryOn(ctx)
@@ -163,10 +227,16 @@ internal object MemoryEdit : AgentTool {
         if (op == "update" && (listOf(content!!) + keywords.orEmpty()).any { utterances.unsupportedSpecifics(it, quote).isNotEmpty() }) {
             return fail("content_not_from_user", Feedback["memory.content_not_from_user"], recoverable = false)
         }
+        val relations = if (op == "update") {
+            parseToolRelations(a) { utterances.unsupportedSpecifics(it, quote).isEmpty() }.getOrElse {
+                return fail("content_not_from_user", Feedback["memory.content_not_from_user"], recoverable = false)
+            }
+        } else null
         val store = ctx.config.memory!!
         val changed: Result<Change> = when (op) {
             "update" -> store.update(id, content!!, keywords,
-                MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name))
+                MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name),
+                relations)
             "delete" -> store.forget(id)
             else -> throw ArgError("op", "must be update or delete")
         }
