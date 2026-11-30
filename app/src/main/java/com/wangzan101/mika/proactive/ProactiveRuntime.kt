@@ -180,6 +180,8 @@ class ProactiveRuntime(
     /** 总开关:入口在设置首页,每个版本都看得到、关得掉。 */
     private fun wanted(): Boolean = flags.proactive()
 
+    private fun readoutWanted(): Boolean = NoticeReadoutRuntime.isEnabled(app)
+
     /**
      * 功能开着时,进程起来、或用户从「完全退出」回来时调一次(MikaApp 只在开关开着时调)。
      * [paused] 为 true(完全退出期间)时只把组件状态对齐开关,不开始看守。
@@ -187,15 +189,15 @@ class ProactiveRuntime(
     fun start(paused: Boolean) {
         val on = wanted()
         _enabled.value = on
-        val watch = on || NoticeBriefRuntime.anyEnabled(app)
+        val watch = on || NoticeBriefRuntime.anyEnabled(app) || readoutWanted()
         if (watch) enableComponent()
         if (watch && !paused) scope.launch { begin() }
     }
 
-    /** 汇总开关变化时：需要采集就盯着，三项都关且总开关也关就停。不改任务闹钟。 */
+    /** 汇总或离线读出通知开关变化时：需要采集就盯着，三项都关且总开关也关就停。不改任务闹钟。 */
     fun syncWatch() {
         val quit = flags.quitRequested()
-        val watch = !quit && (wanted() || NoticeBriefRuntime.anyEnabled(app))
+        val watch = !quit && (wanted() || NoticeBriefRuntime.anyEnabled(app) || readoutWanted())
         if (!watch) scope.launch { end(); unbind() }
         else if (watching == null) start(paused = false)
     }
@@ -236,7 +238,7 @@ class ProactiveRuntime(
                 dedup.clear()
                 live.clear()
                 prefs.clearDedup()
-                if (NoticeBriefRuntime.anyEnabled(app)) begin() else unbind()
+                if (NoticeBriefRuntime.anyEnabled(app) || readoutWanted()) begin() else unbind()
             }
         }
     }
@@ -426,7 +428,9 @@ class ProactiveRuntime(
             unbind()
             return@launch
         }
-        run(policy.connected(readLocked(), System.currentTimeMillis()))
+        val locked = readLocked()
+        if (locked && readoutWanted()) return@launch
+        run(policy.connected(locked, System.currentTimeMillis()))
     }
 
     internal fun onDisconnected(s: NoticeListenerService) = scope.launch {
@@ -438,6 +442,10 @@ class ProactiveRuntime(
 
     internal fun onPosted(sbn: StatusBarNotification) = scope.launch {
         if (watching == null) return@launch
+        if (readoutWanted()) {
+            NoticeReadoutRuntime.onPosted(app, sbn, service?.importanceOf(sbn.key))
+        }
+        if (!wanted() && !NoticeBriefRuntime.anyEnabled(app)) return@launch
         if (readLocked()) {
             run(policy.ignoredWhileLocked(sbn.postTime, connected.value))
             return@launch
@@ -476,12 +484,15 @@ class ProactiveRuntime(
         receiver = r
         lock.start()
         var handled = lock.locked.value
-        run(policy.start(handled, connected.value))
+        if (!(handled && readoutWanted())) {
+            run(policy.start(handled, connected.value))
+        }
         watching = scope.launch {
             // 只处理和上次不同的值:开始看守之后、收集起来之前的变化也不会漏掉
             launch { lock.locked.collect { locked ->
                 if (locked == handled) return@collect
                 handled = locked
+                if (locked && readoutWanted()) return@collect
                 run(if (locked) policy.locked(System.currentTimeMillis(), connected.value) else policy.unlocked(connected.value))
             } }
             // 取消勾选的 App,它已收的记录一并去掉

@@ -329,3 +329,10 @@ THE SOFTWARE.
 - Model: `silero_vad.onnx`（由用户在设置页按需下载到手机存储，不打入 APK）
 - License: MIT
 - Usage: 本机人声端点检测，用于切分长音频中的有效人声片段。
+
+## MeloTTS
+
+- Project: https://github.com/myshell-ai/MeloTTS
+- Model: `csukuangfj/vits-melo-tts-zh_en`（INT8 量化版，由用户在设置页按需下载到手机存储，不打入 APK）
+- License: MIT
+- Usage: 本机中英混读离线语音合成（基于 `sherpa-onnx` `OfflineTts` 运行），用于离线朗读答复与离线读出通知。

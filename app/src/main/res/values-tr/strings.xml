@@ -185,4 +185,16 @@
     <string name="memory_rel_target_type">Hedef varlık türü</string>
     <string name="memory_rel_hide">İlişki düzenleyiciyi gizle</string>
     <string name="memory_rel_append">İlişki üçlüsü ekle</string>
+    <string name="voice_local_tts_group">Cihazda çevrimdışı ses</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH/EN çevrimdışı)</string>
+    <string name="voice_local_tts_badge">Çevrimdışı hazır</string>
+    <string name="voice_local_tts_note">API anahtarsız çevrimdışı ses sentezi (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">İndirildi (%1$d MB) · API anahtarı olmadan cihazda çalışır</string>
+    <string name="voice_local_tts_download">İndir</string>
+    <string name="voice_local_tts_remove">Yerel TTS modelini sil</string>
+    <string name="voice_read_notices">Bildirimleri çevrimdışı sesli oku</string>
+    <string name="voice_read_notices_sub">Bildirimleri veri yüklemeden yerel olarak MeloTTS ile okur. Doğrulama kodları gizlenir.</string>
+    <string name="voice_read_notices_need_model">Açmadan önce yukarıdaki yerel MeloTTS modelini indirin.</string>
+    <string name="voice_read_notices_grant">Bildirim erişimi ver</string>
+    <string name="voice_read_notices_grant_sub">Sistem bildirim erişimi ayarlarını açın ve Mika\'yı etkinleştirin.</string>
 </resources>

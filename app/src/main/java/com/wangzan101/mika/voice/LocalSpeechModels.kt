@@ -123,8 +123,13 @@ object LocalSpeechModels {
     internal fun validFile(file: File, minBytes: Long): Boolean = file.isFile && file.length() >= minBytes
 }
 
-/** 管理 SenseVoice 与 Silero VAD 模型文件的后台按需下载、取消和清理。 */
-object LocalSpeechModelManager {
+/** 通用单模型目录按镜像顺序下载、断点临时校验、取消与清理器，供 ASR 与 TTS 引擎共用。 */
+internal class ModelArtifactDownloader(
+    private val artifacts: List<LocalSpeechModels.Artifact>,
+    private val dirProvider: (Context) -> File,
+    private val readyCheck: (File) -> Boolean,
+    private val onBeforeRemove: () -> Unit = {},
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<LocalModelDownloadState>(LocalModelDownloadState.Idle)
     val state: StateFlow<LocalModelDownloadState> = _state.asStateFlow()
@@ -132,38 +137,28 @@ object LocalSpeechModelManager {
     private val lock = Any()
     private var job: Job? = null
 
-    private val downloadHttp by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
-    }
-
     fun startDownload(context: Context, onReady: () -> Unit = {}) {
         val appContext = context.applicationContext
-        val dir = LocalSpeechModels.dir(appContext)
+        val dir = dirProvider(appContext)
         synchronized(lock) {
             if (job?.isActive == true) return
             job = scope.launch {
                 try {
                     dir.mkdirs()
-                    val artifacts = LocalSpeechModels.ARTIFACTS
                     artifacts.forEachIndexed { index, artifact ->
                         val target = File(dir, artifact.fileName)
                         if (LocalSpeechModels.validFile(target, artifact.minBytes)) {
                             return@forEachIndexed
                         }
                         try {
-                            downloadWithMirrors(artifact, target, dir, index, artifacts.size)
+                            downloadWithMirrors(artifact, target, index, artifacts.size)
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (t: Throwable) {
                             if (artifact.required) throw t
                         }
                     }
-                    if (!LocalSpeechModels.isReady(dir)) {
+                    if (!readyCheck(dir)) {
                         throw IOException("Downloaded model files are incomplete")
                     }
                     _state.value = LocalModelDownloadState.Idle
@@ -189,27 +184,26 @@ object LocalSpeechModelManager {
         }
     }
 
-    fun remove(context: Context) {
-        val appContext = context.applicationContext
+    fun remove(context: Context, cleaner: (File) -> Boolean) {
+        val dir = dirProvider(context.applicationContext)
         synchronized(lock) {
             job?.cancel()
             job = null
         }
-        LocalSenseVoiceEngine.release()
-        LocalSpeechModels.deleteAll(appContext)
+        onBeforeRemove()
+        cleaner(dir)
         _state.value = LocalModelDownloadState.Idle
     }
 
     private suspend fun downloadWithMirrors(
         artifact: LocalSpeechModels.Artifact,
         target: File,
-        dir: File,
         completedFiles: Int,
         totalFiles: Int,
     ) {
         var lastError: Throwable? = null
         for (url in artifact.urls) {
-            val part = File(dir, "${artifact.fileName}.part")
+            val part = File(target.parentFile, "${artifact.fileName}.part")
             try {
                 downloadSingleUrl(url, part, artifact.fileName, artifact.minBytes, completedFiles, totalFiles)
                 if (target.exists() && !target.delete()) {
@@ -276,4 +270,33 @@ object LocalSpeechModelManager {
     private fun cleanPartFiles(dir: File) {
         dir.listFiles()?.filter { it.isFile && it.name.endsWith(".part") }?.forEach { it.delete() }
     }
+
+    companion object {
+        private val downloadHttp by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        }
+    }
+}
+
+/** 管理 SenseVoice 与 Silero VAD 模型文件的后台按需下载、取消和清理。 */
+object LocalSpeechModelManager {
+    private val downloader = ModelArtifactDownloader(
+        artifacts = LocalSpeechModels.ARTIFACTS,
+        dirProvider = LocalSpeechModels::dir,
+        readyCheck = LocalSpeechModels::isReady,
+        onBeforeRemove = LocalSenseVoiceEngine::release,
+    )
+
+    val state: StateFlow<LocalModelDownloadState> = downloader.state
+
+    fun startDownload(context: Context, onReady: () -> Unit = {}) = downloader.startDownload(context, onReady)
+
+    fun cancel() = downloader.cancel()
+
+    fun remove(context: Context) = downloader.remove(context) { LocalSpeechModels.deleteAll(it) }
 }

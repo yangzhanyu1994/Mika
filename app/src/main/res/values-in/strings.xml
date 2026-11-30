@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">Jenis entitas target</string>
     <string name="memory_rel_hide">Sembunyikan editor relasi</string>
     <string name="memory_rel_append">Tambah relasi</string>
+    <string name="voice_local_tts_group">Suara offline lokal</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH/EN offline)</string>
+    <string name="voice_local_tts_badge">Siap offline</string>
+    <string name="voice_local_tts_note">Sintesis suara offline tanpa kunci API (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">Terunduh (%1$d MB) · berjalan offline tanpa kunci API</string>
+    <string name="voice_local_tts_download">Unduh</string>
+    <string name="voice_local_tts_remove">Hapus model TTS lokal</string>
+    <string name="voice_read_notices">Bacakan notifikasi secara offline</string>
+    <string name="voice_read_notices_sub">Membacakan notifikasi secara lokal memakai MeloTTS tanpa mengunggah data. Kode rahasia disamarkan.</string>
+    <string name="voice_read_notices_need_model">Unduh model MeloTTS lokal di atas sebelum mengaktifkan fitur ini.</string>
+    <string name="voice_read_notices_grant">Berikan akses notifikasi</string>
+    <string name="voice_read_notices_grant_sub">Buka pengaturan akses notifikasi sistem dan aktifkan Mika.</string>
 </resources>

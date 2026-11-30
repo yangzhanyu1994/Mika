@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">نوع الكيان الهدف</string>
     <string name="memory_rel_hide">إخفاء محرر العلاقات</string>
     <string name="memory_rel_append">إضافة علاقة</string>
+    <string name="voice_local_tts_group">الصوت المحلي دون اتصال</string>
+    <string name="voice_local_tts_model">MeloTTS (صيني/إنجليزي دون اتصال)</string>
+    <string name="voice_local_tts_badge">جاهز دون اتصال</string>
+    <string name="voice_local_tts_note">نطق دون اتصال دون مفتاح API (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">مُنزَّل (%1$d MB) · يعمل محليًا دون مفتاح API</string>
+    <string name="voice_local_tts_download">تنزيل</string>
+    <string name="voice_local_tts_remove">حذف نموذج النطق المحلي</string>
+    <string name="voice_read_notices">قراءة الإشعارات دون اتصال</string>
+    <string name="voice_read_notices_sub">يقرأ الإشعارات الواردة محليًا عبر MeloTTS دون رفع البيانات، مع حجب رموز التحقق.</string>
+    <string name="voice_read_notices_need_model">نزّل نموذج MeloTTS المحلي أعلاه قبل تفعيل هذه الميزة.</string>
+    <string name="voice_read_notices_grant">منح إذن الوصول للإشعارات</string>
+    <string name="voice_read_notices_grant_sub">افتح إعدادات الوصول للإشعارات وفعّل Mika.</string>
 </resources>

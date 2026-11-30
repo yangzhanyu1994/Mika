@@ -93,4 +93,28 @@ class VoiceSettingsTest {
         settings.setChoice(VoiceChoice("p", "m", TtsProtocol.GeminiTts, "Kore"))
         assertEquals(setOf("wav"), settings.capabilities()!!.formats)
     }
+
+    @Test fun localTtsAndReadNoticesFlagsPersistAndMutuallyExcludeOnline() {
+        val prefs = MemoryPrefs()
+        val settings = VoiceSettings(prefs)
+        assertFalse(settings.state.value.useLocalTts)
+        assertFalse(settings.state.value.readNotices)
+
+        settings.setUseDoubao(true)
+        assertTrue(settings.state.value.useDoubao)
+        settings.setUseLocalTts(true)
+        assertTrue(settings.state.value.useLocalTts)
+        assertFalse(settings.state.value.useDoubao)
+        assertFalse(settings.state.value.hasModel(doubaoConfigured = true, localTtsReady = false))
+        assertTrue(settings.state.value.hasModel(doubaoConfigured = false, localTtsReady = true))
+        assertEquals(setOf("wav"), settings.capabilities()!!.formats)
+
+        settings.setReadNotices(true)
+        val reloaded = VoiceSettings(prefs).state.value
+        assertTrue(reloaded.useLocalTts)
+        assertTrue(reloaded.readNotices)
+
+        settings.setChoice(VoiceChoice("p1", "tts-1", TtsProtocol.OpenAiSpeech, "alloy"))
+        assertFalse(settings.state.value.useLocalTts)
+    }
 }

@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">Tipo de entidade</string>
     <string name="memory_rel_hide">Ocultar editor de relações</string>
     <string name="memory_rel_append">Adicionar relação</string>
+    <string name="voice_local_tts_group">Voz offline no dispositivo</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH/EN offline)</string>
+    <string name="voice_local_tts_badge">Pronto offline</string>
+    <string name="voice_local_tts_note">Síntese de voz offline, sem chave de API (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">Baixado (%1$d MB) · executa offline sem chave de API</string>
+    <string name="voice_local_tts_download">Baixar</string>
+    <string name="voice_local_tts_remove">Excluir modelo TTS local</string>
+    <string name="voice_read_notices">Ler notificações offline</string>
+    <string name="voice_read_notices_sub">Lê notificações localmente usando MeloTTS sem enviar dados. Códigos privados são ocultados.</string>
+    <string name="voice_read_notices_need_model">Baixe o modelo MeloTTS local acima antes de ativar.</string>
+    <string name="voice_read_notices_grant">Conceder acesso a notificações</string>
+    <string name="voice_read_notices_grant_sub">Abra as configurações de acesso a notificações do sistema e ative o Mika.</string>
 </resources>

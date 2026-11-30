@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">Tipo de entidad destino</string>
     <string name="memory_rel_hide">Ocultar editor de relaciones</string>
     <string name="memory_rel_append">Añadir tripleta</string>
+    <string name="voice_local_tts_group">Voz local sin conexión</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH/EN sin conexión)</string>
+    <string name="voice_local_tts_badge">Listo sin conexión</string>
+    <string name="voice_local_tts_note">Síntesis de voz sin conexión, sin clave API (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">Descargado (%1$d MB) · funciona sin conexión y sin clave API</string>
+    <string name="voice_local_tts_download">Descargar</string>
+    <string name="voice_local_tts_remove">Eliminar modelo TTS local</string>
+    <string name="voice_read_notices">Leer notificaciones en voz alta sin conexión</string>
+    <string name="voice_read_notices_sub">Lee las notificaciones localmente con MeloTTS sin subir datos. Los códigos privados se ocultan.</string>
+    <string name="voice_read_notices_need_model">Descarga el modelo local MeloTTS arriba antes de activarlo.</string>
+    <string name="voice_read_notices_grant">Conceder acceso a notificaciones</string>
+    <string name="voice_read_notices_grant_sub">Abre los ajustes de acceso a notificaciones del sistema y activa Mika.</string>
 </resources>

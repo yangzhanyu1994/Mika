@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">目标实体类型</string>
     <string name="memory_rel_hide">收起关系编辑</string>
     <string name="memory_rel_append">添加一条关系</string>
+    <string name="voice_local_tts_group">本机离线朗读</string>
+    <string name="voice_local_tts_model">MeloTTS 中英混读（本机离线）</string>
+    <string name="voice_local_tts_badge">可离线</string>
+    <string name="voice_local_tts_note">中英混读离线语音合成，无需 API Key（约 %1$d MB）</string>
+    <string name="voice_local_tts_ready_note">已下载（%1$d MB）· 断网可用，合成全程在手机本地完成</string>
+    <string name="voice_local_tts_download">下载并启用</string>
+    <string name="voice_local_tts_remove">删除本机朗读模型</string>
+    <string name="voice_read_notices">离线朗读通知</string>
+    <string name="voice_read_notices_sub">收到新通知时仅用本机离线语音顺序播报，绝不上传通知内容；验证码等隐私自动脱敏。</string>
+    <string name="voice_read_notices_need_model">请先下载上方本机离线朗读模型，再开启通知播报。</string>
+    <string name="voice_read_notices_grant">去开启「通知使用权」</string>
+    <string name="voice_read_notices_grant_sub">打开系统通知使用权列表并勾选 Mika 后即可自动播报通知。</string>
 </resources>

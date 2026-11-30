@@ -57,9 +57,15 @@ data class VoiceSettingsState(
     val askBeforeSave: Boolean = true,
     val maxCharsPerSpeak: Int = DEFAULT_MAX_CHARS,
     val useDoubao: Boolean = false,
+    val useLocalTts: Boolean = false,
+    /** 本机离线读出通知总开关（默认关闭）。 */
+    val readNotices: Boolean = false,
 ) {
-    fun hasModel(doubaoConfigured: Boolean): Boolean =
-        if (useDoubao) doubaoConfigured else !choice?.model.isNullOrBlank()
+    fun hasModel(doubaoConfigured: Boolean, localTtsReady: Boolean = false): Boolean = when {
+        useLocalTts -> localTtsReady
+        useDoubao -> doubaoConfigured
+        else -> !choice?.model.isNullOrBlank()
+    }
 
     companion object {
         const val DEFAULT_MAX_CHARS = 2000
@@ -76,10 +82,12 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     val state: StateFlow<VoiceSettingsState> = _state.asStateFlow()
 
     fun setEnabled(on: Boolean) = update { copy(enabled = on) }
-    fun setUseDoubao(on: Boolean) = update { copy(useDoubao = on) }
+    fun setUseDoubao(on: Boolean) = update { copy(useDoubao = on, useLocalTts = if (on) false else useLocalTts) }
+    fun setUseLocalTts(on: Boolean) = update { copy(useLocalTts = on, useDoubao = if (on) false else useDoubao) }
+    fun setReadNotices(on: Boolean) = update { copy(readNotices = on) }
 
     fun setChoice(choice: VoiceChoice?) = update {
-        copy(useDoubao = false, choice = choice?.copy(speed = choice.speed.coerceIn(0.25f, 4.0f)))
+        copy(useDoubao = false, useLocalTts = false, choice = choice?.copy(speed = choice.speed.coerceIn(0.25f, 4.0f)))
     }
 
     fun setAutoRead(on: Boolean) = update { copy(autoRead = on) }
@@ -95,6 +103,7 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     /** 按当前协议给的能力。音色不限制（由服务商校验）；OpenAI 支持多种容器，Gemini 这里统一回到 WAV。 */
     fun capabilities(): TtsCapabilities? {
         val state = _state.value
+        if (state.useLocalTts) return TtsCapabilities(maxChars = minOf(state.maxCharsPerSpeak, 2_000), formats = setOf("wav"))
         if (state.useDoubao) return TtsCapabilities(maxChars = minOf(state.maxCharsPerSpeak, 4_000), formats = setOf("wav"))
         val choice = state.choice ?: return null
         return when (choice.protocol) {
@@ -131,6 +140,8 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     private fun encode(state: VoiceSettingsState): JsonObject = buildJsonObject {
         put("enabled", state.enabled)
         put("useDoubao", state.useDoubao)
+        put("useLocalTts", state.useLocalTts)
+        put("readNotices", state.readNotices)
         put("autoRead", state.autoRead)
         put("speakTool", state.speakTool)
         put("saveEnabled", state.saveEnabled)
@@ -161,6 +172,8 @@ class VoiceSettings(private val prefs: SharedPreferences) {
         return VoiceSettingsState(
             enabled = bool("enabled", true),
             useDoubao = bool("useDoubao", false),
+            useLocalTts = bool("useLocalTts", false),
+            readNotices = bool("readNotices", false),
             choice = choice,
             autoRead = bool("autoRead", false),
             speakTool = bool("speakTool", false),

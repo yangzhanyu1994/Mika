@@ -355,10 +355,10 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         com.wangzan101.mika.settings.VoiceSettings(getSharedPreferences(FeatureFlags.PREFS, MODE_PRIVATE))
     }
     internal val voiceReady by lazy {
-        combine(voiceSettings.state, calls.settings.state) { voice, calls ->
-            voice.enabled && voice.hasModel(calls.credentialsConfigured)
+        combine(voiceSettings.state, calls.settings.state, com.wangzan101.mika.voice.LocalTtsModelManager.state) { voice, calls, _ ->
+            voice.enabled && voice.hasModel(calls.credentialsConfigured, com.wangzan101.mika.voice.LocalTtsModels.isReady(this))
         }.stateIn(scope, SharingStarted.Eagerly, voiceSettings.state.value.let {
-            it.enabled && it.hasModel(calls.settings.state.value.credentialsConfigured)
+            it.enabled && it.hasModel(calls.settings.state.value.credentialsConfigured, com.wangzan101.mika.voice.LocalTtsModels.isReady(this))
         })
     }
 
@@ -368,9 +368,11 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         withContext(Dispatchers.IO) { calls.settings.credentials() }
     }
 
+    internal fun localTtsReadout(caps: TtsCapabilities) = com.wangzan101.mika.voice.LocalMeloTtsModel(this, caps)
+
     internal suspend fun readReply(text: String, preview: Boolean = false, play: suspend (TtsResponse) -> Unit) {
         com.wangzan101.mika.media.readAloud(
-            text, voiceSettings, providers::ttsModel, ::doubaoReadout, preview, play,
+            text, voiceSettings, providers::ttsModel, ::doubaoReadout, preview, ::localTtsReadout, play,
         )
     }
 
@@ -552,7 +554,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("MikaTask", "${it.size} runs interrupted by process restart") }
         // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
         wechat.ensureRunning()
-        if (flags.proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this)) proactive.start(paused = quit)
+        if (flags.proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
+            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
+        ) proactive.start(paused = quit)
         if (!quit) com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
         com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
@@ -584,7 +588,9 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         RuntimePreparer.ensure(this)
         mcp.ensureRunning()
         wechat.ensureRunning()
-        if (FeatureFlags.get(this).proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this)) proactive.start(paused = false)
+        if (FeatureFlags.get(this).proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
+            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
+        ) proactive.start(paused = false)
         com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
         com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
         scope.launch(Dispatchers.IO) {

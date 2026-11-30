@@ -73,6 +73,8 @@ internal fun rememberDrawerConfiguration(open: Boolean, accessibilityEnabled: Bo
     val speechChoice by app.speech.choice.collectAsState()
     val silent by app.speech.systemSilent.collectAsState()
     val voice by app.voiceSettings.state.collectAsState()
+    val localTtsDownload by com.wangzan101.mika.voice.LocalTtsModelManager.state.collectAsState()
+    val localTtsReady = remember(localTtsDownload) { com.wangzan101.mika.voice.LocalTtsModels.isReady(app) }
     val calls by app.calls.settings.state.collectAsState()
     val bluetooth by BluetoothSceneMonitor.monitoring.collectAsState()
     val environment by EnvironmentSceneMonitor.monitoring.collectAsState()
@@ -111,16 +113,20 @@ internal fun rememberDrawerConfiguration(open: Boolean, accessibilityEnabled: Bo
         }
     }
     val selectedProvider = providerList.firstOrNull { it.id == voice.choice?.providerId }
-    val readoutName = if (voice.useDoubao) stringResource(R.string.assistant_readout_doubao)
-    else selectedProvider?.let { provider ->
-        when (val preset = VoiceProviderPreset.entries.firstOrNull { it.matches(provider) }) {
-            VoiceProviderPreset.Doubao -> stringResource(R.string.voice_doubao_tts)
-            null -> ModelsCopy.providerName(provider)
-            else -> preset.label
+    val readoutName = when {
+        voice.useLocalTts -> stringResource(R.string.voice_local_tts_model)
+        voice.useDoubao -> stringResource(R.string.assistant_readout_doubao)
+        else -> selectedProvider?.let { provider ->
+            when (val preset = VoiceProviderPreset.entries.firstOrNull { it.matches(provider) }) {
+                VoiceProviderPreset.Doubao -> stringResource(R.string.voice_doubao_tts)
+                null -> ModelsCopy.providerName(provider)
+                else -> preset.label
+            }
         }
     }
     val readout = when {
         !voice.enabled -> DrawerBadge.NotEnabled
+        voice.useLocalTts -> configuredBadge(localTtsReady)
         voice.useDoubao -> configuredBadge(calls.credentialsConfigured)
         else -> configuredBadge(selectedProvider != null && voice.hasModel(false))
     }

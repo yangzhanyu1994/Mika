@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">대상 엔티티 유형</string>
     <string name="memory_rel_hide">관계 편집 닫기</string>
     <string name="memory_rel_append">관계 추가</string>
+    <string name="voice_local_tts_group">기기 내 오프라인 음성</string>
+    <string name="voice_local_tts_model">MeloTTS (중/영 오프라인)</string>
+    <string name="voice_local_tts_badge">오프라인 사용 가능</string>
+    <string name="voice_local_tts_note">API 키 없는 오프라인 음성 합성 (약 %1$d MB)</string>
+    <string name="voice_local_tts_ready_note">다운로드됨 (%1$d MB) · API 키 없이 오프라인 실행</string>
+    <string name="voice_local_tts_download">다운로드</string>
+    <string name="voice_local_tts_remove">로컬 TTS 모델 삭제</string>
+    <string name="voice_read_notices">알림 오프라인으로 읽어주기</string>
+    <string name="voice_read_notices_sub">데이터를 업로드하지 않고 기기 내 MeloTTS로 새 알림을 읽어줍니다. 인증번호는 가려집니다.</string>
+    <string name="voice_read_notices_need_model">켜기 전에 위의 로컬 MeloTTS 모델을 먼저 다운로드하세요.</string>
+    <string name="voice_read_notices_grant">알림 접근 권한 허용</string>
+    <string name="voice_read_notices_grant_sub">시스템 알림 접근 설정을 열고 Mika를 켜세요.</string>
 </resources>
