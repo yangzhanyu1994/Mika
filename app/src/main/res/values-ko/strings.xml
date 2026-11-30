@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">저장하고 사용</string>
     <string name="speech_local_remove">로컬 모델 삭제</string>
     <string name="speech_local_sensevoice_privacy">모델 가중치는 오픈소스 저장소(k2-fsa/sherpa-onnx 및 FunAudioLLM/SenseVoice)에서 내려받으며, 인식은 기기 내부에서만 처리됩니다.</string>
+    <string name="memory_view_list">목록</string>
+    <string name="memory_view_graph">지식 그래프</string>
+    <string name="memory_entity_person">인물</string>
+    <string name="memory_entity_place">장소</string>
+    <string name="memory_entity_item">사물</string>
+    <string name="memory_entity_topic">주제</string>
+    <string name="memory_entity_org">기관</string>
+    <string name="memory_entity_other">기타</string>
+    <string name="memory_graph_all">전체</string>
+    <string name="memory_graph_stats">엔티티 %1$d개 · 관계 %2$d개</string>
+    <string name="memory_graph_reset">보기 초기화</string>
+    <string name="memory_graph_node_summary">관계 %1$d개 · 연결된 기억 %2$d개</string>
+    <string name="memory_graph_linked_memories">연결된 기억</string>
+    <string name="memory_graph_add_relation">+ 관계 추가</string>
+    <string name="memory_graph_hint">노드를 누르면 연결된 관계와 기억에 집중합니다. 드래그로 이동하고 두 손가락으로 확대/축소할 수 있어요.</string>
+    <string name="memory_rel_subject">주체 (예: 나)</string>
+    <string name="memory_rel_predicate">관계 (예: 거주 / 선호)</string>
+    <string name="memory_rel_target">대상 엔티티</string>
+    <string name="memory_rel_target_type">대상 엔티티 유형</string>
+    <string name="memory_rel_hide">관계 편집 닫기</string>
+    <string name="memory_rel_append">관계 추가</string>
 </resources>

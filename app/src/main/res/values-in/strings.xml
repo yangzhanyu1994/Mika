@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">Simpan dan pakai</string>
     <string name="speech_local_remove">Hapus model lokal</string>
     <string name="speech_local_sensevoice_privacy">Bobot berasal dari repositori open-source (k2-fsa/sherpa-onnx &amp; FunAudioLLM/SenseVoice). Pengenalan suara berjalan sepenuhnya di ponsel.</string>
+    <string name="memory_view_list">Daftar</string>
+    <string name="memory_view_graph">Grafik pengetahuan</string>
+    <string name="memory_entity_person">Orang</string>
+    <string name="memory_entity_place">Tempat</string>
+    <string name="memory_entity_item">Benda</string>
+    <string name="memory_entity_topic">Topik</string>
+    <string name="memory_entity_org">Org</string>
+    <string name="memory_entity_other">Lainnya</string>
+    <string name="memory_graph_all">Semua</string>
+    <string name="memory_graph_stats">%1$d entitas · %2$d relasi</string>
+    <string name="memory_graph_reset">Atur ulang tampilan</string>
+    <string name="memory_graph_node_summary">%1$d relasi · %2$d memori terkait</string>
+    <string name="memory_graph_linked_memories">Memori terkait</string>
+    <string name="memory_graph_add_relation">+ Tambah relasi</string>
+    <string name="memory_graph_hint">Ketuk simpul mana saja untuk fokus pada relasi dan memori terkait. Seret untuk menggeser, cubit untuk memperbesar.</string>
+    <string name="memory_rel_subject">Subjek (mis. saya)</string>
+    <string name="memory_rel_predicate">Relasi (mis. tinggal di / suka)</string>
+    <string name="memory_rel_target">Entitas target</string>
+    <string name="memory_rel_target_type">Jenis entitas target</string>
+    <string name="memory_rel_hide">Sembunyikan editor relasi</string>
+    <string name="memory_rel_append">Tambah relasi</string>
 </resources>

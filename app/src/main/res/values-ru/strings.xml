@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">Сохранить и использовать</string>
     <string name="speech_local_remove">Удалить локальную модель</string>
     <string name="speech_local_sensevoice_privacy">Веса загружаются из открытых репозиториев (k2-fsa/sherpa-onnx и FunAudioLLM/SenseVoice). Распознавание выполняется только на устройстве.</string>
+    <string name="memory_view_list">Список</string>
+    <string name="memory_view_graph">Граф знаний</string>
+    <string name="memory_entity_person">Человек</string>
+    <string name="memory_entity_place">Место</string>
+    <string name="memory_entity_item">Объект</string>
+    <string name="memory_entity_topic">Тема</string>
+    <string name="memory_entity_org">Орг.</string>
+    <string name="memory_entity_other">Другое</string>
+    <string name="memory_graph_all">Все</string>
+    <string name="memory_graph_stats">Сущностей: %1$d · связей: %2$d</string>
+    <string name="memory_graph_reset">Сбросить вид</string>
+    <string name="memory_graph_node_summary">Связей: %1$d · памяток: %2$d</string>
+    <string name="memory_graph_linked_memories">Связанная память</string>
+    <string name="memory_graph_add_relation">+ Добавить связь</string>
+    <string name="memory_graph_hint">Нажмите на узел, чтобы сфокусироваться на его связях и записях. Перетаскивайте и масштабируйте двумя пальцами.</string>
+    <string name="memory_rel_subject">Субъект (напр. я)</string>
+    <string name="memory_rel_predicate">Связь (напр. живёт в / любит)</string>
+    <string name="memory_rel_target">Целевая сущность</string>
+    <string name="memory_rel_target_type">Тип сущности</string>
+    <string name="memory_rel_hide">Скрыть редактор связей</string>
+    <string name="memory_rel_append">Добавить связь</string>
 </resources>

@@ -31,6 +31,7 @@ object MemoryContext {
 
     private const val FACTS_HEADER = "Memories about the user (things the user told you; may be out of date; when they conflict with what the user says now, follow what they say now):"
     private const val PROCEDURES_HEADER = "Ways of doing things the user approved (when they conflict with what the user says now, follow what they say now):"
+    private const val GRAPH_HEADER = "Knowledge graph relations (derived from the memories above):"
 
     /**
      * [rewrite]:做法里提到的旧工具名换成现在的(见 LegacyNames.rewrite);默认原样。
@@ -73,11 +74,10 @@ object MemoryContext {
             relevant += item
         }
 
-        // 保留优先级从高到低:置顶(按分数)在前,相关(按分数)在后;超长从末尾去掉
+        // 保留优先级从高到低:置顶(按分数)在前,相关(按分数)在后;超长优先省略图谱段，其次从末尾去掉
         val keep = (pinned + relevant).toMutableList()
         while (keep.isNotEmpty()) {
-            val (message, ids) = render(keep, rewrite)
-            if (TokenEstimate.of(message) <= MAX_TOKENS) return MemoryBlock(message, ids)
+            fitWithinBudget(keep, rewrite, MAX_TOKENS)?.let { return it }
             keep.removeAt(keep.lastIndex)
         }
         return MemoryBlock(null, emptyList())
@@ -92,8 +92,7 @@ object MemoryContext {
         val facts = allFacts.toMutableList()
         val procedures = allProcedures.toMutableList()
         while (facts.isNotEmpty() || procedures.isNotEmpty()) {
-            val (message, ids) = render(facts + procedures, rewrite)
-            if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) return MemoryBlock(message, ids)
+            fitWithinBudget(facts + procedures, rewrite, FULL_MAX_TOKENS)?.let { return it }
             if (facts.isNotEmpty()) facts.removeAt(facts.lastIndex) else procedures.removeAt(procedures.lastIndex)
         }
         return null
@@ -105,8 +104,14 @@ object MemoryContext {
      */
     private fun fullIfFits(active: List<MemoryItem>, rewrite: (String) -> String): MemoryBlock? {
         val (facts, procedures) = ordered(active, maxProcedures = Int.MAX_VALUE)
-        val (message, ids) = render(facts + procedures, rewrite)
-        return if (TokenEstimate.of(message) <= FULL_MAX_TOKENS) MemoryBlock(message, ids) else null
+        return fitWithinBudget(facts + procedures, rewrite, FULL_MAX_TOKENS)
+    }
+
+    private fun fitWithinBudget(items: List<MemoryItem>, rewrite: (String) -> String, maxTokens: Int): MemoryBlock? {
+        val (withGraph, ids) = render(items, rewrite, includeGraph = true)
+        if (TokenEstimate.of(withGraph) <= maxTokens) return MemoryBlock(withGraph, ids)
+        val (plain, plainIds) = render(items, rewrite, includeGraph = false)
+        return if (plain != withGraph && TokenEstimate.of(plain) <= maxTokens) MemoryBlock(plain, plainIds) else null
     }
 
     private fun ordered(active: List<MemoryItem>, maxProcedures: Int = MAX_PROCEDURES): Pair<List<MemoryItem>, List<MemoryItem>> {
@@ -115,14 +120,16 @@ object MemoryContext {
             sorted.filter { it.kind == MemoryKind.procedure }.take(maxProcedures)
     }
 
-    private fun render(items: List<MemoryItem>, rewrite: (String) -> String): Pair<String, List<String>> {
+    private fun render(items: List<MemoryItem>, rewrite: (String) -> String, includeGraph: Boolean = true): Pair<String, List<String>> {
         val (procedures, facts) = items.partition { it.kind == MemoryKind.procedure }
         val sections = listOf(FACTS_HEADER to facts, PROCEDURES_HEADER to procedures).filter { it.second.isNotEmpty() }
-        val message = sections.joinToString("\n\n") { (header, list) ->
+        val body = sections.joinToString("\n\n") { (header, list) ->
             header + "\n" + list.withIndex().joinToString("\n") { (i, m) ->
                 "${i + 1}. ${if (m.kind == MemoryKind.procedure) rewrite(m.content) else m.content}"
             }
         }
+        val triples = if (includeGraph) PersonalKnowledgeGraph.formatTriples(facts + procedures) else null
+        val message = if (triples != null && body.isNotEmpty()) "$body\n\n$GRAPH_HEADER\n$triples" else body
         return message to (facts + procedures).map { it.id }
     }
 }

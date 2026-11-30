@@ -165,4 +165,25 @@
     <string name="speech_local_save_and_use">Save and use</string>
     <string name="speech_local_remove">Delete local model</string>
     <string name="speech_local_sensevoice_privacy">Weights are fetched from open-source repositories (k2-fsa/sherpa-onnx &amp; FunAudioLLM/SenseVoice). Speech recognition runs solely on your device.</string>
+    <string name="memory_view_list">List</string>
+    <string name="memory_view_graph">Knowledge graph</string>
+    <string name="memory_entity_person">Person</string>
+    <string name="memory_entity_place">Place</string>
+    <string name="memory_entity_item">Item</string>
+    <string name="memory_entity_topic">Topic</string>
+    <string name="memory_entity_org">Org</string>
+    <string name="memory_entity_other">Other</string>
+    <string name="memory_graph_all">All</string>
+    <string name="memory_graph_stats">%1$d entities · %2$d links</string>
+    <string name="memory_graph_reset">Reset view</string>
+    <string name="memory_graph_node_summary">%1$d connections · %2$d linked memories</string>
+    <string name="memory_graph_linked_memories">Linked memories</string>
+    <string name="memory_graph_add_relation">+ Add relation</string>
+    <string name="memory_graph_hint">Tap any node to focus on its relationships and linked memories. Drag to pan, pinch to zoom.</string>
+    <string name="memory_rel_subject">Subject (e.g. me)</string>
+    <string name="memory_rel_predicate">Relation (e.g. lives in / drives / prefers)</string>
+    <string name="memory_rel_target">Target entity</string>
+    <string name="memory_rel_target_type">Target entity type</string>
+    <string name="memory_rel_hide">Hide relation editor</string>
+    <string name="memory_rel_append">Add relation triple</string>
 </resources>

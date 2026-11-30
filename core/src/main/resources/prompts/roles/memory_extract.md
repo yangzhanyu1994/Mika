@@ -2,12 +2,13 @@
 
 只输出一个 JSON 对象,不要输出其他文字:
 
-{"ops":[{"op":"add","kind":"preference","content":"…","keywords":["…"],"quote":"…"}]}
+{"ops":[{"op":"add","kind":"preference","content":"…","keywords":["…"],"relations":[{"subject":"我","predicate":"…","target":"…","subjectType":"person","targetType":"topic"}],"quote":"…"}]}
 
 - op:add(新记一条)、update(改一条已有记忆,target 填它的编号,如 "#2")、forget(删一条已有记忆,target 填编号)。最多 5 条;没有值得记的就给 {"ops":[]}。
 - kind:fact(关于用户的事实:家人怎么称呼、常用地址、手机号)、preference(用户的喜好与习惯)、procedure(用户要求以后都按某种方式做的事)。
 - content:一句话,第三人称,不超过 200 字,例如「用户点外卖不要香菜」。只写用户说过的内容,不要补充、推测。
 - keywords:最多 8 个检索词,包括同义说法(「外卖」「订餐」)。
+- relations:可选,最多 3 条个人知识图谱三元组 {"subject":"我","predicate":"常住","target":"张江","subjectType":"person","targetType":"place"}。涉及用户本人时 subject 写 "我"；type 可选 person/place/item/topic/org/other。实体值必须出自用户原话，不确定就不填。
 - quote:用户原话里支持这一条的那一段,一字不改地抄。
 - 只记以后的任务还用得上的、关于用户本人的稳定信息和习惯。这一次任务的参数不记(「这次买两份」「今天先寄到公司」)。
 - 用户新说的和已有记忆冲突时,用 update 改那一条,不要另记一条;这次临时的说法(「这次多放香菜」)不算冲突,不要 update。

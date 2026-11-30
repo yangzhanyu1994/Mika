@@ -53,12 +53,21 @@ class MemoryIndex(private val items: List<MemoryItem>) {
         Tokenize.terms(item.content).forEach { counts.merge(it, 1, Int::plus) }
         // 单字检索词(「辣」)本身就切成单字;多字检索词不另拆单字,免得单字噪声盖过两字命中
         item.keywords.flatMap { Tokenize.terms(it) }.forEach { counts.merge(it, KEYWORD_TF, Int::plus) }
+        item.relations.forEach { r ->
+            val texts = listOf(r.subject, r.predicate, r.target).filterNot(PersonalKnowledgeGraph::isSelfEntity)
+            texts.flatMap { Tokenize.terms(it) }.forEach { counts.merge(it, KEYWORD_TF, Int::plus) }
+        }
         counts
     }
     private val lengths = docs.map { d -> d.values.sum() }
-    private val keywordTerms: List<Set<String>> = items.map { it.keywords.flatMap { k -> Tokenize.terms(k.lowercase()) }.toSet() }
+    private val keywordTerms: List<Set<String>> = items.map { item ->
+        val explicit = item.relations.flatMap { r ->
+            listOf(r.subject, r.target).filterNot(PersonalKnowledgeGraph::isSelfEntity)
+        }
+        (item.keywords + explicit).flatMap { k -> Tokenize.terms(k.lowercase()) }.toSet()
+    }
 
-    /** 按分数从高到低。 */
+    /** 按分数从高到低（有显式知识图谱三元组时附加 1-hop 实体关联与频次加权）。 */
     fun search(query: String, limit: Int, includePending: Boolean = false): List<Pair<MemoryItem, Double>> {
         val eligible = items.indices.filter { includePending || items[it].status == MemoryStatus.active }
         if (eligible.isEmpty() || limit <= 0) return emptyList()
@@ -71,12 +80,16 @@ class MemoryIndex(private val items: List<MemoryItem>) {
         val df = terms.associateWith { t -> eligible.count { t in docs[it] } }
         val idf = df.mapValues { (_, n) -> ln(1 + (corpus - n + 0.5) / (n + 0.5)) }
 
-        return eligible.mapNotNull { i ->
+        val bm25 = LinkedHashMap<String, Double>()
+        for (i in eligible) {
             val doc = docs[i]
             val matched = terms.filter { it in doc }
-            if (matched.isEmpty()) return@mapNotNull null
+            if (matched.isEmpty()) continue
             val multi = matched.filterNot(Tokenize::isUnigram)
-            val keywordHit = items[i].keywords.any { kw ->
+            val explicitEntities = items[i].relations.flatMap { r ->
+                listOf(r.subject, r.target).filterNot(PersonalKnowledgeGraph::isSelfEntity)
+            }
+            val keywordHit = (items[i].keywords + explicitEntities).any { kw ->
                 val k = kw.lowercase()
                 val kt = Tokenize.terms(k)
                 q.contains(k) || (kt.isNotEmpty() && kt.all { it in termSet })
@@ -84,14 +97,21 @@ class MemoryIndex(private val items: List<MemoryItem>) {
             // 只撞上一个词:这个词要只此一条有,而且是这条的检索词(「以后」这类常用词撞上不算)
             val relevant = keywordHit || multi.size >= 2 ||
                 (multi.size == 1 && df.getValue(multi.single()) == 1 && multi.single() in keywordTerms[i])
-            if (!relevant) return@mapNotNull null
+            if (!relevant) continue
             val norm = K1 * (1 - B + B * lengths[i] / avgLen.coerceAtLeast(1.0))
             val score = matched.sumOf { t ->
                 val tf = doc.getValue(t)
                 idf.getValue(t) * tf * (K1 + 1) / (tf + norm)
             }
-            items[i] to score
-        }.sortedByDescending { it.second }.take(limit)
+            bm25[items[i].id] = score
+        }
+
+        val expanded = PersonalKnowledgeGraph.expandScores(query, items, bm25, includePending)
+        val itemById = eligible.associate { items[it].id to items[it] }
+        return expanded.entries
+            .mapNotNull { (id, score) -> itemById[id]?.let { it to score } }
+            .sortedByDescending { it.second }
+            .take(limit)
     }
 
     private companion object {

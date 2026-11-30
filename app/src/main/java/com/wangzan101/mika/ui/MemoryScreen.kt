@@ -32,8 +32,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import com.wangzan101.mika.core.knowledge.GuideCatalog
+import com.wangzan101.mika.core.memory.EntityType
 import com.wangzan101.mika.core.memory.MemoryKind
+import com.wangzan101.mika.core.memory.MemoryRelation
+import com.wangzan101.mika.core.memory.PersonalKnowledgeGraph
 import com.wangzan101.mika.core.memory.TaskMemory
 import com.wangzan101.mika.memory.MemoryRuntime
 import com.wangzan101.mika.ui.components.ActionSheet
@@ -51,6 +62,7 @@ import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.components.RowValue
 import com.wangzan101.mika.ui.components.SearchField
 import com.wangzan101.mika.ui.components.SegmentedControl
+import com.wangzan101.mika.ui.components.SelectChip
 import com.wangzan101.mika.ui.components.SheetAction
 import com.wangzan101.mika.ui.components.SubPage
 import com.wangzan101.mika.ui.components.TileTone
@@ -254,17 +266,34 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
     var acting by remember { mutableStateOf<Row?>(null) }
     var adding by remember { mutableStateOf(false) }
 
-    if (ui.rows.isEmpty()) {
-        GroupLabel("")
-        EmptyNote(if (ui.query.isBlank()) stringResource(R.string.memory_empty) else stringResource(R.string.not_found))
-    }
-    KIND_GROUPS.forEach { (kind, label) ->
-        val rows = ui.rows.filter { it.kind == kind }
-        if (rows.isNotEmpty()) {
-            GroupLabel(label)
-            GroupCard {
-                rows.forEachIndexed { i, r ->
-                    MemoryRow(r, first = i == 0, onClick = { acting = r })
+    SegmentedControl(
+        listOf(stringResource(R.string.memory_view_list), stringResource(R.string.memory_view_graph)),
+        MemoryViewMode.entries.indexOf(ui.viewMode),
+        { vm.setViewMode(MemoryViewMode.entries[it]) },
+        Modifier.padding(top = 8.dp, bottom = 4.dp),
+        tags = listOf("memory-view-list", "memory-view-graph"),
+    )
+
+    if (ui.viewMode == MemoryViewMode.Graph) {
+        MemoryGraphSection(
+            vm = vm,
+            ui = ui,
+            onEditRow = { editing = it },
+            onActRow = { acting = it },
+        )
+    } else {
+        if (ui.rows.isEmpty()) {
+            GroupLabel("")
+            EmptyNote(if (ui.query.isBlank()) stringResource(R.string.memory_empty) else stringResource(R.string.not_found))
+        }
+        KIND_GROUPS.forEach { (kind, label) ->
+            val rows = ui.rows.filter { it.kind == kind }
+            if (rows.isNotEmpty()) {
+                GroupLabel(label)
+                GroupCard {
+                    rows.forEachIndexed { i, r ->
+                        MemoryRow(r, first = i == 0, onClick = { acting = r })
+                    }
                 }
             }
         }
@@ -288,10 +317,16 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
         )
     }
     editing?.let { r ->
-        EditDialog(stringResource(R.string.edit_it), r.content, r.keywords, onDismiss = { editing = null }) { content, keywords, _ -> vm.edit(r.id, content, keywords); editing = null }
+        EditDialog(stringResource(R.string.edit_it), r.content, r.keywords, r.relations, onDismiss = { editing = null }) { content, keywords, relations, _ ->
+            vm.edit(r.id, content, keywords, relations)
+            editing = null
+        }
     }
     if (adding) {
-        EditDialog(stringResource(R.string.memory_add), "", emptyList(), onDismiss = { adding = false }, withKind = true) { content, keywords, kind -> vm.add(kind, content, keywords); adding = false }
+        EditDialog(stringResource(R.string.memory_add), "", emptyList(), emptyList(), onDismiss = { adding = false }, withKind = true) { content, keywords, relations, kind ->
+            vm.add(kind, content, keywords, relations)
+            adding = false
+        }
     }
 }
 
@@ -307,9 +342,13 @@ private fun SwitchRow(title: String, subtitle: String, on: Boolean, first: Boole
     ListRow(null, title, subtitle, first = first) { MikaSwitch(on, onChange) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MemoryRow(r: Row, first: Boolean, onClick: (() -> Unit)?) {
+    val relPart = if (r.relations.isEmpty()) null
+    else r.relations.joinToString(" · ") { "${it.subject}·${it.predicate}→${it.target}" }
     val subtitle = listOfNotNull(
+        relPart,
         (if (r.pinned) stringResource(R.string.memory_pinned_prefix) else "") + r.source,
         r.replaces?.let { stringResource(R.string.memory_was, it) },
     ).joinToString("\n")
@@ -323,25 +362,95 @@ internal fun Link(text: String, onClick: () -> Unit) {
     Text(text, Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp), style = MikaType.Hint, fontWeight = FontWeight.Medium, color = MikaTheme.colors.accent)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditDialog(
-    title: String, content: String, keywords: List<String>, onDismiss: () -> Unit,
-    withKind: Boolean = false, onSave: (String, List<String>, MemoryKind) -> Unit,
+    title: String, content: String, keywords: List<String>, existingRelations: List<MemoryRelation>,
+    onDismiss: () -> Unit, withKind: Boolean = false,
+    onSave: (String, List<String>, List<MemoryRelation>, MemoryKind) -> Unit,
 ) {
+    val c = MikaTheme.colors
     var kind by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf(content) }
     var words by remember { mutableStateOf(keywords.joinToString(" ")) }
+    var relations by remember { mutableStateOf(existingRelations) }
+    var showRelEditor by remember { mutableStateOf(false) }
+    var relSubject by remember { mutableStateOf("我") }
+    var relPredicate by remember { mutableStateOf("") }
+    var relTarget by remember { mutableStateOf("") }
+    var relTargetType by remember { mutableStateOf(EntityType.other) }
+
     MikaDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            KeyboardDismissArea { Column {
-                if (withKind) SegmentedControl(KIND_NAMES, kind, { kind = it }, Modifier.padding(bottom = 8.dp), tags = listOf("memory-kind-fact", "memory-kind-preference", "memory-kind-procedure"))
+            KeyboardDismissArea { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (withKind) SegmentedControl(KIND_NAMES, kind, { kind = it }, tags = listOf("memory-kind-fact", "memory-kind-preference", "memory-kind-procedure"))
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().keepsKeyboard().testTag("memory-content"), label = { Text(stringResource(R.string.memory_content)) })
-                OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth().padding(top = 8.dp).keepsKeyboard().testTag("memory-keywords"), label = { Text(stringResource(R.string.memory_keywords)) })
+                OutlinedTextField(words, { words = it }, Modifier.fillMaxWidth().keepsKeyboard().testTag("memory-keywords"), label = { Text(stringResource(R.string.memory_keywords)) })
+
+                if (relations.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        relations.forEach { rel ->
+                            Row(
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .background(c.accentSoft)
+                                    .clickable { relations = relations.filterNot { it == rel } }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("${rel.subject} · ${rel.predicate} → ${rel.target} ×", style = MikaType.Hint, color = c.accent)
+                            }
+                        }
+                    }
+                }
+                Link(if (showRelEditor) stringResource(R.string.memory_rel_hide) else stringResource(R.string.memory_graph_add_relation)) {
+                    showRelEditor = !showRelEditor
+                }
+                if (showRelEditor) {
+                    OutlinedTextField(relSubject, { relSubject = it }, Modifier.fillMaxWidth().keepsKeyboard(), label = { Text(stringResource(R.string.memory_rel_subject)) })
+                    OutlinedTextField(relPredicate, { relPredicate = it }, Modifier.fillMaxWidth().keepsKeyboard(), label = { Text(stringResource(R.string.memory_rel_predicate)) })
+                    OutlinedTextField(relTarget, { relTarget = it }, Modifier.fillMaxWidth().keepsKeyboard(), label = { Text(stringResource(R.string.memory_rel_target)) })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EntityType.entries.forEach { t ->
+                            SelectChip(entityTypeLabel(t), relTargetType == t, { relTargetType = t })
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            val s = relSubject.trim()
+                            val p = relPredicate.trim()
+                            val t = relTarget.trim()
+                            if (s.isNotEmpty() && p.isNotEmpty() && t.isNotEmpty()) {
+                                val sType = if (PersonalKnowledgeGraph.isSelfEntity(s)) EntityType.person else EntityType.other
+                                relations = (relations + MemoryRelation(s, p, t, sType, relTargetType)).distinct()
+                                relPredicate = ""
+                                relTarget = ""
+                            }
+                        },
+                        enabled = relSubject.isNotBlank() && relPredicate.isNotBlank() && relTarget.isNotBlank(),
+                    ) {
+                        Text(stringResource(R.string.memory_rel_append))
+                    }
+                }
             } }
         },
-        confirmButton = { TextButton({ onSave(text, words.split(Regex("\\s+")).filter { it.isNotBlank() }, KIND_GROUPS[kind].first) }, Modifier.testTag("memory-save")) { Text(stringResource(R.string.save)) } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val s = relSubject.trim()
+                    val p = relPredicate.trim()
+                    val t = relTarget.trim()
+                    val finalRelations = if (s.isNotEmpty() && p.isNotEmpty() && t.isNotEmpty()) {
+                        val sType = if (PersonalKnowledgeGraph.isSelfEntity(s)) EntityType.person else EntityType.other
+                        (relations + MemoryRelation(s, p, t, sType, relTargetType)).distinct()
+                    } else relations
+                    onSave(text, words.split(Regex("\\s+")).filter { it.isNotBlank() }, finalRelations, KIND_GROUPS[kind].first)
+                },
+                Modifier.testTag("memory-save"),
+            ) { Text(stringResource(R.string.save)) }
+        },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -19,6 +19,19 @@ data class MemorySource(
     val channel: String? = null,
 )
 
+@Suppress("EnumEntryName")
+enum class EntityType { person, place, item, topic, org, other }
+
+/** 个人知识图谱里的有向语义三元组：`[subject] -[predicate]-> [target]`。 */
+@Serializable
+data class MemoryRelation(
+    val subject: String,
+    val predicate: String,
+    val target: String,
+    val subjectType: EntityType = EntityType.other,
+    val targetType: EntityType = EntityType.other,
+)
+
 /** [replaces]:被这次更新掉的旧内容,只留一版(界面「原来:…」)。 */
 @Serializable
 data class MemoryItem(
@@ -34,4 +47,5 @@ data class MemoryItem(
     val lastUsedAt: Long? = null,
     val useCount: Int = 0,
     val replaces: String? = null,
+    val relations: List<MemoryRelation> = emptyList(),
 )

@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">保存して使用</string>
     <string name="speech_local_remove">ローカルモデルを削除</string>
     <string name="speech_local_sensevoice_privacy">モデルはオープンソースリポジトリ（k2-fsa/sherpa-onnx と FunAudioLLM/SenseVoice）から取得され、認識は端末内のみで完結します。</string>
+    <string name="memory_view_list">リスト</string>
+    <string name="memory_view_graph">ナレッジグラフ</string>
+    <string name="memory_entity_person">人物</string>
+    <string name="memory_entity_place">場所</string>
+    <string name="memory_entity_item">モノ</string>
+    <string name="memory_entity_topic">トピック</string>
+    <string name="memory_entity_org">組織</string>
+    <string name="memory_entity_other">その他</string>
+    <string name="memory_graph_all">すべて</string>
+    <string name="memory_graph_stats">%1$d エンティティ · %2$d 関係</string>
+    <string name="memory_graph_reset">表示をリセット</string>
+    <string name="memory_graph_node_summary">関係 %1$d 件 · 関連メモリ %2$d 件</string>
+    <string name="memory_graph_linked_memories">関連メモリ</string>
+    <string name="memory_graph_add_relation">+ 関係を追加</string>
+    <string name="memory_graph_hint">ノードをタップすると関連する関係とメモリにフォーカスします。ドラッグで移動、ピンチで拡大・縮小できます。</string>
+    <string name="memory_rel_subject">主語（例：私）</string>
+    <string name="memory_rel_predicate">関係（例：居住 / 好み）</string>
+    <string name="memory_rel_target">対象エンティティ</string>
+    <string name="memory_rel_target_type">対象の種類</string>
+    <string name="memory_rel_hide">関係エディタを閉じる</string>
+    <string name="memory_rel_append">関係を追加</string>
 </resources>

@@ -58,11 +58,18 @@ class MemoryStore(
     // 插入顺序即新旧顺序,超出时丢最旧的
     private val undos = LinkedHashMap<String, Change>()
 
-    fun add(kind: MemoryKind, content: String, keywords: List<String>, source: MemorySource): Result<Change.Added> = synchronized(lock) {
+    fun add(
+        kind: MemoryKind,
+        content: String,
+        keywords: List<String>,
+        source: MemorySource,
+        relations: List<MemoryRelation> = emptyList(),
+    ): Result<Change.Added> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val text = clean(content)
         val kws = cleanKeywords(keywords)
-        check(text, kws, source)?.let { return Result.failure(it) }
+        val rels = cleanRelations(relations)
+        check(text, kws, source, rels)?.let { return Result.failure(it) }
         if (_items.value.size >= limit) return Result.failure(MemoryRejected("memory_full"))
         val now = clock()
         val id = ids()
@@ -70,17 +77,23 @@ class MemoryStore(
         val item = MemoryItem(
             id = id, kind = kind, content = text, keywords = kws, source = source,
             status = if (kind == MemoryKind.procedure) MemoryStatus.pending else MemoryStatus.active,
-            createdAt = now, updatedAt = now,
+            createdAt = now, updatedAt = now, relations = rels,
         )
         commit(_items.value + item)
         Result.success(remember { Change.Added(item, it) })
     }
 
     /**
-     * [keywords]/[source] 为 null 时沿用原值。做法被新的非手写来源(模型提取、memory_save / memory_edit)改动后要重新批准;
+     * [keywords]/[source]/[relations] 为 null 时沿用原值。做法被新的非手写来源(模型提取、memory_save / memory_edit)改动后要重新批准;
      * 用户在设置里改(manual)或不带来源的改动保持原状态。
      */
-    fun update(id: String, content: String, keywords: List<String>?, source: MemorySource?): Result<Change.Updated> = synchronized(lock) {
+    fun update(
+        id: String,
+        content: String,
+        keywords: List<String>?,
+        source: MemorySource?,
+        relations: List<MemoryRelation>? = null,
+    ): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
@@ -88,12 +101,14 @@ class MemoryStore(
         val text = clean(content)
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
-        check(text, kws, src)?.let { return Result.failure(it) }
+        val rels = relations?.let(::cleanRelations) ?: before.relations
+        check(text, kws, src, rels)?.let { return Result.failure(it) }
         val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
         val item = before.copy(
             content = text, keywords = kws, source = src, updatedAt = clock(),
             replaces = if (text != before.content) before.content else before.replaces,
             status = if (reapprove) MemoryStatus.pending else before.status,
+            relations = rels,
         )
         commit(_items.value.map { if (it.id == id) item else it })
         Result.success(remember { Change.Updated(item, before, it) })
@@ -120,7 +135,7 @@ class MemoryStore(
             is Change.Updated -> {
                 // 只看这次改动的字段;之后的使用计数、置顶不算「又被改过」,恢复时也保留
                 val now = cur.find { it.id == change.item.id }
-                if (now == null || now.content != change.item.content || now.keywords != change.item.keywords || now.source != change.item.source) return false
+                if (now == null || now.content != change.item.content || now.keywords != change.item.keywords || now.source != change.item.source || now.relations != change.item.relations) return false
                 val restored = change.before.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt, pinned = now.pinned)
                 cur.map { if (it.id == restored.id) restored else it }
             }
@@ -160,9 +175,17 @@ class MemoryStore(
         commit(emptyList())
     }
 
-    private fun check(content: String, keywords: List<String>, source: MemorySource): MemoryRejected? {
+    private fun check(
+        content: String,
+        keywords: List<String>,
+        source: MemorySource,
+        relations: List<MemoryRelation>,
+    ): MemoryRejected? {
         if (content.isEmpty() || content.length > MAX_CONTENT) return MemoryRejected("too_long")
-        val texts = listOf(content) + keywords + listOfNotNull(source.quote)
+        val relTexts = relations.flatMap {
+            listOf(it.subject, it.predicate, it.target, "${it.predicate} ${it.target}", "${it.subject} ${it.predicate} ${it.target}")
+        }
+        val texts = listOf(content) + keywords + relTexts + listOfNotNull(source.quote)
         if (texts.any { SensitiveFilter.hit(it) != null }) return MemoryRejected("sensitive")
         return null
     }
@@ -172,6 +195,15 @@ class MemoryStore(
 
     private fun cleanKeywords(keywords: List<String>) =
         keywords.map(::clean).filter { it.isNotEmpty() }.distinct().take(MAX_KEYWORDS)
+
+    private fun cleanRelations(relations: List<MemoryRelation>): List<MemoryRelation> =
+        relations.mapNotNull { r ->
+            val (sub, subType) = PersonalKnowledgeGraph.normalizeEntity(r.subject, r.subjectType)
+            val pred = clean(r.predicate).take(MAX_RELATION_TEXT)
+            val (tgt, tgtType) = PersonalKnowledgeGraph.normalizeEntity(r.target, r.targetType)
+            if (sub.isEmpty() || pred.isEmpty() || tgt.isEmpty()) null
+            else MemoryRelation(sub, pred, tgt, subType, tgtType)
+        }.distinct().take(MAX_RELATIONS)
 
     private fun commit(next: List<MemoryItem>) {
         // 兜底:任何写入都不能在没读到原文件时发生
@@ -190,6 +222,8 @@ class MemoryStore(
     companion object {
         const val MAX_CONTENT = 200
         const val MAX_KEYWORDS = 8
+        const val MAX_RELATIONS = 5
+        const val MAX_RELATION_TEXT = 30
         const val UNDO_KEEP = 50
         private val WHITESPACE = Regex("\\s+")
     }

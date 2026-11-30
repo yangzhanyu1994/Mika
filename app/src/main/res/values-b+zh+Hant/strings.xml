@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">儲存並使用</string>
     <string name="speech_local_remove">刪除本地模型</string>
     <string name="speech_local_sensevoice_privacy">模型權重來自上游開源倉庫（k2-fsa/sherpa-onnx 與 FunAudioLLM/SenseVoice），啟用後辨識全程在手機本地運行，不上傳錄音。</string>
+    <string name="memory_view_list">列表</string>
+    <string name="memory_view_graph">知識圖譜</string>
+    <string name="memory_entity_person">人物</string>
+    <string name="memory_entity_place">地點</string>
+    <string name="memory_entity_item">物品</string>
+    <string name="memory_entity_topic">主題</string>
+    <string name="memory_entity_org">機構</string>
+    <string name="memory_entity_other">其他</string>
+    <string name="memory_graph_all">全部</string>
+    <string name="memory_graph_stats">%1$d 個實體 · %2$d 條關係</string>
+    <string name="memory_graph_reset">重設檢視</string>
+    <string name="memory_graph_node_summary">關聯 %1$d 條關係 · 對應 %2$d 條記憶</string>
+    <string name="memory_graph_linked_memories">關聯記憶</string>
+    <string name="memory_graph_add_relation">+ 新增關係</string>
+    <string name="memory_graph_hint">點擊任意節點即可聚焦它的關係網與原始記憶，支援單指拖曳、雙指縮放。</string>
+    <string name="memory_rel_subject">主體（如：我）</string>
+    <string name="memory_rel_predicate">關係（如：住在 / 駕駛 / 偏好）</string>
+    <string name="memory_rel_target">目標實體</string>
+    <string name="memory_rel_target_type">目標實體類型</string>
+    <string name="memory_rel_hide">收合關係編輯</string>
+    <string name="memory_rel_append">新增一筆關係</string>
 </resources>

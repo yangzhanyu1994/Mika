@@ -148,4 +148,25 @@
     <string name="speech_local_save_and_use">Salvar e usar</string>
     <string name="speech_local_remove">Excluir modelo local</string>
     <string name="speech_local_sensevoice_privacy">Os pesos vêm de repositórios de código aberto (k2-fsa/sherpa-onnx e FunAudioLLM/SenseVoice). O reconhecimento ocorre apenas no dispositivo.</string>
+    <string name="memory_view_list">Lista</string>
+    <string name="memory_view_graph">Grafo de conhecimento</string>
+    <string name="memory_entity_person">Pessoa</string>
+    <string name="memory_entity_place">Lugar</string>
+    <string name="memory_entity_item">Item</string>
+    <string name="memory_entity_topic">Tópico</string>
+    <string name="memory_entity_org">Org.</string>
+    <string name="memory_entity_other">Outro</string>
+    <string name="memory_graph_all">Tudo</string>
+    <string name="memory_graph_stats">%1$d entidades · %2$d ligações</string>
+    <string name="memory_graph_reset">Redefinir visão</string>
+    <string name="memory_graph_node_summary">%1$d relações · %2$d memórias ligadas</string>
+    <string name="memory_graph_linked_memories">Memórias ligadas</string>
+    <string name="memory_graph_add_relation">+ Adicionar relação</string>
+    <string name="memory_graph_hint">Toque em qualquer nó para focar suas relações e memórias ligadas. Arraste para mover e faça pinça para ampliar.</string>
+    <string name="memory_rel_subject">Sujeito (ex.: eu)</string>
+    <string name="memory_rel_predicate">Relação (ex.: mora em / prefere)</string>
+    <string name="memory_rel_target">Entidade de destino</string>
+    <string name="memory_rel_target_type">Tipo de entidade</string>
+    <string name="memory_rel_hide">Ocultar editor de relações</string>
+    <string name="memory_rel_append">Adicionar relação</string>
 </resources>

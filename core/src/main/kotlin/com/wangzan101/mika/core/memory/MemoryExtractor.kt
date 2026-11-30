@@ -64,18 +64,27 @@ class MemoryExtractor(private val model: ChatModel) {
         val keywords = (o["keywords"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content } ?: emptyList()
         val target = str("target")?.let { t -> labels[t] ?: labels["#$t"] }
         fun fromUser(content: String) = (listOf(content) + keywords).all { said.unsupportedSpecifics(it, quote).isEmpty() }
+        val relations = parseRelations(o["relations"] as? JsonArray) { e -> said.unsupportedSpecifics(e, quote).isEmpty() }
         return when (str("op")) {
             "add" -> {
                 val kind = MemoryKind.entries.find { it.name == str("kind") } ?: return null
                 val content = str("content")?.takeIf(::fromUser) ?: return null
-                store.add(kind, content, keywords, source(quote)).getOrNull()
+                // 同类同内容已有记忆时合并关键词与图谱关系，防止重复积累
+                val existing = findDuplicate(store.items.value, kind, content)
+                if (existing != null) {
+                    val mergedKeywords = (existing.keywords + keywords).distinct().take(MemoryStore.MAX_KEYWORDS)
+                    val mergedRelations = (existing.relations + relations).distinct().take(MemoryStore.MAX_RELATIONS)
+                    store.update(existing.id, content, mergedKeywords, source(quote), mergedRelations).getOrNull()
+                } else {
+                    store.add(kind, content, keywords, source(quote), relations).getOrNull()
+                }
             }
             "update" -> {
                 val t = target ?: return null
                 // 一次性参数不能把长期偏好改掉
                 if (ONE_OFF.containsMatchIn(quote)) return null
                 val content = str("content")?.takeIf(::fromUser) ?: return null
-                store.update(t.id, content, keywords.takeIf { it.isNotEmpty() }, source(quote)).getOrNull()
+                store.update(t.id, content, keywords.takeIf { it.isNotEmpty() }, source(quote), relations.takeIf { it.isNotEmpty() }).getOrNull()
             }
             "forget" -> {
                 val t = target ?: return null
@@ -86,6 +95,33 @@ class MemoryExtractor(private val model: ChatModel) {
         }
     }
 
+    private fun parseRelations(arr: JsonArray?, allowedEntity: (String) -> Boolean): List<MemoryRelation> {
+        if (arr == null) return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            fun s(vararg keys: String) = keys.firstNotNullOfOrNull { k ->
+                (obj[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            val sub = s("subject") ?: return@mapNotNull null
+            val pred = s("predicate", "relation") ?: return@mapNotNull null
+            val tgt = s("target", "object") ?: return@mapNotNull null
+            if (!PersonalKnowledgeGraph.isSelfEntity(sub) && !allowedEntity(sub)) return@mapNotNull null
+            if (!PersonalKnowledgeGraph.isSelfEntity(tgt) && !allowedEntity(tgt)) return@mapNotNull null
+            val subType = EntityType.entries.find { it.name == s("subjectType") } ?: EntityType.other
+            val tgtType = EntityType.entries.find { it.name == s("targetType") } ?: EntityType.other
+            MemoryRelation(sub, pred, tgt, subType, tgtType)
+        }.take(MemoryStore.MAX_RELATIONS)
+    }
+
+    private fun findDuplicate(items: List<MemoryItem>, kind: MemoryKind, content: String): MemoryItem? {
+        val norm = normalizeForDedup(content)
+        if (norm.isEmpty()) return null
+        return items.firstOrNull { it.status == MemoryStatus.active && it.kind == kind && normalizeForDedup(it.content) == norm }
+    }
+
+    private fun normalizeForDedup(s: String): String =
+        s.trim().replace(Regex("\\s+"), "").trimEnd('。', '.', '！', '!', '，', ',').lowercase()
+
     private fun request(utterances: List<String>, labels: Map<String, MemoryItem>) = buildString {
         appendLine("用户本次说的话:")
         utterances.filter { it.isNotBlank() }.forEachIndexed { i, u -> appendLine("${i + 1}. $u") }
@@ -93,7 +129,10 @@ class MemoryExtractor(private val model: ChatModel) {
         if (labels.isEmpty()) append("已有的相关记忆:无")
         else {
             appendLine("已有的相关记忆:")
-            labels.forEach { (label, m) -> appendLine("$label [${m.kind.name}] ${m.content}") }
+            labels.forEach { (label, m) ->
+                val relText = if (m.relations.isEmpty()) "" else "（关系：" + m.relations.joinToString("; ") { "${it.subject} -[${it.predicate}]-> ${it.target}" } + "）"
+                appendLine("$label [${m.kind.name}] ${m.content}$relText")
+            }
         }
     }.trimEnd()
 
