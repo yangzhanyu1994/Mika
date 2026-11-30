@@ -10,20 +10,24 @@ import com.wangzan101.mika.core.model.ClientHeaders
 import com.wangzan101.mika.core.model.ModelSession
 import com.wangzan101.mika.core.workspace.SandboxPaths
 import com.wangzan101.mika.settings.ProviderStore
+import com.wangzan101.mika.voice.LocalAudioDecoder
+import com.wangzan101.mika.voice.LocalSenseVoiceEngine
+import com.wangzan101.mika.voice.LocalSpeechModels
 import com.wangzan101.mika.voice.SpeechChoice
 import com.wangzan101.mika.voice.Transcriber
+import com.wangzan101.mika.voice.Wav
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 转写能力的手机实现:从工作区经文件闸门读音频,用「设置 › 语音转文字」里选的服务商模型转成文字。
- * 系统自带识别、豆包/实时 ASR 只处理麦克风输入,不接文件;选的是这些时明确说需要配置服务商模型。
+ * 转写能力的手机实现:从工作区经文件闸门读音频,用「设置 › 语音转文字」里选的服务商模型或本机离线 SenseVoice 转成文字。
+ * 系统自带识别、豆包/实时 ASR 只处理麦克风输入,不接文件;选的是这些时明确说需要配置服务商模型或下载本机模型。
  */
 class AndroidTranscribePort(
     private val context: Context,
     private val conversationId: String,
-    private val choice: SpeechChoice.Provider,
+    private val choice: SpeechChoice,
 ) : TranscribePort {
     private val dirs by lazy { SandboxDirs(context) }
     private val workspace: File by lazy { dirs.workspace(conversationId) }
@@ -38,15 +42,32 @@ class AndroidTranscribePort(
                 }
             }
         }
-        val store = ProviderStore.get(context)
-        val provider = store.provider(choice.providerId) ?: throw TranscribeError.Unsupported("the configured speech provider was removed")
-        if (!Transcriber.supports(provider)) throw TranscribeError.Unsupported("this provider cannot transcribe files; choose a provider speech model in Settings › Speech to text")
-        val transcriber = Transcriber(ProviderStore.modelHttp, ClientHeaders.of("Mika", provider.sessionHeader, ModelSession.fresh()))
-        val text = transcriber.transcribe(
-            provider, store.providerKey(provider.id), choice.model, choice.method, bytes, language,
-            mimeOf(path.substringAfterLast('.', "")), path.substringAfterLast('/'),
-        )
-        return Transcript(text, language)
+        return when (choice) {
+            is SpeechChoice.LocalSenseVoice -> {
+                if (!LocalSpeechModels.isReady(context)) {
+                    throw TranscribeError.Unsupported("the offline SenseVoice model is not downloaded; download it in Settings › Models › Speech to text")
+                }
+                val pcm16k = withContext(Dispatchers.Default) {
+                    LocalAudioDecoder.decodeToPcm16k(context, bytes, path.substringAfterLast('/'))
+                } ?: throw TranscribeError.Unsupported("could not decode this audio file format on device")
+                val text = withContext(Dispatchers.Default) {
+                    LocalSenseVoiceEngine.recognizePcm16(context, pcm16k, Wav.RATE, choice.language)
+                }
+                Transcript(text, language)
+            }
+            is SpeechChoice.Provider -> {
+                val store = ProviderStore.get(context)
+                val provider = store.provider(choice.providerId) ?: throw TranscribeError.Unsupported("the configured speech provider was removed")
+                if (!Transcriber.supports(provider)) throw TranscribeError.Unsupported("this provider cannot transcribe files; choose a provider speech model in Settings › Speech to text")
+                val transcriber = Transcriber(ProviderStore.modelHttp, ClientHeaders.of("Mika", provider.sessionHeader, ModelSession.fresh()))
+                val text = transcriber.transcribe(
+                    provider, store.providerKey(provider.id), choice.model, choice.method, bytes, language,
+                    mimeOf(path.substringAfterLast('.', "")), path.substringAfterLast('/'),
+                )
+                Transcript(text, language)
+            }
+            else -> throw TranscribeError.Unsupported("choose a provider or offline SenseVoice model in Settings › Models › Speech to text")
+        }
     }
 
     private fun relative(path: String): String? {

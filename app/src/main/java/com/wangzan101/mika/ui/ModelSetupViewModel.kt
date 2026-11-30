@@ -230,9 +230,10 @@ data class ModelSetupUi(
     val manualPick: Map<String, ListState> = emptyMap(),
     /** 服务商页「重新测试」的进度(按服务商 id)。 */
     val retest: Map<String, ListState> = emptyMap(),
-    /** 语音转文字现在的选择,和这台手机自带识别的能力(给用途卡片和选择页用)。 */
+    /** 语音转文字现在的选择,和这台手机自带识别/本机离线模型的能力(给用途卡片和选择页用)。 */
     val speech: SpeechChoice = SpeechChoice.Auto,
     val systemSpeech: SystemCapability = SystemCapability(available = false, onDevice = false),
+    val localSpeechReady: Boolean = false,
     /** 正在拿一小段录音试转的服务商 id;没有时为 null。 */
     val speechTesting: String? = null,
 ) {
@@ -313,6 +314,7 @@ class ModelSetupViewModel(
     /** 语音转文字的选择;测试和上手流程不传,卡片就不出现。 */
     private val speech: SpeechSettings? = null,
     private val systemSpeech: () -> SystemCapability = { SystemCapability(available = false, onDevice = false) },
+    private val localSpeechReady: () -> Boolean = { false },
     /** 选语音模型时试转用的转写器,和按住说话用的是同一种建法(带客户端标识头)。 */
     private val transcriber: (Provider) -> Transcriber = { p -> Transcriber(ProviderStore.modelHttp, store.clientHeaders(p)) },
 ) {
@@ -330,7 +332,10 @@ class ModelSetupViewModel(
     init {
         // 别处(开发者选项等)改了存储时跟着更新
         scope.launch { merge(store.providers, store.configs, store.roles).collect { sync() } }
-        speech?.let { s -> scope.launch { s.choice.collect { sync() } } }
+        speech?.let { s ->
+            scope.launch { s.choice.collect { sync() } }
+            scope.launch { com.wangzan101.mika.voice.LocalSpeechModelManager.state.collect { sync() } }
+        }
         // 登录在别处结束(通知上取消了)或界面重建前就开始了:跟着它的进度
         scope.launch {
             signIns.running.collect { running ->
@@ -397,8 +402,11 @@ class ModelSetupViewModel(
             openRouterAccount = store.openRouterAccount()?.let { p -> SubscriptionAccount("", store.hasKey(p.id)) },
             speech = speech?.choice?.value ?: SpeechChoice.Auto,
             systemSpeech = systemSpeech(),
+            localSpeechReady = localSpeechReady(),
         )
     }
+
+    fun refreshSpeech() = sync()
 
     private fun sync() = _state.update(::snapshot)
 

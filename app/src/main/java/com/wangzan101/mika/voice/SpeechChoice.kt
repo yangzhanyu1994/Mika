@@ -47,6 +47,9 @@ sealed interface SpeechChoice {
         val workspace: String = "",
         val language: AsrLanguage = AsrLanguage.Auto,
     ) : SpeechChoice
+
+    /** 本机离线 SenseVoice（按需下载模型 + Silero VAD），无需 API Key。 */
+    data class LocalSenseVoice(val language: AsrLanguage = AsrLanguage.Auto) : SpeechChoice
 }
 
 /**
@@ -170,6 +173,16 @@ class SpeechSettings(private val prefs: SharedPreferences, private val cipher: K
     /** 这一行算不算设置过:有可以沿用的那种。 */
     val hasLive: Boolean get() = lastLive != null
 
+    /** 本机离线 SenseVoice 记住的识别语言。 */
+    val localSenseVoiceLanguage: AsrLanguage get() = AsrLanguage.of(prefs.getString(LOCAL_SENSEVOICE_LANGUAGE, null))
+
+    /** 记住识别语言并选用本机离线 SenseVoice。 */
+    fun saveLocalSenseVoice(language: AsrLanguage = AsrLanguage.Auto) {
+        val choice = SpeechChoice.LocalSenseVoice(language)
+        prefs.edit().putString(LOCAL_SENSEVOICE_LANGUAGE, language.code).putString(KEY, encode(choice).toString()).apply()
+        _choice.value = choice
+    }
+
     private val _systemSilent = MutableStateFlow(prefs.getBoolean(SILENT, false))
     val systemSilent: StateFlow<Boolean> = _systemSilent.asStateFlow()
 
@@ -242,6 +255,10 @@ class SpeechSettings(private val prefs: SharedPreferences, private val cipher: K
                 put("model", JsonPrimitive(choice.model))
                 put("method", JsonPrimitive(choice.method.name))
             }
+            is SpeechChoice.LocalSenseVoice -> {
+                put(TYPE, JsonPrimitive("local_sensevoice"))
+                if (choice.language != AsrLanguage.Auto) put("language", JsonPrimitive(choice.language.code))
+            }
         }
     }
 
@@ -267,6 +284,7 @@ class SpeechSettings(private val prefs: SharedPreferences, private val cipher: K
             val method = TranscribeMethod.entries.firstOrNull { it.name == obj["method"]?.jsonPrimitive?.contentOrNull }
             if (id == null || model == null || method == null) null else SpeechChoice.Provider(id, model, method)
         }
+        "local_sensevoice" -> SpeechChoice.LocalSenseVoice(AsrLanguage.of(obj["language"]?.jsonPrimitive?.contentOrNull))
         else -> null
     }
 
@@ -281,6 +299,7 @@ class SpeechSettings(private val prefs: SharedPreferences, private val cipher: K
         private fun bailianWorkspaceName(region: BailianRegion) = "speech_bailian_workspace_${region.name.lowercase()}"
         private fun bailianLanguageName(region: BailianRegion) = "speech_bailian_language_${region.name.lowercase()}"
         private const val FUNASR_LANGUAGE = "speech_funasr_language"
+        private const val LOCAL_SENSEVOICE_LANGUAGE = "speech_local_sensevoice_language"
         private const val TYPE = "type"
         private const val SILENT = "speech_system_silent"
         private const val STRIKES = "speech_system_silent_strikes"

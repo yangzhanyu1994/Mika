@@ -132,4 +132,21 @@
     <string name="terminal_task_running">میکا در همین فضای کاری در حال کار است؛ تغییرات هر دو طرف ممکن است تداخل ایجاد کند.</string>
     <string name="terminal_copy_all">کپی همه</string>
     <string name="terminal_copied">کپی شد</string>
+    <string name="speech_local_group">مدل‌های محلی آفلاین</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (روی دستگاه)</string>
+    <string name="speech_local_sensevoice_ready">آماده آفلاین</string>
+    <string name="speech_local_sensevoice_not_downloaded">مدل دانلود نشده</string>
+    <string name="speech_local_sensevoice_note">تشخیص گفتار آفلاین (ZH/EN/JA/KO/YUE)، بدون نیاز به کلید API (~%1$d MB)</string>
+    <string name="speech_local_sensevoice_ready_note">دانلود شده · به صورت آفلاین روی دستگاه و بدون کلید API اجرا می‌شود</string>
+    <string name="speech_local_sensevoice_setup_hint">مدل متن‌باز SenseVoice INT8 و Silero VAD را روی گوشی دانلود می‌کند. پس از دانلود، ورودی صوتی و رونویسی فایل‌های صوتی بدون کلید API و آفلاین کار می‌کنند.</string>
+    <string name="speech_local_status">وضعیت مدل</string>
+    <string name="speech_local_status_missing">دانلود نشده (حدود %1$d MB فضا لازم است)</string>
+    <string name="speech_local_status_ready_vad">آماده (%1$d MB · همراه Silero VAD)</string>
+    <string name="speech_local_status_ready_no_vad">آماده (%1$d MB)</string>
+    <string name="speech_local_downloading">در حال دانلود %1$s (%2$s)…</string>
+    <string name="speech_local_download_and_use">دانلود و استفاده (~%1$d MB)</string>
+    <string name="speech_local_cancel_download">لغو دانلود</string>
+    <string name="speech_local_save_and_use">ذخیره و استفاده</string>
+    <string name="speech_local_remove">حذف مدل محلی</string>
+    <string name="speech_local_sensevoice_privacy">وزن‌های مدل از مخازن متن‌باز (k2-fsa/sherpa-onnx و FunAudioLLM/SenseVoice) دریافت می‌شوند و پردازش تنها روی گوشی انجام می‌گیرد.</string>
 </resources>

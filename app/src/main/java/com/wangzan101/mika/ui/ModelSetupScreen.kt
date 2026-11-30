@@ -120,6 +120,7 @@ fun ModelSetupScreen(
                 val silent = (context.applicationContext as? MikaApp)?.speech?.systemSilent?.value ?: false
                 SystemSpeech.capability(context.applicationContext, silent)
             },
+            localSpeechReady = { com.wangzan101.mika.voice.LocalSpeechModels.isReady(context.applicationContext) },
         )
     }
     val ui by vm.state.collectAsState()

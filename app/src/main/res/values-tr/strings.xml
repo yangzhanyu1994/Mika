@@ -147,4 +147,21 @@
     <string name="terminal_task_running">Mika da bu çalışma alanında çalışıyor; iki taraftan gelen değişiklikler birbirini etkileyebilir.</string>
     <string name="terminal_copy_all">Tümünü kopyala</string>
     <string name="terminal_copied">Kopyalandı</string>
+    <string name="speech_local_group">Yerel çevrimdışı modeller</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (cihazda)</string>
+    <string name="speech_local_sensevoice_ready">Çevrimdışı hazır</string>
+    <string name="speech_local_sensevoice_not_downloaded">Model indirilmedi</string>
+    <string name="speech_local_sensevoice_note">Çevrimdışı tanıma (ZH/EN/JA/KO/YUE), API anahtarı gerekmez (~%1$d MB)</string>
+    <string name="speech_local_sensevoice_ready_note">İndirildi · API anahtarı olmadan cihazda çevrimdışı çalışır</string>
+    <string name="speech_local_sensevoice_setup_hint">Açık kaynaklı SenseVoice INT8 konuşma modelini ve Silero VAD\'yi telefonunuza indirir. İndirildikten sonra sesli giriş ve ses dosyası dökümü API anahtarı olmadan çevrimdışı çalışır.</string>
+    <string name="speech_local_status">Model durumu</string>
+    <string name="speech_local_status_missing">İndirilmedi (yaklaşık %1$d MB gerekir)</string>
+    <string name="speech_local_status_ready_vad">Hazır (%1$d MB · Silero VAD dahil)</string>
+    <string name="speech_local_status_ready_no_vad">Hazır (%1$d MB)</string>
+    <string name="speech_local_downloading">%1$s indiriliyor (%2$s)…</string>
+    <string name="speech_local_download_and_use">İndir ve kullan (~%1$d MB)</string>
+    <string name="speech_local_cancel_download">İndirmeyi iptal et</string>
+    <string name="speech_local_save_and_use">Kaydet ve kullan</string>
+    <string name="speech_local_remove">Yerel modeli sil</string>
+    <string name="speech_local_sensevoice_privacy">Model ağırlıkları açık kaynak depolardan (k2-fsa/sherpa-onnx ve FunAudioLLM/SenseVoice) indirilir; konuşma tanıma yalnızca cihazınızda çalışır.</string>
 </resources>

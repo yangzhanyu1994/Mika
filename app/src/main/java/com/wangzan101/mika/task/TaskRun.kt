@@ -530,11 +530,13 @@ class TaskRun(
 
     private val audioSettings by lazy { com.wangzan101.mika.settings.VoiceSettings.get(service) }
 
-    /** 本任务的转写端口:用户选的是服务商转写模型、且这是手机上开始的任务时才建。 */
+    /** 本任务的转写端口:用户选的是服务商转写模型或已下载本机离线 SenseVoice、且这是手机上开始的任务时才建。 */
     private val transcribePort by lazy {
-        val choice = com.wangzan101.mika.voice.SpeechSettings.get(service).choice.value as? com.wangzan101.mika.voice.SpeechChoice.Provider
-            ?: return@lazy null
-        if (provenance.origin != RunOrigin.Ui) null
+        val choice = com.wangzan101.mika.voice.SpeechSettings.get(service).choice.value
+        val supported = choice is com.wangzan101.mika.voice.SpeechChoice.Provider ||
+            (choice is com.wangzan101.mika.voice.SpeechChoice.LocalSenseVoice &&
+                com.wangzan101.mika.voice.LocalSpeechModels.isReady(service))
+        if (!supported || provenance.origin != RunOrigin.Ui) null
         else com.wangzan101.mika.media.AndroidTranscribePort(service, conversationId, choice)
     }
 

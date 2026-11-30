@@ -62,4 +62,16 @@ class SpeechResolverTest {
             SpeechResolver.resolve(SpeechChoice.Off, SystemCapability(true, true), listOf(p1)),
         )
     }
+
+    @Test fun localSenseVoiceRequiresDownloadedModel() {
+        val choice = SpeechChoice.LocalSenseVoice(AsrLanguage.Chinese)
+        assertEquals(
+            SpeechEngineSpec.Unavailable(SpeechEngineSpec.Why.LocalModelNotDownloaded),
+            SpeechResolver.resolve(choice, none, emptyList(), localModelReady = false),
+        )
+        assertEquals(
+            SpeechEngineSpec.LocalSenseVoice(AsrLanguage.Chinese),
+            SpeechResolver.resolve(choice, none, emptyList(), localModelReady = true),
+        )
+    }
 }

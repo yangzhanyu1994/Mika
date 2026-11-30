@@ -21,6 +21,8 @@ class SpeechSettingsTest {
             SpeechChoice.Provider("p3", "gemini-flash", TranscribeMethod.GeminiInline),
             SpeechChoice.Provider("p4", "asr-x", TranscribeMethod.ChatInputAudioUri),
             SpeechChoice.Provider("p5", "asr-y", TranscribeMethod.ChatInputAudioOnly),
+            SpeechChoice.LocalSenseVoice(),
+            SpeechChoice.LocalSenseVoice(AsrLanguage.Cantonese),
         )
         for (c in choices) {
             val prefs = MemoryPrefs()
@@ -29,6 +31,16 @@ class SpeechSettingsTest {
             assertEquals(c, s.choice.value)
             assertEquals(c, SpeechSettings(prefs).choice.value)
         }
+    }
+
+    @Test fun saveLocalSenseVoicePersistsLanguageAndChoice() {
+        val prefs = MemoryPrefs()
+        val s = SpeechSettings(prefs)
+        s.saveLocalSenseVoice(AsrLanguage.Japanese)
+        assertEquals(SpeechChoice.LocalSenseVoice(AsrLanguage.Japanese), s.choice.value)
+        val reloaded = SpeechSettings(prefs)
+        assertEquals(SpeechChoice.LocalSenseVoice(AsrLanguage.Japanese), reloaded.choice.value)
+        assertEquals(AsrLanguage.Japanese, reloaded.localSenseVoiceLanguage)
     }
 
     @Test fun silentMarkNeedsTwoSilentSessionsInARow() {

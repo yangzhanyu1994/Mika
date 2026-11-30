@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">برای اجازه به میکروفون در میکا بزنید</string>
     <string name="capsule_voice_not_ready">ورودی صوتی آماده نیست · بزنید</string>
     <string name="capsule_voice_open">باز کردن میکا</string>
+    <string name="voice_engine_local_offline">محلی · آفلاین</string>
+    <string name="voice_unavailable_local_missing">گفتار به متن روی SenseVoice محلی تنظیم شده، اما مدل هنوز دانلود نشده است. آن را از تنظیمات › مدل‌ها › گفتار به متن دانلود کنید.</string>
 </resources>

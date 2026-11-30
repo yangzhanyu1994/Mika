@@ -221,6 +221,7 @@ internal object VoiceCopy {
         is SpeechEngineSpec.Bailian -> spec.model
         is SpeechEngineSpec.System -> tr(if (spec.onDevice) R.string.voice_engine_phone_offline else R.string.voice_engine_phone)
         is SpeechEngineSpec.Provider -> spec.model
+        is SpeechEngineSpec.LocalSenseVoice -> tr(R.string.voice_engine_local_offline)
         is SpeechEngineSpec.Unavailable -> ""
     }
 
@@ -244,6 +245,7 @@ internal object VoiceCopy {
         SpeechEngineSpec.Why.SystemGone -> tr(R.string.voice_unavailable_system_gone)
         SpeechEngineSpec.Why.SystemNoResponse -> tr(R.string.voice_unavailable_system_silent)
         SpeechEngineSpec.Why.ProviderGone -> tr(R.string.voice_unavailable_provider_gone)
+        SpeechEngineSpec.Why.LocalModelNotDownloaded -> tr(R.string.voice_unavailable_local_missing)
         SpeechEngineSpec.Why.Off -> tr(R.string.voice_unavailable_off)
     }
 

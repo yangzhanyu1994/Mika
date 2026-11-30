@@ -57,4 +57,6 @@
     <string name="capsule_voice_need_mic">Нажмите, чтобы разрешить микрофон для Mika</string>
     <string name="capsule_voice_not_ready">Голосовой ввод не готов · нажмите</string>
     <string name="capsule_voice_open">Открыть Mika</string>
+    <string name="voice_engine_local_offline">Локально · офлайн</string>
+    <string name="voice_unavailable_local_missing">Для распознавания речи выбран локальный SenseVoice, но модель ещё не загружена. Загрузите её в «Настройки» › «Модели» › «Распознавание речи».</string>
 </resources>

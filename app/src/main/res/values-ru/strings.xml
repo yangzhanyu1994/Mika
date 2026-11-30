@@ -131,4 +131,21 @@
     <string name="terminal_task_running">Mika тоже работает в этой рабочей области; изменения с обеих сторон могут мешать друг другу.</string>
     <string name="terminal_copy_all">Копировать всё</string>
     <string name="terminal_copied">Скопировано</string>
+    <string name="speech_local_group">Локальные офлайн-модели</string>
+    <string name="speech_local_sensevoice_model">SenseVoice (на устройстве)</string>
+    <string name="speech_local_sensevoice_ready">Готова офлайн</string>
+    <string name="speech_local_sensevoice_not_downloaded">Модель не загружена</string>
+    <string name="speech_local_sensevoice_note">Офлайн-распознавание (ZH/EN/JA/KO/YUE), без API-ключа (~%1$d МБ)</string>
+    <string name="speech_local_sensevoice_ready_note">Загружена · работает офлайн на устройстве без API-ключа</string>
+    <string name="speech_local_sensevoice_setup_hint">Загружает открытую модель SenseVoice INT8 и Silero VAD на телефон. После загрузки голосовой ввод и расшифровка аудиофайлов работают офлайн без API-ключа.</string>
+    <string name="speech_local_status">Состояние модели</string>
+    <string name="speech_local_status_missing">Не загружена (требуется ~%1$d МБ)</string>
+    <string name="speech_local_status_ready_vad">Готова (%1$d МБ · с Silero VAD)</string>
+    <string name="speech_local_status_ready_no_vad">Готова (%1$d МБ)</string>
+    <string name="speech_local_downloading">Загрузка %1$s (%2$s)…</string>
+    <string name="speech_local_download_and_use">Загрузить и включить (~%1$d МБ)</string>
+    <string name="speech_local_cancel_download">Отменить загрузку</string>
+    <string name="speech_local_save_and_use">Сохранить и использовать</string>
+    <string name="speech_local_remove">Удалить локальную модель</string>
+    <string name="speech_local_sensevoice_privacy">Веса загружаются из открытых репозиториев (k2-fsa/sherpa-onnx и FunAudioLLM/SenseVoice). Распознавание выполняется только на устройстве.</string>
 </resources>

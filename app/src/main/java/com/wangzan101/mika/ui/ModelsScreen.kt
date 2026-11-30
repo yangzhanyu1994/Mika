@@ -857,9 +857,13 @@ object ModelsCopy {
     val SPEECH_ICON: ImageVector get() = MikaIcons.Mic
 
     fun speechLine(ui: ModelSetupUi): RoleLine {
-        val s = SpeechOptions.summary(ui.speech, ui.systemSpeech, ui.providers)
+        val s = SpeechOptions.summary(ui.speech, ui.systemSpeech, ui.providers, ui.localSpeechReady)
         val unset = s.title == UNSET
-        return RoleLine(s.title, s.sub.orEmpty(), isModel = !unset && (ui.speech is SpeechChoice.Provider || ui.speech is SpeechChoice.Doubao || ui.speech is SpeechChoice.FunAsr || ui.speech is SpeechChoice.Bailian), unset = unset, subtitleOk = s.subOk)
+        return RoleLine(
+            s.title, s.sub.orEmpty(),
+            isModel = !unset && (ui.speech is SpeechChoice.Provider || ui.speech is SpeechChoice.Doubao || ui.speech is SpeechChoice.FunAsr || ui.speech is SpeechChoice.Bailian || ui.speech is SpeechChoice.LocalSenseVoice),
+            unset = unset, subtitleOk = s.subOk,
+        )
     }
 
     /** 主模型备援(项目 3)的卡片图标、名字和右边两行:和用途卡同一套说法。 */
