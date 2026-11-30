@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">対象の種類</string>
     <string name="memory_rel_hide">関係エディタを閉じる</string>
     <string name="memory_rel_append">関係を追加</string>
+    <string name="voice_local_tts_group">端末内オフライン音声合成</string>
+    <string name="voice_local_tts_model">MeloTTS（中英オフライン）</string>
+    <string name="voice_local_tts_badge">オフライン対応</string>
+    <string name="voice_local_tts_note">オフライン音声合成、API キー不要（約 %1$d MB）</string>
+    <string name="voice_local_tts_ready_note">ダウンロード済み（%1$d MB）· API キー不要で端末内実行</string>
+    <string name="voice_local_tts_download">ダウンロード</string>
+    <string name="voice_local_tts_remove">ローカル TTS モデルを削除</string>
+    <string name="voice_read_notices">通知をオフラインで読み上げる</string>
+    <string name="voice_read_notices_sub">新着通知を端末内の MeloTTS のみで順番に読み上げます。データは送信せず認証コードも保護します。</string>
+    <string name="voice_read_notices_need_model">先に上のローカル MeloTTS モデルをダウンロードしてください。</string>
+    <string name="voice_read_notices_grant">通知へのアクセスを許可</string>
+    <string name="voice_read_notices_grant_sub">システムの通知アクセス設定を開き Mika を有効にしてください。</string>
 </resources>

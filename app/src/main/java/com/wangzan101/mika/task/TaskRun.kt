@@ -565,12 +565,17 @@ class TaskRun(
      */
     private val audioPort by lazy {
         val state = audioSettings.state.value
-        val choice = state.choice.takeUnless { state.useDoubao }
+        val choice = state.choice.takeUnless { state.useDoubao || state.useLocalTts }
         val app = service.application as com.wangzan101.mika.MikaApp
-        if (!state.enabled || !state.hasModel(app.calls.settings.state.value.credentialsConfigured) ||
+        val localReady = com.wangzan101.mika.voice.LocalTtsModels.isReady(app)
+        if (!state.enabled || !state.hasModel(app.calls.settings.state.value.credentialsConfigured, localReady) ||
             provenance.origin != RunOrigin.Ui) null
         else audioSettings.capabilities()?.let { caps ->
-            val voiceModel = if (state.useDoubao) app.doubaoReadout(caps) else choice?.let { app.providers.ttsModel(it, caps) }
+            val voiceModel = when {
+                state.useLocalTts -> app.localTtsReadout(caps)
+                state.useDoubao -> app.doubaoReadout(caps)
+                else -> choice?.let { app.providers.ttsModel(it, caps) }
+            }
             voiceModel?.let { model ->
                 com.wangzan101.mika.media.AndroidAudioPort(service, conversationId, model, caps, onSaved = ::addSavedAudio,
                     onGenerated = ::addAudio, defaultVoice = choice?.voice?.ifBlank { null }, defaultSpeed = choice?.speed ?: 1f,

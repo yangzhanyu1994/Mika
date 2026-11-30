@@ -77,6 +77,7 @@ object Licenses {
         Entry("sherpa-onnx", "Apache-2.0", "版本 2.0.3（静态链接 ONNX Runtime），随 APK 打包，用于在手机本地运行离线语音识别与 VAD。https://github.com/k2-fsa/sherpa-onnx"),
         Entry("SenseVoice", "Apache-2.0", "开源多语言离线语音识别模型（SenseVoice INT8），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/FunAudioLLM/SenseVoice"),
         Entry("Silero VAD", "MIT", "开源本机人声端点检测模型（silero_vad.onnx），由用户在设置页按需下载到手机本地使用，不打入 APK。https://github.com/snakers4/silero-vad"),
+        Entry("MeloTTS", "MIT", "开源中英混读语音合成模型（vits-melo-tts-zh_en INT8），由用户在设置页按需下载到手机本地离线朗读使用，不打入 APK。https://github.com/myshell-ai/MeloTTS"),
     )
 }
 

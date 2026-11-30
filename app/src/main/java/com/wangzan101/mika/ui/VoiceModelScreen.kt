@@ -1,8 +1,15 @@
 package com.wangzan101.mika.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -13,11 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.calls.VolcRealtimeException
@@ -38,8 +49,16 @@ import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaButton
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.PillTone
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.components.StatusPill
+import com.wangzan101.mika.ui.theme.MikaShapes
+import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.theme.MikaType
+import com.wangzan101.mika.voice.LocalModelDownloadState
+import com.wangzan101.mika.voice.LocalTtsModelManager
+import com.wangzan101.mika.voice.LocalTtsModels
 import com.wangzan101.mika.voice.VoicePlayback
 import com.wangzan101.mika.voice.VoicePlayer
 import kotlinx.coroutines.CancellationException
@@ -85,7 +104,15 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
                 ?: official.firstOrNull { store.hasKey(it.id) }
         }
     }
-    val ready = state.hasModel(calls.credentialsConfigured) && (state.useDoubao || activeProvider != null)
+    val localTtsDownload by LocalTtsModelManager.state.collectAsState()
+    val localTtsReady = remember(localTtsDownload) { LocalTtsModels.isReady(app) }
+    var noticeAuthorized by remember { mutableStateOf(app.proactive.authorized()) }
+    LifecycleStartEffect(Unit) {
+        noticeAuthorized = app.proactive.authorized()
+        onStopOrDispose {}
+    }
+    val ready = state.hasModel(calls.credentialsConfigured, localTtsReady) &&
+        (state.useLocalTts || state.useDoubao || activeProvider != null)
     DisposableEffect(player) { onDispose { player.stop() } }
 
     fun openSetup(row: VoiceSetup) {
@@ -124,11 +151,30 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
     }
 
     Page(tr(R.string.role_voice), onBack) {
+        GroupLabel(tr(R.string.voice_local_tts_group), Modifier.padding(top = 6.dp))
+        LocalTtsSection(
+            app = app,
+            selected = state.useLocalTts,
+            ready = localTtsReady,
+            downloadState = localTtsDownload,
+            busy = busy,
+            onPick = { settings.setUseLocalTts(true) },
+            onDownloadAndUse = {
+                LocalTtsModelManager.startDownload(app) { settings.setUseLocalTts(true) }
+            },
+            onCancel = { LocalTtsModelManager.cancel() },
+            onRemove = {
+                player.stop()
+                LocalTtsModelManager.remove(app)
+                if (settings.state.value.useLocalTts) settings.setUseLocalTts(false)
+            },
+        )
+
         GroupLabel(tr(R.string.voice_provider), Modifier.padding(top = 6.dp))
         GroupCard {
             VoiceProviderPreset.entries.forEachIndexed { index, preset ->
                 val label = if (preset == VoiceProviderPreset.Doubao) doubaoLabel else preset.label
-                val selected = !state.useDoubao && state.choice?.protocol == preset.protocol &&
+                val selected = !state.useDoubao && !state.useLocalTts && state.choice?.protocol == preset.protocol &&
                     activeProvider?.let(preset::matches) == true
                 RadioRow(label, selected, first = index == 0, enabled = !busy,
                     onClick = { openSetup(VoiceSetup(label, preset, presetProviders[preset])) })
@@ -136,7 +182,7 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
             if (state.useDoubao) {
                 ListRow(null, tr(R.string.assistant_readout_doubao), tr(R.string.voice_doubao_shared),
                     onClick = onCallModel) { RowChevron() }
-            } else if (activeProvider != null && VoiceProviderPreset.entries.none { it.matches(activeProvider) }) {
+            } else if (!state.useLocalTts && activeProvider != null && VoiceProviderPreset.entries.none { it.matches(activeProvider) }) {
                 ListRow(null, ModelsCopy.providerName(activeProvider), state.choice?.model)
             }
         }
@@ -195,6 +241,28 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
                 trailing = { MikaSwitch(state.enabled, settings::setEnabled) })
             ListRow(null, tr(R.string.voice_auto_read),
                 trailing = { MikaSwitch(state.autoRead, settings::setAutoRead, enabled = state.enabled) })
+            ListRow(
+                null,
+                tr(R.string.voice_read_notices),
+                tr(if (localTtsReady) R.string.voice_read_notices_sub else R.string.voice_read_notices_need_model),
+                trailing = {
+                    MikaSwitch(state.readNotices, { on ->
+                        settings.setReadNotices(on)
+                        app.proactive.syncWatch()
+                    })
+                },
+            )
+            if (state.readNotices && !noticeAuthorized) {
+                ListRow(
+                    null,
+                    tr(R.string.voice_read_notices_grant),
+                    tr(R.string.voice_read_notices_grant_sub),
+                    onClick = {
+                        app.proactive.syncWatch()
+                        app.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
+                ) { RowChevron() }
+            }
         }
         FooterNote(tr(R.string.voice_hint))
 
@@ -218,7 +286,7 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
                 ListRow(null, tr(R.string.voice_custom_provider), tr(R.string.voice_custom_provider_detail),
                     first = true, onClick = { custom = !custom }) { RowChevron() }
             }
-            if (custom) VoiceCustomSettings(providers, state.choice.takeUnless { state.useDoubao }, settings::setChoice, busy)
+            if (custom) VoiceCustomSettings(providers, state.choice.takeUnless { state.useDoubao || state.useLocalTts }, settings::setChoice, busy)
         }
     }
 
@@ -275,6 +343,82 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
             },
             dismissButton = { TextButton(onClick = ::cancelSetup) { Text(tr(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun LocalTtsSection(
+    app: MikaApp,
+    selected: Boolean,
+    ready: Boolean,
+    downloadState: LocalModelDownloadState,
+    busy: Boolean,
+    onPick: () -> Unit,
+    onDownloadAndUse: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    val downloading = downloadState as? LocalModelDownloadState.Downloading
+    val error = (downloadState as? LocalModelDownloadState.Error)?.message
+    val sizeMb = ((LocalTtsModels.installedBytes(app) + 512 * 1024) / (1024 * 1024)).toInt().coerceAtLeast(1)
+
+    GroupCard {
+        if (ready) {
+            RadioRow(
+                title = tr(R.string.voice_local_tts_model),
+                selected = selected,
+                first = true,
+                enabled = !busy && downloading == null,
+                subtitle = tr(R.string.voice_local_tts_ready_note, sizeMb),
+                onClick = onPick,
+                trailing = { StatusPill(tr(R.string.voice_local_tts_badge), PillTone.Ok) },
+            )
+            Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    tr(R.string.voice_local_tts_remove),
+                    Modifier.clip(MikaShapes.Pill).clickable(enabled = !busy, onClick = onRemove)
+                        .padding(horizontal = 16.dp, vertical = 10.dp).testTag("voice-local-tts-remove"),
+                    style = MikaType.Body, color = c.bad,
+                )
+            }
+        } else if (downloading != null) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val mb = downloading.downloadedBytes / (1024.0 * 1024.0)
+                val totalMb = downloading.totalBytes / (1024.0 * 1024.0)
+                val progressText = if (downloading.totalBytes > 0L) {
+                    String.format(java.util.Locale.US, "%.1f / %.1f MB", mb, totalMb)
+                } else {
+                    String.format(java.util.Locale.US, "%.1f MB", mb)
+                }
+                Text(tr(R.string.speech_local_downloading, downloading.fileName, progressText), style = MikaType.Body, color = c.ink)
+                if (downloading.totalBytes > 0L) {
+                    val fraction = (downloading.downloadedBytes.toFloat() / downloading.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = c.accent,
+                        trackColor = c.accentSoft,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
+                }
+                MikaButton(tr(R.string.speech_local_cancel_download), onClick = onCancel, Modifier.fillMaxWidth())
+            }
+        } else {
+            ListRow(
+                icon = null,
+                title = tr(R.string.voice_local_tts_model),
+                subtitle = tr(R.string.voice_local_tts_note, LocalTtsModels.APPROX_SIZE_MB),
+                first = true,
+                onClick = if (!busy) onDownloadAndUse else null,
+            ) {
+                Text(tr(R.string.voice_local_tts_download), style = MikaType.Value, color = c.accent)
+            }
+        }
+    }
+    if (error != null) {
+        FooterNote(error, Modifier.padding(top = 4.dp), color = c.bad)
     }
 }
 

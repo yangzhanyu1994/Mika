@@ -14,13 +14,18 @@ internal suspend fun readAloud(
     model: (VoiceChoice, TtsCapabilities) -> TtsModel?,
     doubao: (TtsCapabilities) -> TtsModel? = { null },
     preview: Boolean = false,
+    local: (TtsCapabilities) -> TtsModel? = { null },
     play: suspend (TtsResponse) -> Unit,
 ) {
     val state = settings.state.value
     if (!state.enabled && !preview) return
-    val choice = state.choice.takeUnless { state.useDoubao }
+    val choice = state.choice.takeUnless { state.useDoubao || state.useLocalTts }
     val caps = settings.capabilities() ?: return
-    val tts = (if (state.useDoubao) doubao(caps) else choice?.let { model(it, caps) }) ?: return
+    val tts = when {
+        state.useLocalTts -> local(caps)
+        state.useDoubao -> doubao(caps)
+        else -> choice?.let { model(it, caps) }
+    } ?: return
     val response = tts.synthesize(
         TtsRequest(text.take(caps.maxChars), choice?.voice?.ifBlank { null }, choice?.speed, "wav"),
     )

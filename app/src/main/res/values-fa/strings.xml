@@ -170,4 +170,16 @@
     <string name="memory_rel_target_type">نوع موجودیت هدف</string>
     <string name="memory_rel_hide">پنهان کردن ویرایشگر رابطه</string>
     <string name="memory_rel_append">افزودن رابطه</string>
+    <string name="voice_local_tts_group">گفتار آفلاین محلی</string>
+    <string name="voice_local_tts_model">MeloTTS (آفلاین روی دستگاه)</string>
+    <string name="voice_local_tts_badge">آماده آفلاین</string>
+    <string name="voice_local_tts_note">تولید گفتار آفلاین بدون نیاز به کلید API (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">دانلود شده (%1$d MB) · اجرای محلی بدون کلید API</string>
+    <string name="voice_local_tts_download">دانلود</string>
+    <string name="voice_local_tts_remove">حذف مدل TTS محلی</string>
+    <string name="voice_read_notices">خواندن آفلاین اعلان‌ها</string>
+    <string name="voice_read_notices_sub">اعلان‌ها را به‌صورت محلی با MeloTTS بدون ارسال داده می‌خواند. کدهای خصوصی پنهان می‌شوند.</string>
+    <string name="voice_read_notices_need_model">ابتدا مدل محلی MeloTTS بالا را دانلود کنید.</string>
+    <string name="voice_read_notices_grant">دادن دسترسی اعلان‌ها</string>
+    <string name="voice_read_notices_grant_sub">تنظیمات دسترسی اعلان سیستم را باز کرده و Mika را فعال کنید.</string>
 </resources>

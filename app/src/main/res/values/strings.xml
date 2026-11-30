@@ -186,4 +186,16 @@
     <string name="memory_rel_target_type">Target entity type</string>
     <string name="memory_rel_hide">Hide relation editor</string>
     <string name="memory_rel_append">Add relation triple</string>
+    <string name="voice_local_tts_group">On-device offline voice</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH &amp; EN offline)</string>
+    <string name="voice_local_tts_badge">Offline ready</string>
+    <string name="voice_local_tts_note">Chinese/English offline speech synthesis, no API key (~%1$d MB)</string>
+    <string name="voice_local_tts_ready_note">Downloaded (%1$d MB) · runs offline on device without API key</string>
+    <string name="voice_local_tts_download">Download</string>
+    <string name="voice_local_tts_remove">Delete local TTS model</string>
+    <string name="voice_read_notices">Read notifications aloud offline</string>
+    <string name="voice_read_notices_sub">Speaks incoming notifications locally using MeloTTS without uploading data. Verification codes are masked.</string>
+    <string name="voice_read_notices_need_model">Download the local MeloTTS model above before turning this on.</string>
+    <string name="voice_read_notices_grant">Grant Notification Access</string>
+    <string name="voice_read_notices_grant_sub">Open system Notification Access settings and turn on Mika to read notifications.</string>
 </resources>

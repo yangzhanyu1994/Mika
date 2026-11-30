@@ -169,4 +169,16 @@
     <string name="memory_rel_target_type">Тип сущности</string>
     <string name="memory_rel_hide">Скрыть редактор связей</string>
     <string name="memory_rel_append">Добавить связь</string>
+    <string name="voice_local_tts_group">Офлайн-синтез на устройстве</string>
+    <string name="voice_local_tts_model">MeloTTS (ZH/EN офлайн)</string>
+    <string name="voice_local_tts_badge">Готова офлайн</string>
+    <string name="voice_local_tts_note">Офлайн-озвучка без API-ключа (~%1$d МБ)</string>
+    <string name="voice_local_tts_ready_note">Загружена (%1$d МБ) · работает офлайн без API-ключа</string>
+    <string name="voice_local_tts_download">Загрузить</string>
+    <string name="voice_local_tts_remove">Удалить локальную TTS-модель</string>
+    <string name="voice_read_notices">Озвучивать уведомления офлайн</string>
+    <string name="voice_read_notices_sub">Озвучивает входящие уведомления локально через MeloTTS без отправки в сеть. Коды и пароли скрываются.</string>
+    <string name="voice_read_notices_need_model">Сначала загрузите локальную модель MeloTTS выше.</string>
+    <string name="voice_read_notices_grant">Разрешить доступ к уведомлениям</string>
+    <string name="voice_read_notices_grant_sub">Откройте системные настройки доступа к уведомлениям и включите Mika.</string>
 </resources>
