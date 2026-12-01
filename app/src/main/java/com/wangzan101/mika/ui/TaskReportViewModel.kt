@@ -39,9 +39,15 @@ class TaskReportViewModel(private val store: RunStore, val runId: String) {
     fun load(): TaskReport? {
         val timeline = RunTimelineViewModel(store, runId).load() as? TimelineUi.Ready ?: return null
         val events = store.events(runId)
+        val ended = events.filterIsInstance<RunEvent.TaskEnded>().lastOrNull()
         val recordedAnswer = store.summary(runId)?.answerOrReason
-            ?: events.filterIsInstance<RunEvent.TaskEnded>().lastOrNull()?.answerOrReason.orEmpty()
-        val answer = WorkReply.from(recordedAnswer).full
+            ?: ended?.answerOrReason.orEmpty()
+        val parsed = WorkReply.from(recordedAnswer).full
+        // 任务中途中断未落盘终态回答时，从已执行事件提炼进展摘要兜底展示。
+        val answer = if (parsed.isNotBlank()) parsed
+        else if (ended == null && com.wangzan101.mika.core.agent.StopSummary.worthSaying(events, null)) {
+            com.wangzan101.mika.core.agent.StopSummary.plain(timeline.header.goal, events, null)
+        } else ""
         val steps = playbackSteps(events)
         val all = steps.flatMapIndexed { index, step -> step.frames.map {
             ReplayFrame(index, it, step.mark.takeIf { _ -> it.after == false })

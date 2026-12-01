@@ -15,8 +15,8 @@
     <string name="settings_during_work_sub">Modo autônomo, ritmo, limite de etapas e som</string>
     <string name="settings_notif_sub">Quando elas aparecem, mude nas configurações do sistema</string>
     <string name="settings_privacy">Meus dados</string>
-    <string name="settings_memory_data">Memória e dados</string>
-    <string name="settings_memory_sub">Memórias, habilidades, roteiros salvos e logins em sites</string>
+    <string name="settings_memory_data">Memória e grafo de conhecimento</string>
+    <string name="settings_memory_sub">Memórias, grafo de conhecimento, habilidades, roteiros e logins em sites</string>
     <string name="settings_saved_data">Dados salvos</string>
     <string name="settings_web_logins">Logins em sites</string>
     <plurals name="settings_count_sites">

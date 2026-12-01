@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">ممکن است در تعامل‌های آینده مفید باشد</string>
     <string name="memory_block_capture">جلوگیری از گردآوری دوباره</string>
     <string name="memory_capture_blocked">گردآوری دوبارهٔ خودکار مسدود است</string>
+    <string name="memory_stat_memories">خاطره‌ها</string>
+    <string name="memory_stat_entities">موجودیت‌ها</string>
+    <string name="memory_stat_candidates">در انتظار بررسی</string>
+    <string name="memory_graph_fullscreen">تمام‌صفحه</string>
+    <string name="memory_graph_exit_fullscreen">بستن</string>
+    <string name="memory_graph_zoom_in">بزرگ‌نمایی</string>
+    <string name="memory_graph_zoom_out">کوچک‌نمایی</string>
+    <string name="memory_kind_all">همه</string>
 </resources>

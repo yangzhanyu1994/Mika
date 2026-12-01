@@ -146,6 +146,9 @@ class MemoryViewModel(
     fun setViewMode(mode: MemoryViewMode) = local.update { it.copy(viewMode = mode) }
     fun setEntityFilter(type: EntityType?) = local.update { it.copy(entityFilter = type, selectedNodeId = null) }
     fun selectNode(nodeId: String?) = local.update { it.copy(selectedNodeId = if (nodeId != null && it.selectedNodeId == nodeId) null else nodeId) }
+    fun openGraphEntity(nodeId: String) = local.update {
+        it.copy(segment = Segment.Memories, viewMode = MemoryViewMode.Graph, entityFilter = null, selectedNodeId = nodeId)
+    }
     fun dismissMessage() = local.update { it.copy(message = null) }
 
     fun edit(id: String, content: String, keywords: List<String>, relations: List<MemoryRelation>? = null) =

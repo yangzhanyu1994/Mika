@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Identified as useful for future interactions</string>
     <string name="memory_block_capture">Block recapture</string>
     <string name="memory_capture_blocked">Automatic recapture blocked</string>
+    <string name="memory_stat_memories">Memories</string>
+    <string name="memory_stat_entities">Entities</string>
+    <string name="memory_stat_candidates">To review</string>
+    <string name="memory_graph_fullscreen">Full screen</string>
+    <string name="memory_graph_exit_fullscreen">Exit</string>
+    <string name="memory_graph_zoom_in">Zoom in</string>
+    <string name="memory_graph_zoom_out">Zoom out</string>
+    <string name="memory_kind_all">All</string>
 </resources>

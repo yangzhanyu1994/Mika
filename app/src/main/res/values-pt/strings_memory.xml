@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Pode ajudar em interações futuras</string>
     <string name="memory_block_capture">Bloquear nova coleta</string>
     <string name="memory_capture_blocked">Nova coleta automática bloqueada</string>
+    <string name="memory_stat_memories">Memórias</string>
+    <string name="memory_stat_entities">Entidades</string>
+    <string name="memory_stat_candidates">Para revisar</string>
+    <string name="memory_graph_fullscreen">Tela cheia</string>
+    <string name="memory_graph_exit_fullscreen">Sair</string>
+    <string name="memory_graph_zoom_in">Ampliar</string>
+    <string name="memory_graph_zoom_out">Reduzir</string>
+    <string name="memory_kind_all">Tudo</string>
 </resources>

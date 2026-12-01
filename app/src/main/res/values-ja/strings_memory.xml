@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">今後のやり取りに役立つ可能性</string>
     <string name="memory_block_capture">再取得を禁止</string>
     <string name="memory_capture_blocked">自動再取得を禁止済み</string>
+    <string name="memory_stat_memories">長期メモリ</string>
+    <string name="memory_stat_entities">知識エンティティ</string>
+    <string name="memory_stat_candidates">確認待ち</string>
+    <string name="memory_graph_fullscreen">全画面</string>
+    <string name="memory_graph_exit_fullscreen">閉じる</string>
+    <string name="memory_graph_zoom_in">拡大</string>
+    <string name="memory_graph_zoom_out">縮小</string>
+    <string name="memory_kind_all">すべて</string>
 </resources>

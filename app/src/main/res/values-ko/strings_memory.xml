@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">이후 대화나 작업에 유용할 수 있음</string>
     <string name="memory_block_capture">다시 수집 차단</string>
     <string name="memory_capture_blocked">자동 재수집 차단됨</string>
+    <string name="memory_stat_memories">장기 기억</string>
+    <string name="memory_stat_entities">지식 엔티티</string>
+    <string name="memory_stat_candidates">검토 대기</string>
+    <string name="memory_graph_fullscreen">전체 화면</string>
+    <string name="memory_graph_exit_fullscreen">닫기</string>
+    <string name="memory_graph_zoom_in">확대</string>
+    <string name="memory_graph_zoom_out">축소</string>
+    <string name="memory_kind_all">전체</string>
 </resources>

@@ -254,6 +254,13 @@ class MemoryViewModelTest {
         // 确定性检查：重复布局坐标完全一致
         assertEquals(layout, computeGraphLayout(vm.ui.value.graph))
 
+        vm.select(Segment.Pending); runCurrent()
+        vm.openGraphEntity("张江"); runCurrent()
+        assertEquals(Segment.Memories, vm.ui.value.segment)
+        assertEquals(MemoryViewMode.Graph, vm.ui.value.viewMode)
+        assertEquals(null, vm.ui.value.entityFilter)
+        assertEquals("张江", vm.ui.value.selectedNodeId)
+
         vm.removeRelation(factRow.id, MemoryRelation("我", "居住", "张江", EntityType.person, EntityType.place)); runCurrent()
         assertTrue(vm.ui.value.rows.first { it.id == factRow.id }.relations.isEmpty())
     }

@@ -177,6 +177,13 @@ class RunStore internal constructor(
         )
         private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
         private val ID_RE = Regex("""\d{8}-\d{6}-[a-z0-9]{6}""")
+        private val SYNTHETIC_RUN_PREFIXES = listOf("notice:", "interrupted:", "reminder:", "schedule-failed:", "schedule-uncertain:")
+
+        /** 是否为落盘在 `files/runs/<id>` 下的合法运行记录编号。 */
+        fun isRecordId(id: String): Boolean = ID_RE.matches(id)
+
+        /** 仅用于对话占位或送达去重的合成编号（没有对应的运行目录）。 */
+        fun isSyntheticRunId(id: String): Boolean = SYNTHETIC_RUN_PREFIXES.any { id.startsWith(it) }
 
         internal fun screenPath(id: Int) = "screens/%04d.jpg".format(Locale.US, id)
     }

@@ -8,10 +8,22 @@ import androidx.compose.ui.res.stringResource
 import com.wangzan101.mika.ui.components.keepsKeyboard
 import com.wangzan101.mika.ui.components.KeyboardDismissArea
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaNoticeDialog
 import androidx.compose.material3.OutlinedTextField
@@ -28,18 +40,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.core.knowledge.GuideCatalog
 import com.wangzan101.mika.core.memory.EntityType
 import com.wangzan101.mika.core.memory.MemoryKind
@@ -72,6 +81,7 @@ import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -106,7 +116,7 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
     }
 }
 
-/** 记忆与数据:保留原来的记忆 / 技能 / 待确认主页,网站登录和操作路线从这里各进一层。 */
+/** 记忆管理与知识图谱:保留记忆 / 技能 / 待确认主页，网站登录和操作路线从这里各进一层。 */
 @Composable
 fun MemoryDataScreen(
     vm: MemoryViewModel,
@@ -129,7 +139,7 @@ fun MemoryDataScreen(
     }
 }
 
-/** 设置 →「记忆与数据」:看得见、改得了、删得掉。分三段:记忆、技能(内容在 [SkillsSection])、待确认。 */
+/** 设置 →「记忆管理与知识图谱」:三栏概览、分类卡片列表、交互知识图谱、技能与待确认。 */
 @Composable
 fun MemoryScreen(
     vm: MemoryViewModel,
@@ -159,17 +169,20 @@ fun MemoryScreen(
             GroupCard { Text(stringResource(R.string.memory_unreadable), Modifier.padding(16.dp), style = MikaType.Caption, color = MikaTheme.colors.warn) }
         }
 
-        if (ui.segment == Segment.Memories && ui.query.isBlank()) {
-            Text(
-                stringResource(R.string.memory_overview, ui.memoryCount, ui.entityCount, ui.candidateCount),
-                style = MikaType.Caption,
-                color = MikaTheme.colors.ink2,
+        if (ui.query.isBlank()) {
+            MemoryOverviewStrip(
+                ui = ui,
+                onMemories = { vm.select(Segment.Memories); vm.setViewMode(MemoryViewMode.List) },
+                onEntities = { vm.select(Segment.Memories); vm.setViewMode(MemoryViewMode.Graph) },
+                onPending = { vm.select(Segment.Pending) },
             )
         }
 
         val pendingLabel = if (ui.pendingCount > 0) stringResource(R.string.memory_pending_n, ui.pendingCount) else stringResource(R.string.memory_pending)
         SegmentedControl(
-            listOf(stringResource(R.string.memory_memory), stringResource(R.string.memory_skills), pendingLabel), Segment.entries.indexOf(ui.segment), { vm.select(Segment.entries[it]) },
+            listOf(stringResource(R.string.memory_memory), stringResource(R.string.memory_skills), pendingLabel),
+            Segment.entries.indexOf(ui.segment),
+            { vm.select(Segment.entries[it]) },
             tags = SEGMENT_TAGS,
         )
         if (searchable && (searching || ui.query.isNotEmpty())) {
@@ -186,15 +199,18 @@ fun MemoryScreen(
                 }
                 if (ui.pending.isNotEmpty()) {
                     GroupLabel(stringResource(R.string.memory_pending_title))
-                    GroupCard {
-                        ui.pending.forEachIndexed { i, r ->
-                            Column {
-                                MemoryRow(r, first = i == 0, onClick = null)
-                                RowActions {
-                                    MikaButton(stringResource(R.string.ok_yes), { vm.approve(r.id) }, size = ButtonSize.Small)
-                                    MikaButton(stringResource(R.string.no_thanks), { vm.reject(r.id) }, kind = ButtonKind.Tonal, size = ButtonSize.Small)
-                                }
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ui.pending.forEach { r ->
+                            MemoryEntryCard(
+                                r = r,
+                                onClick = null,
+                                bottomActions = {
+                                    RowActions {
+                                        MikaButton(stringResource(R.string.ok_yes), { vm.approve(r.id) }, size = ButtonSize.Small)
+                                        MikaButton(stringResource(R.string.no_thanks), { vm.reject(r.id) }, kind = ButtonKind.Tonal, size = ButtonSize.Small)
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -247,6 +263,80 @@ fun MemoryScreen(
     }
 }
 
+@Composable
+private fun MemoryOverviewStrip(
+    ui: MemoryUi,
+    onMemories: () -> Unit,
+    onEntities: () -> Unit,
+    onPending: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OverviewStatTile(
+            count = ui.memoryCount,
+            label = stringResource(R.string.memory_stat_memories),
+            active = ui.segment == Segment.Memories && ui.viewMode == MemoryViewMode.List,
+            accentColor = c.ink,
+            onClick = onMemories,
+            modifier = Modifier.weight(1f),
+        )
+        OverviewStatTile(
+            count = ui.entityCount,
+            label = stringResource(R.string.memory_stat_entities),
+            active = ui.segment == Segment.Memories && ui.viewMode == MemoryViewMode.Graph,
+            accentColor = c.accent,
+            onClick = onEntities,
+            modifier = Modifier.weight(1f),
+        )
+        OverviewStatTile(
+            count = ui.pendingCount,
+            label = stringResource(R.string.memory_stat_candidates),
+            active = ui.segment == Segment.Pending,
+            accentColor = if (ui.pendingCount > 0) c.warn else c.ink2,
+            onClick = onPending,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun OverviewStatTile(
+    count: Int,
+    label: String,
+    active: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = MikaTheme.colors
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (active) c.accentSoft.copy(alpha = 0.55f) else c.surface)
+            .border(1.dp, if (active) c.accent.copy(alpha = 0.55f) else c.edge, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            count.toString(),
+            style = MikaType.Title.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+            color = accentColor,
+        )
+        Text(
+            label,
+            style = MikaType.Hint,
+            color = if (active) c.accent else c.ink2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** 跨会话任务摘要(任务结束自动记的):看得见、删得掉。没有就不占地方。 */
 @Composable
 private fun TaskMemoriesSection(vm: MemoryViewModel) {
@@ -277,43 +367,97 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
     var editing by remember { mutableStateOf<Row?>(null) }
     var acting by remember { mutableStateOf<Row?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var kindFilter by rememberSaveable { mutableStateOf<MemoryKind?>(null) }
+    val c = MikaTheme.colors
 
-    SegmentedControl(
-        listOf(stringResource(R.string.memory_view_list), stringResource(R.string.memory_view_graph)),
-        MemoryViewMode.entries.indexOf(ui.viewMode),
-        { vm.setViewMode(MemoryViewMode.entries[it]) },
-        Modifier.padding(top = 8.dp, bottom = 4.dp),
-        tags = listOf("memory-view-list", "memory-view-graph"),
-    )
+    // 轻量单行切换栏（列表 / 知识图谱 + 快捷新增），避免双排 SegmentedControl 堆叠
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(11.dp))
+                .background(c.fill)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ViewModeChip(
+                label = stringResource(R.string.memory_view_list),
+                selected = ui.viewMode == MemoryViewMode.List,
+                tag = "memory-view-list",
+                onClick = { vm.setViewMode(MemoryViewMode.List) },
+            )
+            ViewModeChip(
+                label = stringResource(R.string.memory_view_graph),
+                selected = ui.viewMode == MemoryViewMode.Graph,
+                tag = "memory-view-graph",
+                onClick = { vm.setViewMode(MemoryViewMode.Graph) },
+            )
+        }
+        if (allowAdd) {
+            Text(
+                "+ " + stringResource(R.string.memory_add),
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(c.accentSoft)
+                    .clickable { adding = true }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                style = MikaType.Hint,
+                fontWeight = FontWeight.SemiBold,
+                color = c.accent,
+            )
+        }
+    }
 
     if (ui.viewMode == MemoryViewMode.Graph) {
         MemoryGraphSection(
             vm = vm,
             ui = ui,
-            onEditRow = { editing = it },
             onActRow = { acting = it },
         )
     } else {
-        if (ui.rows.isEmpty()) {
-            GroupLabel("")
-            EmptyNote(if (ui.query.isBlank()) stringResource(R.string.memory_empty) else stringResource(R.string.not_found))
-        }
-        KIND_GROUPS.forEach { (kind, label) ->
-            val rows = ui.rows.filter { it.kind == kind }
-            if (rows.isNotEmpty()) {
-                GroupLabel(label)
-                GroupCard {
-                    rows.forEachIndexed { i, r ->
-                        MemoryRow(r, first = i == 0, onClick = { acting = r })
+        // 按类别快速筛选胶囊
+        if (ui.rows.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SelectChip(
+                    "${stringResource(R.string.memory_kind_all)} (${ui.rows.size})",
+                    kindFilter == null,
+                    { kindFilter = null },
+                )
+                KIND_GROUPS.forEach { (kind, label) ->
+                    val count = ui.rows.count { it.kind == kind }
+                    if (count > 0) {
+                        SelectChip(
+                            "$label ($count)",
+                            kindFilter == kind,
+                            { kindFilter = if (kindFilter == kind) null else kind },
+                        )
                     }
                 }
             }
         }
-    }
-    if (allowAdd) {
-        GroupLabel("")
-        GroupCard {
-            ListRow(MikaIcons.Plus, stringResource(R.string.memory_add), first = true, titleColor = MikaTheme.colors.accent, tone = TileTone.Accent, onClick = { adding = true })
+
+        val visibleRows = remember(ui.rows, kindFilter) {
+            kindFilter?.let { k -> ui.rows.filter { it.kind == k } } ?: ui.rows
+        }
+
+        if (visibleRows.isEmpty()) {
+            GroupLabel("")
+            EmptyNote(if (ui.query.isBlank()) stringResource(R.string.memory_empty) else stringResource(R.string.not_found))
+        } else {
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                visibleRows.forEach { r ->
+                    MemoryEntryCard(
+                        r = r,
+                        onClick = { acting = r },
+                        onRelationClick = { rel -> vm.openGraphEntity(PersonalKnowledgeGraph.nodeKey(rel.target)) },
+                    )
+                }
+            }
         }
     }
 
@@ -344,6 +488,23 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
 }
 
 @Composable
+private fun ViewModeChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val c = MikaTheme.colors
+    Text(
+        label,
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c.surface else Color.Transparent)
+            .clickable(onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        style = MikaType.Caption,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = if (selected) c.accent else c.ink2,
+    )
+}
+
+@Composable
 internal fun MemoryMessage(vm: MemoryViewModel, message: String?) {
     message?.let { m ->
         MikaNoticeDialog(m, onDismiss = vm::dismissMessage)
@@ -357,29 +518,133 @@ private fun SwitchRow(title: String, subtitle: String, on: Boolean, first: Boole
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemoryRow(r: Row, first: Boolean, onClick: (() -> Unit)?) {
-    val relPart = if (r.relations.isEmpty()) null
-    else r.relations.joinToString(" · ") { "${it.subject}·${it.predicate}→${it.target}" }
-    val formatter = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+internal fun MemoryEntryCard(
+    r: Row,
+    onClick: (() -> Unit)?,
+    onRelationClick: ((MemoryRelation) -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
+    bottomActions: (@Composable () -> Unit)? = null,
+) {
+    val c = MikaTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    val (kindLabel, kindBg, kindFg) = when (r.kind) {
+        MemoryKind.fact -> Triple(stringResource(R.string.memory_about_you), c.accentSoft, c.accent)
+        MemoryKind.preference -> Triple(stringResource(R.string.memory_preferences), Color(0xFF7C3AED).copy(alpha = 0.12f), if (c.isDark) Color(0xFFC084FC) else Color(0xFF7C3AED))
+        MemoryKind.procedure -> Triple(stringResource(R.string.memory_procedures), c.okSoft, c.ok)
+    }
+    val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val dates = r.createdAt?.let {
         stringResource(
-            R.string.memory_timestamps, formatter.format(java.util.Date(it)),
-            r.lastUsedAt?.let { used -> formatter.format(java.util.Date(used)) } ?: stringResource(R.string.memory_never_used),
+            R.string.memory_timestamps,
+            formatter.format(Date(it)),
+            r.lastUsedAt?.let { used -> formatter.format(Date(used)) } ?: stringResource(R.string.memory_never_used),
         )
     }
-    val subtitle = listOfNotNull(
-        relPart,
-        (if (r.pinned) stringResource(R.string.memory_pinned_prefix) else "") + r.source,
-        dates,
-        r.reason?.let { stringResource(R.string.task_reason, stringResource(it)) },
-        r.valueScore?.let { stringResource(R.string.memory_value_score, it) },
-        if (r.captureBlocked) stringResource(R.string.memory_capture_blocked) else null,
-        r.evidence.takeIf { it.isNotEmpty() }?.joinToString("\n"),
-        r.replaces?.let { stringResource(R.string.memory_was, it) },
-    ).joinToString("\n")
-    androidx.compose.foundation.layout.Box(Modifier.testTag("memory-row")) {
-        ListRow(null, r.content, subtitle, first = first, onClick = onClick)
+
+    Box(Modifier.testTag("memory-row")) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(c.surface)
+                .border(1.dp, c.edge, shape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 1. 顶行：类别标签 + 状态徽章 + 记忆价值分
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BadgeChip(kindLabel, kindBg, kindFg)
+                    if (r.pinned) {
+                        BadgeChip(stringResource(R.string.pin), c.warnSoft, c.warn)
+                    }
+                    if (r.captureBlocked) {
+                        BadgeChip(stringResource(R.string.memory_capture_blocked), c.greySoft, c.ink2)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    r.valueScore?.let { score ->
+                        BadgeChip(stringResource(R.string.memory_value_score, score), c.fill, c.ink2)
+                    }
+                    trailingAction?.invoke()
+                }
+            }
+
+            // 2. 主体记忆内容
+            Text(
+                r.content,
+                style = MikaType.BodyStrong.copy(lineHeight = 22.sp),
+                color = c.ink,
+            )
+
+            // 3. 知识图谱关系胶囊（支持点按跳转到图谱）
+            if (r.relations.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    r.relations.forEach { rel ->
+                        val chipMod = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.accentSoft)
+                            .then(if (onRelationClick != null) Modifier.clickable { onRelationClick(rel) } else Modifier)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                        Text(
+                            "${rel.subject} · ${rel.predicate} → ${rel.target}",
+                            chipMod,
+                            style = MikaType.Hint,
+                            color = c.accent,
+                        )
+                    }
+                }
+            }
+
+            // 4. 整洁脚注（来源、原因、时间与原值）
+            val primaryMeta = listOfNotNull(
+                r.source,
+                r.reason?.let { stringResource(R.string.task_reason, stringResource(it)) },
+            ).joinToString(" · ")
+            if (primaryMeta.isNotBlank() || dates != null || r.replaces != null || r.evidence.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (primaryMeta.isNotBlank()) {
+                        Text(primaryMeta, style = MikaType.Hint, color = c.ink2)
+                    }
+                    dates?.let {
+                        Text(it, style = MikaType.Hint, color = c.ink3)
+                    }
+                    r.replaces?.let {
+                        Text(stringResource(R.string.memory_was, it), style = MikaType.Hint, color = c.ink3)
+                    }
+                    if (r.evidence.isNotEmpty()) {
+                        Text(r.evidence.joinToString(" · "), style = MikaType.Hint, color = c.ink3)
+                    }
+                }
+            }
+
+            bottomActions?.invoke()
+        }
     }
+}
+
+@Composable
+private fun BadgeChip(text: String, bg: Color, fg: Color) {
+    Text(
+        text,
+        Modifier.clip(RoundedCornerShape(7.dp)).background(bg).padding(horizontal = 7.dp, vertical = 2.dp),
+        style = MikaType.Hint.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+        color = fg,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

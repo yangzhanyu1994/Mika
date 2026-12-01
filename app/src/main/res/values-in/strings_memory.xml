@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Dapat membantu interaksi mendatang</string>
     <string name="memory_block_capture">Blokir pengumpulan ulang</string>
     <string name="memory_capture_blocked">Pengumpulan ulang otomatis diblokir</string>
+    <string name="memory_stat_memories">Memori</string>
+    <string name="memory_stat_entities">Entitas</string>
+    <string name="memory_stat_candidates">Perlu ditinjau</string>
+    <string name="memory_graph_fullscreen">Layar penuh</string>
+    <string name="memory_graph_exit_fullscreen">Tutup</string>
+    <string name="memory_graph_zoom_in">Perbesar</string>
+    <string name="memory_graph_zoom_out">Perkecil</string>
+    <string name="memory_kind_all">Semua</string>
 </resources>

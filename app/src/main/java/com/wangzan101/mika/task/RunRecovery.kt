@@ -103,13 +103,18 @@ class RunRecovery(
             }
         } else {
             val said = run.userText ?: run.goal
-            val turnId = "interrupted:${run.id.value}"
-            if (conversations.turns(run.threadId).none { it.runId == turnId }) {
+            val noticeId = "interrupted:${run.id.value}"
+            // 优先挂载真实落盘的运行记录 ID，保证中断后依然可打开任务报告与操作回放。
+            val turnRunId = run.recordId
+            val recorded = conversations.turns(run.threadId).any {
+                it.runId == noticeId || (turnRunId != null && it.runId == turnRunId)
+            }
+            if (!recorded && outbox.get(noticeId) == null) {
                 val reason = tr(R.string.recover_interrupted_turn)
                 val summary = interruptedSummary(run, said)
-                conversations.append(run.threadId, Turn(said, listOfNotNull(reason, summary).joinToString("\n"), "failed", runId = turnId))
+                conversations.append(run.threadId, Turn(said, listOfNotNull(reason, summary).joinToString("\n"), "failed", runId = turnRunId))
             }
-            outbox.deliver(channel, peer, Delivery.Notice(turnId, run.threadId,
+            outbox.deliver(channel, peer, Delivery.Notice(noticeId, run.threadId,
                 tr(R.string.recover_interrupted, said.take(40))))
         }
     }

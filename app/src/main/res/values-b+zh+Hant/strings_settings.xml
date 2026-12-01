@@ -15,8 +15,8 @@
     <string name="settings_during_work_sub">自主模式、操作節奏、步數上限與聲音</string>
     <string name="settings_notif_sub">什麼時候彈出、去系統裡改</string>
     <string name="settings_privacy">權限管理</string>
-    <string name="settings_memory_data">資料管理</string>
-    <string name="settings_memory_sub">記憶、技能、操作路線與網站登入</string>
+    <string name="settings_memory_data">記憶管理與知識圖譜</string>
+    <string name="settings_memory_sub">記憶、知識圖譜、技能、操作路線與網站登入</string>
     <string name="settings_saved_data">儲存的資料</string>
     <string name="settings_web_logins">網站登入</string>
     <plurals name="settings_count_sites">

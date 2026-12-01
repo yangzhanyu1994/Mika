@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">قد تفيد في التفاعلات المستقبلية</string>
     <string name="memory_block_capture">منع إعادة الجمع</string>
     <string name="memory_capture_blocked">إعادة الجمع التلقائية محظورة</string>
+    <string name="memory_stat_memories">الذكريات</string>
+    <string name="memory_stat_entities">الكيانات</string>
+    <string name="memory_stat_candidates">للمراجعة</string>
+    <string name="memory_graph_fullscreen">ملء الشاشة</string>
+    <string name="memory_graph_exit_fullscreen">إغلاق</string>
+    <string name="memory_graph_zoom_in">تكبير</string>
+    <string name="memory_graph_zoom_out">تصغير</string>
+    <string name="memory_kind_all">الكل</string>
 </resources>

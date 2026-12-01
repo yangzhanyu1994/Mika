@@ -155,6 +155,20 @@ class ChatViewModelTest {
         assertEquals(listOf("我从通知里挑出 1 条", "已回复", "我从通知里挑出 2 条"), vm.ui.value.exchanges.map { (it.status as ExchangeStatus.Done).answer })
     }
 
+    @Test fun syntheticRunIdsDoNotExposeRecordedRunReportEntries() = runTest {
+        val store = ConversationStore(tmp.newFolder())
+        store.append("talk", Turn("a", "r1", "failed", runId = "interrupted:r1"))
+        store.append("talk", Turn("b", "r2", "succeeded", runId = "reminder:r2"))
+        store.append("talk", Turn("c", "r3", "failed", runId = "schedule-failed:r3"))
+        store.append("talk", Turn("d", "r4", "unverified", runId = "schedule-uncertain:r4"))
+        store.append("talk", Turn("e", "r5", "failed", runId = "20261201-183000-abc123"))
+        val vm = ChatViewModel(backgroundScope, MutableStateFlow(TaskState.Idle), stage, actions, store, parallelFlag = { false }, sandboxReady = MutableStateFlow(true))
+        runCurrent()
+        vm.openConversation("talk")
+        runCurrent()
+        assertEquals(listOf(null, null, null, null, "20261201-183000-abc123"), vm.ui.value.exchanges.map { it.recordedRun })
+    }
+
     @Test fun workflowConversationCanOpenWhileRunningAndPreservesDraft() = runTest {
         val active = MutableStateFlow<List<String>>(emptyList())
         val vm = ChatViewModel(backgroundScope, state, stage, actions, ConversationStore(tmp.newFolder()),

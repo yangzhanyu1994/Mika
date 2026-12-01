@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Puede servir en futuras interacciones</string>
     <string name="memory_block_capture">Bloquear la recaptura</string>
     <string name="memory_capture_blocked">Recaptura automática bloqueada</string>
+    <string name="memory_stat_memories">Recuerdos</string>
+    <string name="memory_stat_entities">Entidades</string>
+    <string name="memory_stat_candidates">Por revisar</string>
+    <string name="memory_graph_fullscreen">Pantalla completa</string>
+    <string name="memory_graph_exit_fullscreen">Salir</string>
+    <string name="memory_graph_zoom_in">Acercar</string>
+    <string name="memory_graph_zoom_out">Alejar</string>
+    <string name="memory_kind_all">Todo</string>
 </resources>

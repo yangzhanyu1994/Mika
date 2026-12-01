@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Может пригодиться в будущих взаимодействиях</string>
     <string name="memory_block_capture">Запретить повторный сбор</string>
     <string name="memory_capture_blocked">Автоматический повторный сбор запрещён</string>
+    <string name="memory_stat_memories">Воспоминания</string>
+    <string name="memory_stat_entities">Сущности</string>
+    <string name="memory_stat_candidates">На проверку</string>
+    <string name="memory_graph_fullscreen">Во весь экран</string>
+    <string name="memory_graph_exit_fullscreen">Свернуть</string>
+    <string name="memory_graph_zoom_in">Увеличить</string>
+    <string name="memory_graph_zoom_out">Уменьшить</string>
+    <string name="memory_kind_all">Все</string>
 </resources>

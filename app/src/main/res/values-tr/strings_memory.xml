@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">Gelecekteki etkileşimlerde kullanılabilir</string>
     <string name="memory_block_capture">Yeniden toplamayı engelle</string>
     <string name="memory_capture_blocked">Otomatik yeniden toplama engellendi</string>
+    <string name="memory_stat_memories">Anılar</string>
+    <string name="memory_stat_entities">Varlıklar</string>
+    <string name="memory_stat_candidates">İncelenecek</string>
+    <string name="memory_graph_fullscreen">Tam ekran</string>
+    <string name="memory_graph_exit_fullscreen">Çık</string>
+    <string name="memory_graph_zoom_in">Yakınlaştır</string>
+    <string name="memory_graph_zoom_out">Uzaklaştır</string>
+    <string name="memory_kind_all">Tümü</string>
 </resources>

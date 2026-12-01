@@ -27,8 +27,8 @@
     <string name="settings_during_work_sub">Autonomous mode, pace, step limit &amp; sound</string>
     <string name="settings_notif_sub">When they pop up, change in system settings</string>
     <string name="settings_privacy">Permissions</string>
-    <string name="settings_memory_data">Data</string>
-    <string name="settings_memory_sub">Memories, skills, saved routes &amp; website sign-ins</string>
+    <string name="settings_memory_data">Memory &amp; knowledge graph</string>
+    <string name="settings_memory_sub">Memories, knowledge graph, skills, routes &amp; website sign-ins</string>
     <string name="settings_saved_data">Saved data</string>
     <string name="settings_web_logins">Website sign-ins</string>
     <plurals name="settings_count_sites">
