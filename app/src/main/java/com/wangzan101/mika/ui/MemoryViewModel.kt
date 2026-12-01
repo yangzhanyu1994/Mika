@@ -55,6 +55,12 @@ data class Row(
     val id: String, val kind: MemoryKind, val content: String, val keywords: List<String>, val source: String,
     val pinned: Boolean, val pending: Boolean, val replaces: String?,
     val relations: List<MemoryRelation> = emptyList(),
+    val valueScore: Int? = null,
+    val evidence: List<String> = emptyList(),
+    val createdAt: Long? = null,
+    val lastUsedAt: Long? = null,
+    val reason: Int? = null,
+    val captureBlocked: Boolean = false,
 )
 
 /** [clearStage]:0 没在清除,1 第一次确认,2 第二次确认。[message] 是一次性的提示(比如「这类信息我不会记」)。 */
@@ -72,6 +78,9 @@ data class MemoryUi(
     val entityFilter: EntityType? = null,
     val selectedNodeId: String? = null,
     val graph: KnowledgeGraphSnapshot = KnowledgeGraphSnapshot.EMPTY,
+    val memoryCount: Int = 0,
+    val entityCount: Int = 0,
+    val candidateCount: Int = 0,
 ) {
     /** 「待确认」段的条数:待批准的记忆 + 技能草稿 + 还没收下的 App 知识草稿。 */
     val pendingCount: Int get() = pending.size + skills.drafts.size + skills.appKnowledge.count { it.stage == AppKnowledgeStage.Draft }
@@ -105,6 +114,7 @@ class MemoryViewModel(
     private val onSkillRetired: (PersonalSkill) -> Unit = {},
     /** 跨会话任务摘要;开关关着或没给时为 null。 */
     private val taskMemory: TaskMemoryStore? = null,
+    private val writeInBackground: (() -> Unit) -> Unit = { it() },
 ) {
     private val local = MutableStateFlow(MemoryUi())
     private val skillsVersion = MutableStateFlow(0)
@@ -125,6 +135,9 @@ class MemoryViewModel(
             skills = skillsUi(),
             selectedNodeId = validSelection,
             graph = filteredGraph,
+            memoryCount = items.count { it.status == MemoryStatus.active },
+            entityCount = if (l.query.isBlank()) fullGraph.nodes.count { !PersonalKnowledgeGraph.isSelfEntity(it.id) } else l.entityCount,
+            candidateCount = items.count { it.status == MemoryStatus.pending },
         )
     }.stateIn(scope, SharingStarted.Eagerly, MemoryUi())
 
@@ -138,8 +151,13 @@ class MemoryViewModel(
     fun edit(id: String, content: String, keywords: List<String>, relations: List<MemoryRelation>? = null) =
         report(store.update(id, content, keywords, MemorySource("manual", atMs = clock()), relations).exceptionOrNull())
     fun setPinned(id: String, pinned: Boolean) = store.setPinned(id, pinned)
-    fun delete(id: String) {
-        if (store.forget(id).isSuccess) onForgotten(id)
+    fun blockCapture(id: String) = writeInBackground {
+        report(runCatching { store.blockCapture(id) }.exceptionOrNull())
+    }
+    fun delete(id: String) = writeInBackground {
+        runCatching { store.forget(id).getOrThrow() }
+            .onSuccess { onForgotten(id) }
+            .onFailure(::report)
     }
     fun approve(id: String) { store.approve(id) }
     /** 待批准的做法点「不要」= 删除。 */
@@ -189,7 +207,20 @@ class MemoryViewModel(
         if (query.isBlank()) items.sortedByDescending { it.updatedAt }
         else MemoryIndex(items).search(query, items.size.coerceAtLeast(1), includePending = true).map { it.first }
 
-    private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces, m.relations)
+    private fun row(m: MemoryItem): Row {
+        val reason = when {
+            m.source.type == "manual" -> R.string.memory_manual
+            m.evidence.isNotEmpty() -> R.string.memory_reason_repeated
+            (m.valueScore ?: 0) >= com.wangzan101.mika.core.memory.MemoryCapturePolicy.ACTIVE_SCORE -> R.string.memory_reason_explicit
+            m.valueScore != null -> R.string.memory_reason_reusable
+            else -> null
+        }
+        return Row(
+            m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending,
+            m.replaces, m.relations, m.valueScore, m.evidence.map(::sourceLine), m.createdAt, m.lastUsedAt,
+            reason, m.captureBlocked,
+        )
+    }
 
     private fun filterGraph(snapshot: KnowledgeGraphSnapshot, type: EntityType?): KnowledgeGraphSnapshot {
         if (type == null || snapshot.nodes.isEmpty()) return snapshot

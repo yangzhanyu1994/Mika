@@ -9,4 +9,5 @@ enum class Attendance { Present, Reachable, Unattended }
 data class RunProvenance(
     val origin: RunOrigin = RunOrigin.Ui,
     val attendance: Attendance = Attendance.Present,
+    val allowMemoryCapture: Boolean = true,
 )

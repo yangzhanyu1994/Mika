@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ f9b8b11c627d -->
+<!-- translated-from: README.md @ 4a858b1fe27c -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -272,3 +272,7 @@
 ## 许可证
 
 [Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [第三方组件](../../licenses/THIRD_PARTY_NOTICES.md)
+
+### 个人记忆
+
+采集、云端授权、后台维护与验证范围见 [Mika Personal Memory 2.0](../personal-memory-2.md).

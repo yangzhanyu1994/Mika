@@ -98,6 +98,9 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
                 appDrafts = runtime.appKnowledge(),
                 builtinSkillNames = bundled.items.map { it.name }.toSet(),
                 taskMemory = runtime.taskMemory(),
+                writeInBackground = { write ->
+                    runtime.scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) { write() }
+                },
             )
         }
     }
@@ -156,6 +159,14 @@ fun MemoryScreen(
             GroupCard { Text(stringResource(R.string.memory_unreadable), Modifier.padding(16.dp), style = MikaType.Caption, color = MikaTheme.colors.warn) }
         }
 
+        if (ui.segment == Segment.Memories && ui.query.isBlank()) {
+            Text(
+                stringResource(R.string.memory_overview, ui.memoryCount, ui.entityCount, ui.candidateCount),
+                style = MikaType.Caption,
+                color = MikaTheme.colors.ink2,
+            )
+        }
+
         val pendingLabel = if (ui.pendingCount > 0) stringResource(R.string.memory_pending_n, ui.pendingCount) else stringResource(R.string.memory_pending)
         SegmentedControl(
             listOf(stringResource(R.string.memory_memory), stringResource(R.string.memory_skills), pendingLabel), Segment.entries.indexOf(ui.segment), { vm.select(Segment.entries[it]) },
@@ -195,6 +206,7 @@ fun MemoryScreen(
         GroupCard {
             SwitchRow(stringResource(R.string.memory_use), stringResource(R.string.memory_use_sub), ui.switches.useMemory, first = true) { on -> vm.setSwitches { it.copy(useMemory = on) } }
             SwitchRow(stringResource(R.string.memory_auto), stringResource(R.string.memory_auto_sub), ui.switches.autoRemember) { on -> vm.setSwitches { it.copy(autoRemember = on) } }
+            SwitchRow(stringResource(R.string.memory_cloud_extract), stringResource(R.string.memory_cloud_extract_sub), ui.switches.cloudExtraction) { on -> vm.setSwitches { it.copy(cloudExtraction = on) } }
             SwitchRow(stringResource(R.string.memory_learn), stringResource(R.string.memory_learn_sub), ui.switches.learnSkills) { on -> vm.setSwitches { it.copy(learnSkills = on) } }
             SwitchRow(stringResource(R.string.memory_tasks), stringResource(R.string.memory_tasks_sub), ui.switches.rememberTasks) { on -> vm.setSwitches { it.copy(rememberTasks = on) } }
         }
@@ -308,11 +320,12 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
     acting?.let { r ->
         ActionSheet(
             r.content,
-            listOf(
-                SheetAction(stringResource(R.string.edit_it)) { editing = r },
-                SheetAction(if (r.pinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) { vm.setPinned(r.id, !r.pinned) },
-                SheetAction(stringResource(R.string.confirm_delete), destructive = true) { vm.delete(r.id) },
-            ),
+            buildList {
+                add(SheetAction(stringResource(R.string.edit_it)) { editing = r })
+                add(SheetAction(if (r.pinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) { vm.setPinned(r.id, !r.pinned) })
+                if (!r.captureBlocked) add(SheetAction(stringResource(R.string.memory_block_capture)) { vm.blockCapture(r.id) })
+                add(SheetAction(stringResource(R.string.confirm_delete), destructive = true) { vm.delete(r.id) })
+            },
             onDismiss = { acting = null },
         )
     }
@@ -347,9 +360,21 @@ private fun SwitchRow(title: String, subtitle: String, on: Boolean, first: Boole
 private fun MemoryRow(r: Row, first: Boolean, onClick: (() -> Unit)?) {
     val relPart = if (r.relations.isEmpty()) null
     else r.relations.joinToString(" · ") { "${it.subject}·${it.predicate}→${it.target}" }
+    val formatter = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+    val dates = r.createdAt?.let {
+        stringResource(
+            R.string.memory_timestamps, formatter.format(java.util.Date(it)),
+            r.lastUsedAt?.let { used -> formatter.format(java.util.Date(used)) } ?: stringResource(R.string.memory_never_used),
+        )
+    }
     val subtitle = listOfNotNull(
         relPart,
         (if (r.pinned) stringResource(R.string.memory_pinned_prefix) else "") + r.source,
+        dates,
+        r.reason?.let { stringResource(R.string.task_reason, stringResource(it)) },
+        r.valueScore?.let { stringResource(R.string.memory_value_score, it) },
+        if (r.captureBlocked) stringResource(R.string.memory_capture_blocked) else null,
+        r.evidence.takeIf { it.isNotEmpty() }?.joinToString("\n"),
         r.replaces?.let { stringResource(R.string.memory_was, it) },
     ).joinToString("\n")
     androidx.compose.foundation.layout.Box(Modifier.testTag("memory-row")) {

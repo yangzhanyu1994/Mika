@@ -96,6 +96,7 @@ class RunLearning(
     private val appDrafts: AppKnowledgeDraftStore? = null,
     /** 各 App 的屏图仓库；为 null 时收尾不长图。 */
     private val screenMaps: ScreenMapStore? = null,
+    private val enqueueCapture: ((RunAftermath) -> Unit)? = null,
 ) {
     suspend fun learn(a: RunAftermath): RunNotes {
         yieldToForeground()
@@ -118,9 +119,10 @@ class RunLearning(
         val readNotices = events.filterIsInstance<RunEvent.Activity>().any { it.label == NOTICES_READ }
             // 开工时就带着从通知里得来的那一段的也一样(运行记录里有那一笔;记录读不到时还有 a.noticeTainted)
             || events.filterIsInstance<RunEvent.State>().any { it.name == ObservedContext.RUN_STATE }
-        if (learnable && !readWeb && !readNotices && !a.noticeTainted && a.runId != null && store != null && extractor != null && switches.autoRemember && a.utterances.isNotEmpty()) {
+        if (learnable && !readWeb && !readNotices && !a.noticeTainted && a.runId != null && store != null && switches.autoRemember && a.utterances.isNotEmpty()) {
             val now = store.clock()
-            changes += guarded(emptyList()) {
+            if (enqueueCapture != null) guarded(Unit) { enqueueCapture.invoke(a) }
+            else if (extractor != null) changes += guarded(emptyList()) {
                 yieldToForeground()
                 extractor.extract(a.utterances, MemoryExtractor.related(a.utterances, store.items.value), store) { q ->
                     MemorySource("user_said", q, a.conversationId, now, a.origin.name)

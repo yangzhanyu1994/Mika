@@ -567,7 +567,7 @@ private fun MikaRoot(
                 return false
             }
             if (call == null && work.input.isBlank()) app.chat.input(question)
-            val accepted = app.chat.send(question, check)
+            val accepted = app.chat.send(question, check, allowMemoryCapture = call == null)
             if (!inPersonal) selectedChat = false
             if (accepted && call != null) {
                 val after = app.chat.ui.value
@@ -603,8 +603,8 @@ private fun MikaRoot(
             val finished = call?.let { route -> { turn: Turn -> route.finishedResearch(turn) } }
             val accepted = if (inPersonal) app.researchChat.send(
                 id, question, app.personal::researchHistory, app.personal::recordResearch,
-                onWork = handoff, onFinished = finished,
-            ) else app.researchChat.send(id, question, onWork = handoff, onFinished = finished)
+                onWork = handoff, onFinished = finished, allowMemoryCapture = call == null,
+            ) else app.researchChat.send(id, question, onWork = handoff, onFinished = finished, allowMemoryCapture = call == null)
             if (accepted) call?.startedResearch(id)
             return accepted
         }

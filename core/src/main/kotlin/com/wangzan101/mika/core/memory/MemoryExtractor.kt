@@ -44,23 +44,33 @@ data class MemoryNote(val kind: NoteKind, val memoryId: String, val undoToken: S
  * 模型给的每一条都由代码再校验一遍;模型出错或回复不合格时什么也不做,不影响任务结局。
  */
 class MemoryExtractor(private val model: ChatModel) {
-    suspend fun extract(utterances: List<String>, related: List<MemoryItem>, store: MemoryStore, source: (String) -> MemorySource): List<Change> {
+    suspend fun extract(
+        utterances: List<String>,
+        related: List<MemoryItem>,
+        store: MemoryStore,
+        automatic: Boolean = false,
+        commit: ((() -> List<Change>) -> List<Change>) = { it() },
+        source: (String) -> MemorySource,
+    ): List<Change> {
         if (utterances.none { it.isNotBlank() }) return emptyList()
+        if (automatic && utterances.any { !MemoryCapturePolicy.accepts(it) }) return emptyList()
         val labels = related.take(MAX_RELATED).mapIndexed { i, m -> "#${i + 1}" to m }.toMap()
         val ops = try {
             ModelJson.completeParsed(model, PROMPT, listOf(Message(Role.User, listOf(Part.Text(request(utterances, labels))), Author.Mika)), ::parse)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (automatic) throw e
             null
         } ?: return emptyList()
         val said = UserUtterances().apply { utterances.forEach(::add) }
-        return ops.take(MAX_OPS).mapNotNull { apply(it, labels, said, store, source) }
+        return commit { ops.take(MAX_OPS).mapNotNull { apply(it, labels, said, store, automatic, source) } }
     }
 
-    private fun apply(o: JsonObject, labels: Map<String, MemoryItem>, said: UserUtterances, store: MemoryStore, source: (String) -> MemorySource): Change? {
+    private fun apply(o: JsonObject, labels: Map<String, MemoryItem>, said: UserUtterances, store: MemoryStore, automatic: Boolean, source: (String) -> MemorySource): Change? {
         fun str(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
         val quote = str("quote")?.takeIf { said.contains(it) } ?: return null
+        val origin = source(quote)
         val keywords = (o["keywords"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content } ?: emptyList()
         val target = str("target")?.let { t -> labels[t] ?: labels["#$t"] }
         fun fromUser(content: String) = (listOf(content) + keywords).all { said.unsupportedSpecifics(it, quote).isEmpty() }
@@ -69,14 +79,24 @@ class MemoryExtractor(private val model: ChatModel) {
             "add" -> {
                 val kind = MemoryKind.entries.find { it.name == str("kind") } ?: return null
                 val content = str("content")?.takeIf(::fromUser) ?: return null
+                val value = if (automatic) said.matchingCurrentMessages(quote)
+                    .minOf { MemoryCapturePolicy.score(kind, it) } else null
+                if (value != null && value < MemoryCapturePolicy.CANDIDATE_SCORE) return null
                 // 同类同内容已有记忆时合并关键词与图谱关系，防止重复积累
                 val existing = findDuplicate(store.items.value, kind, content)
                 if (existing != null) {
                     val mergedKeywords = (existing.keywords + keywords).distinct().take(MemoryStore.MAX_KEYWORDS)
                     val mergedRelations = (existing.relations + relations).distinct().take(MemoryStore.MAX_RELATIONS)
-                    store.update(existing.id, content, mergedKeywords, source(quote), mergedRelations).getOrNull()
+                    if (automatic && (existing.source.type == "manual" || origin.atMs < existing.source.atMs ||
+                            existing.source.eventId == origin.eventId || existing.evidence.any { it.eventId == origin.eventId })) return null
+                    val reinforced = value?.let { (maxOf(it, existing.valueScore ?: 0) + 10).coerceAtMost(100) }
+                    store.update(
+                        existing.id, content, mergedKeywords, origin, mergedRelations, reinforced, existing,
+                        promoteCandidate = reinforced != null && reinforced >= MemoryCapturePolicy.ACTIVE_SCORE &&
+                            existing.source.eventId != null && existing.source.eventId != origin.eventId,
+                    ).getOrNull()
                 } else {
-                    store.add(kind, content, keywords, source(quote), relations).getOrNull()
+                    store.add(kind, content, keywords, origin, relations, value, value != null && value < MemoryCapturePolicy.ACTIVE_SCORE).getOrNull()
                 }
             }
             "update" -> {
@@ -84,12 +104,20 @@ class MemoryExtractor(private val model: ChatModel) {
                 // 一次性参数不能把长期偏好改掉
                 if (ONE_OFF.containsMatchIn(quote)) return null
                 val content = str("content")?.takeIf(::fromUser) ?: return null
-                store.update(t.id, content, keywords.takeIf { it.isNotEmpty() }, source(quote), relations.takeIf { it.isNotEmpty() }).getOrNull()
+                val messages = said.matchingCurrentMessages(quote)
+                val value = if (automatic) messages.minOf { MemoryCapturePolicy.score(t.kind, it) } else null
+                if (automatic && ((value ?: 0) < MemoryCapturePolicy.CANDIDATE_SCORE || messages.none(MemoryCapturePolicy::correction) ||
+                        origin.atMs < t.source.atMs || t.source.eventId == origin.eventId || t.pinned && t.source.type == "manual")) return null
+                store.update(
+                    t.id, content, keywords.takeIf { it.isNotEmpty() }, origin,
+                    relations.takeIf { it.isNotEmpty() } ?: emptyList<MemoryRelation>().takeIf { automatic },
+                    value, t, promoteCandidate = value != null && value >= MemoryCapturePolicy.ACTIVE_SCORE,
+                ).getOrNull()
             }
             "forget" -> {
                 val t = target ?: return null
                 if (!FORGET.containsMatchIn(quote)) return null
-                store.forget(t.id).getOrNull()
+                store.forget(t.id, t).getOrNull()
             }
             else -> null
         }
@@ -114,13 +142,10 @@ class MemoryExtractor(private val model: ChatModel) {
     }
 
     private fun findDuplicate(items: List<MemoryItem>, kind: MemoryKind, content: String): MemoryItem? {
-        val norm = normalizeForDedup(content)
+        val norm = MemoryCapturePolicy.normalize(content)
         if (norm.isEmpty()) return null
-        return items.firstOrNull { it.status == MemoryStatus.active && it.kind == kind && normalizeForDedup(it.content) == norm }
+        return items.firstOrNull { it.kind == kind && MemoryCapturePolicy.normalize(it.content) == norm }
     }
-
-    private fun normalizeForDedup(s: String): String =
-        s.trim().replace(Regex("\\s+"), "").trimEnd('。', '.', '！', '!', '，', ',').lowercase()
 
     private fun request(utterances: List<String>, labels: Map<String, MemoryItem>) = buildString {
         appendLine("用户本次说的话:")

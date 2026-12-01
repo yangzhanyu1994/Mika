@@ -97,4 +97,15 @@
     <string name="market_add">確認待ちに追加</string>
     <string name="market_network_error">ダウンロードできません。リポジトリと接続を確認してください。</string>
     <string name="market_invalid">内容が無効または更新されています。マーケットを開き直してください。</string>
+    <string name="memory_cloud_extract">クラウドで記憶を抽出</string>
+    <string name="memory_cloud_extract_sub">対象のユーザー発言と関連する記憶を設定済みのモデルに送信し、長期記憶を抽出します。初期設定はオフです。</string>
+    <string name="memory_value_score">記憶の価値 %1$d/100</string>
+    <string name="memory_overview">記憶 %1$d 件 · エンティティ %2$d 件 · 候補 %3$d 件</string>
+    <string name="memory_timestamps">作成 %1$s · 最終利用 %2$s</string>
+    <string name="memory_never_used">未使用</string>
+    <string name="memory_reason_repeated">複数のやり取りで言及</string>
+    <string name="memory_reason_explicit">明示的な発言または訂正</string>
+    <string name="memory_reason_reusable">今後のやり取りに役立つ可能性</string>
+    <string name="memory_block_capture">再取得を禁止</string>
+    <string name="memory_capture_blocked">自動再取得を禁止済み</string>
 </resources>

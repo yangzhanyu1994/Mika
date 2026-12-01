@@ -97,4 +97,15 @@
     <string name="market_add">검토 목록에 추가</string>
     <string name="market_network_error">다운로드할 수 없습니다. 저장소와 네트워크를 확인하세요.</string>
     <string name="market_invalid">내용이 잘못되었거나 변경되었습니다. 마켓을 다시 여세요.</string>
+    <string name="memory_cloud_extract">클라우드 메모리 추출</string>
+    <string name="memory_cloud_extract_sub">조건에 맞는 사용자 메시지와 관련 메모리를 설정된 모델로 보내 장기 메모리를 추출합니다. 기본값은 꺼짐입니다.</string>
+    <string name="memory_value_score">메모리 가치 %1$d/100</string>
+    <string name="memory_overview">기억 %1$d개 · 항목 %2$d개 · 후보 %3$d개</string>
+    <string name="memory_timestamps">생성 %1$s · 마지막 사용 %2$s</string>
+    <string name="memory_never_used">사용 기록 없음</string>
+    <string name="memory_reason_repeated">여러 대화에서 반복됨</string>
+    <string name="memory_reason_explicit">사용자가 직접 말하거나 정정함</string>
+    <string name="memory_reason_reusable">이후 대화나 작업에 유용할 수 있음</string>
+    <string name="memory_block_capture">다시 수집 차단</string>
+    <string name="memory_capture_blocked">자동 재수집 차단됨</string>
 </resources>

@@ -97,4 +97,15 @@
     <string name="market_add">Добавить на проверку</string>
     <string name="market_network_error">Не удалось загрузить. Проверьте репозиторий и подключение.</string>
     <string name="market_invalid">Содержимое недопустимо или изменилось. Откройте каталог заново.</string>
+    <string name="memory_cloud_extract">Извлечение воспоминаний в облаке</string>
+    <string name="memory_cloud_extract_sub">Отправляет подходящие сообщения пользователя и связанные воспоминания настроенной модели для извлечения долговременных воспоминаний. По умолчанию выключено.</string>
+    <string name="memory_value_score">Ценность воспоминания %1$d/100</string>
+    <string name="memory_overview">Воспоминания %1$d · Сущности %2$d · Кандидаты %3$d</string>
+    <string name="memory_timestamps">Создано %1$s · Последнее использование %2$s</string>
+    <string name="memory_never_used">Никогда</string>
+    <string name="memory_reason_repeated">Повторялось в разных взаимодействиях</string>
+    <string name="memory_reason_explicit">Вы явно указали или исправили</string>
+    <string name="memory_reason_reusable">Может пригодиться в будущих взаимодействиях</string>
+    <string name="memory_block_capture">Запретить повторный сбор</string>
+    <string name="memory_capture_blocked">Автоматический повторный сбор запрещён</string>
 </resources>

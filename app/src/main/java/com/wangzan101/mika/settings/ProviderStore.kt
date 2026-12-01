@@ -706,6 +706,10 @@ class ProviderStore(
     fun modelFor(role: ModelRole, session: ModelSession = ModelSession.fresh()): ChatModel? =
         meteredFor(role, session, UsagePurpose.of(role), ::checkDailyBudget)
 
+    internal fun memoryExtractionModel(fallback: ModelRole, session: ModelSession): ChatModel? =
+        meteredFor(ModelRole.Light, session, UsagePurpose.Memory, ::checkDailyBudget)
+            ?: meteredFor(fallback, session, UsagePurpose.Memory, ::checkDailyBudget)
+
     /** Use only the configured conversation providers and do not inherit the reply's chosen effort. */
     internal fun conversationRoutingModel(preferredRole: ModelRole? = null): ChatModel? {
         val role = preferredRole ?: if (configFor(ModelRole.Chat) != null) ModelRole.Chat else ModelRole.Main

@@ -68,6 +68,7 @@ internal class ResearchChat(
 
     fun send(
         id: String, question: String, onWork: (() -> Boolean)? = null, onFinished: ((Turn) -> Unit)? = null,
+        allowMemoryCapture: Boolean = true,
     ): Boolean = send(
         id, question,
         history = { store.turns(id).filter { turn ->
@@ -80,6 +81,7 @@ internal class ResearchChat(
         },
         onWork = onWork,
         onFinished = onFinished,
+        allowMemoryCapture = allowMemoryCapture,
     )
 
     @Synchronized
@@ -87,6 +89,7 @@ internal class ResearchChat(
         id: String, question: String, history: () -> List<Turn>, persist: (Turn) -> Unit,
         onWork: (() -> Boolean)? = null,
         onFinished: ((Turn) -> Unit)? = null,
+        allowMemoryCapture: Boolean = true,
     ): Boolean {
         if (question.isBlank() || id in _pending.value || providers.configFor(ModelRole.Chat) == null) return false
         val draft = ResearchDraft(question, System.currentTimeMillis())
@@ -97,9 +100,18 @@ internal class ResearchChat(
                 onFinished?.invoke(turn)
             }
             try {
-                val answer = present(id, draft, history().takeLast(12), onWork != null)
+                var searched = false
+                val prior = history().takeLast(12)
+                val answer = present(id, draft, prior, onWork != null) { searched = true }
                 if (answer != null) {
                     finish(researchTurn(id, draft, answer, "succeeded"))
+                    if (allowMemoryCapture && !searched && !com.wangzan101.mika.core.agent.NoticeTurn.tainted(prior)) (app as? MikaApp)?.memory?.let { memory ->
+                        memory.scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) {
+                            runCatching {
+                                memory.maintenance.enqueue(id, "chat:${draft.startedAt}", draft.startedAt, "Chat", listOf(question))
+                            }
+                        }
+                    }
                 } else if (onWork == null || !withContext(Dispatchers.Main.immediate) { onWork() }) {
                     finish(researchTurn(id, draft, app.getString(R.string.assistant_send_failed), "failed"))
                 }
@@ -135,7 +147,7 @@ internal class ResearchChat(
     }
 
     private suspend fun present(
-        id: String, draft: ResearchDraft, history: List<Turn>, allowWork: Boolean,
+        id: String, draft: ResearchDraft, history: List<Turn>, allowWork: Boolean, onSearch: () -> Unit,
     ): String? = coroutineScope {
         val target = MutableStateFlow(draft)
         val ticker = launch {
@@ -151,7 +163,7 @@ internal class ResearchChat(
             }
         }
         try {
-            val answer = complete(id, draft.question, history, allowWork) { phase, text ->
+            val answer = complete(id, draft.question, history, allowWork, onSearch) { phase, text ->
                 target.value = draft.copy(text = text, phase = phase)
             } ?: return@coroutineScope null
             target.value = draft.copy(text = answer, phase = ResearchPhase.Writing)
@@ -164,6 +176,7 @@ internal class ResearchChat(
 
     private suspend fun complete(
         id: String, question: String, history: List<Turn>, allowWork: Boolean,
+        onSearch: () -> Unit,
         onDraft: (ResearchPhase, String) -> Unit,
     ): String? {
         val model = checkNotNull(providers.modelFor(ModelRole.Chat, ModelSession.of(id)))
@@ -189,10 +202,12 @@ internal class ResearchChat(
                 if (!memStore.reloadIfNeeded()) return@runCatching null
                 val block = MemoryContext.build(
                     memStore.items.value, question, history.lastOrNull()?.userText,
-                    mode = MemoryContext.Mode.Auto,
+                    mode = MemoryContext.Mode.Relevant,
                 )
                 if (block.message != null && block.usedIds.isNotEmpty()) {
-                    runCatching { memStore.markUsed(block.usedIds) }
+                    mem.scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) {
+                        runCatching { memStore.markUsed(block.usedIds) }
+                    }
                 }
                 block.message
             }.getOrNull()
@@ -234,6 +249,7 @@ internal class ResearchChat(
                 if (liveWeather && completedQueries.isEmpty()) return null
                 return acceptedAnswer(reply)
             }
+            onSearch()
             onDraft(ResearchPhase.Searching, "")
             messages += Message(Role.Assistant, reply.parts, Author.Mika)
             val results = calls.mapIndexed { index, call ->

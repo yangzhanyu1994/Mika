@@ -97,4 +97,15 @@
     <string name="market_add">加入待确认</string>
     <string name="market_network_error">下载失败，请检查仓库名称和网络后重试。</string>
     <string name="market_invalid">内容格式有误或已更新，请重新打开市场刷新目录。</string>
+    <string name="memory_cloud_extract">云端记忆提取</string>
+    <string name="memory_cloud_extract_sub">允许将符合条件的用户原话和相关记忆发送给已配置的模型，用于提取长期记忆。默认关闭。</string>
+    <string name="memory_value_score">记忆价值 %1$d/100</string>
+    <string name="memory_overview">%1$d 条长期记忆 · %2$d 个知识实体 · %3$d 条待整理</string>
+    <string name="memory_timestamps">创建于 %1$s · 最后使用 %2$s</string>
+    <string name="memory_never_used">尚未使用</string>
+    <string name="memory_reason_repeated">你在不同互动中重复提到</string>
+    <string name="memory_reason_explicit">你明确表达或更正</string>
+    <string name="memory_reason_reusable">可能对后续聊天或任务有用</string>
+    <string name="memory_block_capture">禁止再次采集</string>
+    <string name="memory_capture_blocked">已禁止自动再次采集</string>
 </resources>

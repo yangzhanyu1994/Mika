@@ -51,7 +51,7 @@ import com.wangzan101.mika.core.prompt.PersonaPrompt
 import com.wangzan101.mika.core.record.Redactor
 import com.wangzan101.mika.core.agent.FailKind
 import com.wangzan101.mika.core.agent.ModelRouter
-import com.wangzan101.mika.core.memory.MemoryExtractor
+import com.wangzan101.mika.core.memory.MemoryCapturePolicy
 import com.wangzan101.mika.core.memory.MemoryStore
 import com.wangzan101.mika.core.memory.TaskMemoryRecorder
 import com.wangzan101.mika.core.memory.UserUtterances
@@ -942,7 +942,7 @@ class TaskRun(
                 sw.copy(learnSkills = env.evalHooks.learnSkills ?: sw.learnSkills, autoRemember = env.evalHooks.rememberMemory ?: sw.autoRemember)
             }
             val memory = if (switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
-            val taskMemory = if (switches.rememberTasks) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
+            val taskMemory = if (switches.useMemory && switches.rememberTasks) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
             val profileSnapshot = if (switches.useMemory) withContext(Dispatchers.IO) {
                 runCatching { memoryRuntime.profile().snapshot() }.onFailure { Log.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
             } else emptyList()
@@ -1607,7 +1607,7 @@ class TaskRun(
         }
         k.agent.noteOutcome(judged.outcome)
         // 只有办成的才记成路线;从落盘的运行事件里取
-        if (workflowAttemptId == null && runId != null && LearnGate.shouldSaveRoute(k.routesOn, end, judged.outcome, runId, goal)) k.runStore?.let { s ->
+        if (allowMemoryCapture && workflowAttemptId == null && runId != null && LearnGate.shouldSaveRoute(k.routesOn, end, judged.outcome, runId, goal)) k.runStore?.let { s ->
             saveRoute(goal, withContext(Dispatchers.IO) { s.events(runId) }, k.dispatcher.index)
         }
         return judged
@@ -1619,14 +1619,24 @@ class TaskRun(
      */
     /** 开工时这段对话里有没有通知提醒(见 [NoticeTurn]);[execute] 一开始按存着的全部轮次定。 */
     @Volatile private var noticeTainted = false
+    @Volatile private var allowMemoryCapture = provenance.allowMemoryCapture
+
+    fun suppressMemoryCapture() {
+        allowMemoryCapture = false
+    }
 
     suspend fun learnAfter(end: TaskState, outcome: RunOutcome?, conversations: ConversationStore) {
-        rememberTask()
+        if (!allowMemoryCapture) return
+        rememberTask(end, outcome)
         val k = kit ?: return
         val runId = _runId.value
         val learning = RunLearning(
             k.switches, k.memory, memoryRuntime.skills(), k.catalog,
-            extractor = k.memory?.let { MemoryExtractor(k.light ?: k.model) },
+            extractor = null,
+            enqueueCapture = { aftermath ->
+                val id = checkNotNull(aftermath.runId)
+                memoryRuntime.maintenance.enqueue(conversationId, id, System.currentTimeMillis(), "Work", aftermath.utterances)
+            },
             drafter = SkillDrafter(k.model),
             appDrafter = AppKnowledgeDrafter(k.light ?: k.model),
             appDrafts = memoryRuntime.appKnowledge(),
@@ -1649,28 +1659,45 @@ class TaskRun(
         memoryRuntime.publish(notes)
         withContext(Dispatchers.IO) {
             runCatching {
-                conversations.updateTurn(conversationId, runId) { it.copy(memoryNotes = notes.memoryNotes, usedMemory = notes.usedMemory, skillNotes = notes.skillNotes) }
+                conversations.updateTurn(conversationId, runId) { it.copy(memoryNotes = (it.memoryNotes + notes.memoryNotes).distinct(), usedMemory = notes.usedMemory, skillNotes = notes.skillNotes) }
             }.onFailure { Log.w(TAG, "could not save memory notes", it) }
         }
     }
 
-    /**
-     * 任务结束之后:按这次运行的事件记一条跨会话摘要(不拖慢交付,失败不影响任务结局)。
-     * 读过通知的任务照样记,但结论里不留回答的文字(见 [com.wangzan101.mika.core.proactive.NoticeRuns])。
-     * 开关关着、没有运行编号、没读到事件、没什么可记的都不记。
-     */
-    private suspend fun rememberTask() {
+    /** Keep verified paths and failed-run lessons separate in the encrypted task history. */
+    private suspend fun rememberTask(end: TaskState, outcome: RunOutcome?) {
         val runId = _runId.value ?: return
-        if (!memoryRuntime.settings().switches.value.rememberTasks) return
+        if (noticeTainted || kit?.agent?.carriedObserved == true) return
+        if (kit?.utterances?.all.orEmpty().any { !MemoryCapturePolicy.accepts(it) }) return
+        val memorySwitches = memoryRuntime.settings().switches.value
+        if (!memorySwitches.useMemory || !memorySwitches.rememberTasks || !MemoryCapturePolicy.accepts(goal)) return
         val events = withContext(Dispatchers.IO) { runCatching { kit?.runStore?.events(runId) }.getOrNull() } ?: return
+        if (events.filterIsInstance<RunEvent.Activity>().any { it.label == com.wangzan101.mika.core.general.NOTICES_READ }) return
         val labels = ToolLabels(knownTools())
-        val recorded = TaskMemoryRecorder.record(goal, events, System.currentTimeMillis(), UUID.randomUUID().toString(), labels::label) {
+        val recorded = TaskMemoryRecorder.record(goal, events, System.currentTimeMillis(), runId, labels::label) {
             ConfirmationNotifier.appLabel(service, it)
         } ?: return
-        // 读过通知的(调过 notices_read,或这段对话里有通知提醒):结论只留结局,不留回答的字
-        val task = com.wangzan101.mika.core.proactive.NoticeRuns.summary(recorded, events, noticeTurnInContext = noticeTainted)
+        val experience = when {
+            outcome == RunOutcome.Done -> com.wangzan101.mika.core.memory.TaskExperience.verified
+            end is TaskState.Failed || outcome == RunOutcome.Partial || outcome == RunOutcome.NotPossible ->
+                com.wangzan101.mika.core.memory.TaskExperience.lesson
+            end is TaskState.Succeeded -> com.wangzan101.mika.core.memory.TaskExperience.unverified
+            else -> return
+        }
+        val task = recorded.copy(
+            conclusion = TaskMemoryRecorder.outcome(events),
+            steps = if (experience == com.wangzan101.mika.core.memory.TaskExperience.verified)
+                recorded.steps.filter { MemoryCapturePolicy.accepts(it.label) }.map { it.copy(detail = "") }
+            else emptyList(),
+            sourceRunId = runId,
+            sourceConversationId = conversationId,
+            experience = experience,
+        )
         withContext(Dispatchers.IO) {
-            runCatching { memoryRuntime.taskMemory().add(task) }
+            runCatching {
+                val settings = memoryRuntime.settings().switches.value
+                if (settings.useMemory && settings.rememberTasks) memoryRuntime.taskMemory().add(task)
+            }
                 .onFailure { Log.w(TAG, "task memory not saved", it) }
         }
     }

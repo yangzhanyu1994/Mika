@@ -17,7 +17,7 @@ class MemoryExtractorTest {
 
     private fun run(json: Any, utterances: List<String>, store: MemoryStore = memStore(), model: FakeModel = FakeModel(if (json is String) reply(json) else json)): Pair<List<Change>, MemoryStore> {
         val related = MemoryExtractor.related(utterances, store.items.value)
-        return runBlocking { MemoryExtractor(model).extract(utterances, related, store, source) } to store
+        return runBlocking { MemoryExtractor(model).extract(utterances, related, store, source = source) } to store
     }
 
     private fun storeWith(vararg contents: Pair<MemoryKind, String>) = memStore().apply {
@@ -108,7 +108,7 @@ class MemoryExtractorTest {
 
     @Test fun noUtterancesNoCall() {
         val model = FakeModel()
-        assertTrue(runBlocking { MemoryExtractor(model).extract(emptyList(), emptyList(), memStore(), source) }.isEmpty())
+        assertTrue(runBlocking { MemoryExtractor(model).extract(emptyList(), emptyList(), memStore(), source = source) }.isEmpty())
         assertTrue(model.requests.isEmpty())
     }
 

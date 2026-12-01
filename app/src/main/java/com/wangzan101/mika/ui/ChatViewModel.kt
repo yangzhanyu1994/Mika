@@ -70,6 +70,7 @@ import kotlin.coroutines.CoroutineContext
 /** 界面对任务服务能做的事;真机上由 TaskService 实现,测试里换成记录调用。 */
 interface TaskActions {
     fun start(goal: String, conversationId: String)
+    fun startWithoutLearning(goal: String, conversationId: String) = start(goal, conversationId)
     /** 任务进行中在它的对话里插的话;[messageId] 用来跟这句话的去向。 */
     fun steer(conversationId: String, messageId: String, text: String) = start(text, conversationId)
     /** 任务进行中在这个对话里排下一件;先持久化,失败返回 false。[startIfIdle] 为假只落盘,不抢在原话任务前开始。 */
@@ -1142,7 +1143,7 @@ class ChatViewModel(
     fun clearQuote() = _ui.update { it.copy(quote = null) }
 
     /** 发送输入框里的话;有引用时引用写在话的前面(见 [QuoteMessage]),发出去后清掉。返回 false 表示没发出去(条件不满足,或任务在跑)。 */
-    fun send(text: String, check: Prerequisites.Check): Boolean {
+    fun send(text: String, check: Prerequisites.Check, allowMemoryCapture: Boolean = true): Boolean {
         if (teaching()) {
             onTeachingBlocked()
             return false
@@ -1152,7 +1153,7 @@ class ChatViewModel(
         if (ui.importing) return false
         val queuedAttachments = ui.composer != ComposerMode.Idle && ui.followUpMode == FollowUpMode.Queue
         val sendingAttachments = ui.attachments.isNotEmpty() && (ui.composer == ComposerMode.Idle || queuedAttachments)
-        val sent = sendQuoted(text.trim(), ui, check)
+        val sent = sendQuoted(text.trim(), ui, check, allowMemoryCapture)
         if (sent && !sendingAttachments) {
             val shared = ui.sharedDraft
             if (shared != null) {
@@ -1171,7 +1172,7 @@ class ChatViewModel(
         return sent
     }
 
-    private fun sendQuoted(words: String, ui: ChatUi, check: Prerequisites.Check): Boolean {
+    private fun sendQuoted(words: String, ui: ChatUi, check: Prerequisites.Check, allowMemoryCapture: Boolean): Boolean {
         // 附件可跟新任务或明确排队的下一件走;先复制进工作区,再把路径随原话一起持久化。
         val queuedAttachments = ui.composer != ComposerMode.Idle && ui.followUpMode == FollowUpMode.Queue
         if ((ui.composer == ComposerMode.Idle || queuedAttachments) && ui.attachments.isNotEmpty()) {
@@ -1192,7 +1193,7 @@ class ChatViewModel(
             _ui.update { it.copy(blocked = check.blockers) }
             return false
         }
-        begin(goal, ui.conversationId ?: store.newConversation())
+        begin(goal, ui.conversationId ?: store.newConversation(), allowMemoryCapture = allowMemoryCapture)
         return true
     }
 
@@ -1282,7 +1283,10 @@ class ChatViewModel(
     }
 
     /** 在对话 [id] 里开始新任务 [goal]:界面上加一问一答,交给服务(并行关着、服务还忙时排在它收尾后面)。 */
-    private fun begin(goal: String, id: String, clearDraftAttachments: Boolean = true) {
+    private fun begin(goal: String, id: String, clearDraftAttachments: Boolean = true, allowMemoryCapture: Boolean = true) {
+        fun start() {
+            if (allowMemoryCapture) actions.start(goal, id) else actions.startWithoutLearning(goal, id)
+        }
         lingerJob?.cancel()
         // 真正开始任务后,草稿图片已在工作区(纯文字不需要图片),可以清掉私有暂存副本。
         if (clearDraftAttachments) discardSharedDraft()
@@ -1327,13 +1331,13 @@ class ChatViewModel(
             pendingStart = scope.launch {
                 serviceBusy.first { !it }
                 pendingStart = null
-                actions.start(goal, id)
+                start()
                 // 等着期间插的话:原话的任务先开始,再交给它
                 held.toList().also { held.clear() }.forEach { n -> actions.steer(id, n.id, n.text) }
                 // 排队项早已持久化;原话任务收尾时服务按 FIFO 取出,不在这里重写或抢跑
             }
         } else {
-            actions.start(goal, id)
+            start()
         }
     }
 

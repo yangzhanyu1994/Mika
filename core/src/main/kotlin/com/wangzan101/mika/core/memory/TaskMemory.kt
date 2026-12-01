@@ -16,6 +16,9 @@ data class TaskMemoryStep(
  * 再时间线(steps 的 label),最后某一步的原文(detail)。App 存包名是为了按 App 稳定过滤与追溯。
  */
 @Serializable
+enum class TaskExperience { verified, lesson, unverified }
+
+@Serializable
 data class TaskMemory(
     val id: String,
     val goal: String,
@@ -24,4 +27,7 @@ data class TaskMemory(
     val sites: List<String>,
     val createdAt: Long,
     val steps: List<TaskMemoryStep>,
+    val sourceRunId: String? = null,
+    val sourceConversationId: String? = null,
+    val experience: TaskExperience? = null,
 )

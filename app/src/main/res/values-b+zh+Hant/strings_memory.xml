@@ -97,4 +97,15 @@
     <string name="market_add">加入待確認</string>
     <string name="market_network_error">下載失敗，請檢查儲存庫名稱和網路後重試。</string>
     <string name="market_invalid">內容格式有誤或已更新，請重新開啟市場以重新整理目錄。</string>
+    <string name="memory_cloud_extract">雲端記憶擷取</string>
+    <string name="memory_cloud_extract_sub">允許將符合條件的使用者原話及相關記憶傳送至已設定的模型，以擷取長期記憶。預設關閉。</string>
+    <string name="memory_value_score">記憶價值 %1$d/100</string>
+    <string name="memory_overview">%1$d 條長期記憶 · %2$d 個知識實體 · %3$d 條待整理</string>
+    <string name="memory_timestamps">建立於 %1$s · 最近使用 %2$s</string>
+    <string name="memory_never_used">尚未使用</string>
+    <string name="memory_reason_repeated">你在不同互動中重複提到</string>
+    <string name="memory_reason_explicit">你明確表達或更正</string>
+    <string name="memory_reason_reusable">可能對後續聊天或任務有用</string>
+    <string name="memory_block_capture">禁止再次擷取</string>
+    <string name="memory_capture_blocked">已禁止自動再次擷取</string>
 </resources>

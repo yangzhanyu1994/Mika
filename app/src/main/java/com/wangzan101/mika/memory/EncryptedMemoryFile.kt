@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.SetSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
@@ -31,6 +33,9 @@ class EncryptedMemoryFile(
     private val memDir = File(dir, "memory")
     private val file = File(memDir, FILE)
     private val tmp = File(memDir, "$FILE.tmp")
+    private val exclusions = File(memDir, "capture-exclusions.bin")
+    private val exclusionSerializer = SetSerializer(String.serializer())
+
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(MemoryItem.serializer())
 
@@ -60,6 +65,22 @@ class EncryptedMemoryFile(
         // 先落到磁盘再改名:断电时不会留下改了名却是空的文件
         FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    @Synchronized
+    override fun captureExclusions(): Set<String> = try {
+        json.decodeFromString(exclusionSerializer, cipher.decrypt(exclusions.readBytes()).decodeToString())
+    } catch (_: java.io.FileNotFoundException) {
+        emptySet()
+    }
+
+    @Synchronized
+    override fun saveCaptureExclusions(exclusions: Set<String>) {
+        memDir.mkdirs()
+        val bytes = cipher.encrypt(json.encodeToString(exclusionSerializer, exclusions).encodeToByteArray())
+        val temporary = File(memDir, "capture-exclusions.bin.tmp")
+        FileOutputStream(temporary).use { it.write(bytes); it.fd.sync() }
+        Files.move(temporary.toPath(), this.exclusions.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
     /** 「全部清除」:删记忆文件(含另存的坏文件)。密钥重建由调用方删别名后做。 */

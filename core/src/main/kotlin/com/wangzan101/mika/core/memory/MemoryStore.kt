@@ -17,6 +17,8 @@ sealed interface Change {
 interface MemoryPersistence {
     fun load(): List<MemoryItem>
     fun save(items: List<MemoryItem>)
+    fun captureExclusions(): Set<String> = emptySet()
+    fun saveCaptureExclusions(exclusions: Set<String>) = Unit
 }
 
 /** [code]:`sensitive`|`too_long`|`memory_full`|`not_found`|`duplicate_id`|`unavailable`(记忆文件暂时读不出)。 */
@@ -64,11 +66,15 @@ class MemoryStore(
         keywords: List<String>,
         source: MemorySource,
         relations: List<MemoryRelation> = emptyList(),
+        valueScore: Int? = null,
+        candidate: Boolean = false,
+        honorExclusions: Boolean = valueScore != null,
     ): Result<Change.Added> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val text = clean(content)
         val kws = cleanKeywords(keywords)
         val rels = cleanRelations(relations)
+        if (honorExclusions && excluded(text, source)) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, source, rels)?.let { return Result.failure(it) }
         if (_items.value.size >= limit) return Result.failure(MemoryRejected("memory_full"))
         val now = clock()
@@ -76,8 +82,8 @@ class MemoryStore(
         if (_items.value.any { it.id == id }) return Result.failure(MemoryRejected("duplicate_id"))
         val item = MemoryItem(
             id = id, kind = kind, content = text, keywords = kws, source = source,
-            status = if (kind == MemoryKind.procedure) MemoryStatus.pending else MemoryStatus.active,
-            createdAt = now, updatedAt = now, relations = rels,
+            status = if (kind == MemoryKind.procedure || candidate) MemoryStatus.pending else MemoryStatus.active,
+            createdAt = now, updatedAt = now, relations = rels, valueScore = valueScore,
         )
         commit(_items.value + item)
         Result.success(remember { Change.Added(item, it) })
@@ -93,32 +99,47 @@ class MemoryStore(
         keywords: List<String>?,
         source: MemorySource?,
         relations: List<MemoryRelation>? = null,
+        valueScore: Int? = null,
+        expected: MemoryItem? = null,
+        promoteCandidate: Boolean = false,
+        honorExclusions: Boolean = valueScore != null,
     ): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
+        if (expected != null && before.copy(lastUsedAt = expected.lastUsedAt, useCount = expected.useCount) != expected) return Result.failure(MemoryRejected("changed"))
         val text = clean(content)
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
         val rels = relations?.let(::cleanRelations) ?: before.relations
+        if (honorExclusions && (before.captureBlocked || excluded(text, src))) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, src, rels)?.let { return Result.failure(it) }
         val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
         val item = before.copy(
             content = text, keywords = kws, source = src, updatedAt = clock(),
             replaces = if (text != before.content) before.content else before.replaces,
-            status = if (reapprove) MemoryStatus.pending else before.status,
+            status = when {
+                reapprove -> MemoryStatus.pending
+                promoteCandidate && before.kind != MemoryKind.procedure -> MemoryStatus.active
+                else -> before.status
+            },
             relations = rels,
+            valueScore = valueScore ?: before.valueScore,
+            evidence = if (text != before.content) emptyList() else if (source == null) before.evidence
+                else (before.evidence + before.source).distinct().takeLast(4),
         )
         commit(_items.value.map { if (it.id == id) item else it })
         Result.success(remember { Change.Updated(item, before, it) })
     }
 
-    fun forget(id: String): Result<Change.Forgot> = synchronized(lock) {
+    fun forget(id: String, expected: MemoryItem? = null): Result<Change.Forgot> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
+        if (expected != null && before.copy(lastUsedAt = expected.lastUsedAt, useCount = expected.useCount) != expected) return Result.failure(MemoryRejected("changed"))
+        exclude(before)
         commit(_items.value.filter { it.id != id })
         Result.success(remember { Change.Forgot(before, it) })
     }
@@ -136,7 +157,7 @@ class MemoryStore(
                 // 只看这次改动的字段;之后的使用计数、置顶不算「又被改过」,恢复时也保留
                 val now = cur.find { it.id == change.item.id }
                 if (now == null || now.content != change.item.content || now.keywords != change.item.keywords || now.source != change.item.source || now.relations != change.item.relations) return false
-                val restored = change.before.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt, pinned = now.pinned)
+                val restored = change.before.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt, pinned = now.pinned, captureBlocked = now.captureBlocked)
                 cur.map { if (it.id == restored.id) restored else it }
             }
             is Change.Forgot -> cur.filter { it.id != change.before.id } + change.before
@@ -144,6 +165,68 @@ class MemoryStore(
         commit(next)
         undos.remove(token)
         true
+    }
+
+    /** Explicit chat saves use the same lock, privacy guard and duplicate identity as extraction. */
+    fun captureExplicitPreference(content: String, source: MemorySource): Boolean = synchronized(lock) {
+        if (!reloadIfNeeded()) return false
+        val canonical = MemoryCapturePolicy.normalize(content)
+        val existing = _items.value.firstOrNull {
+            it.kind == MemoryKind.preference && MemoryCapturePolicy.normalize(it.content) == canonical
+        }
+        if (existing != null) return true
+        val value = MemoryCapturePolicy.score(MemoryKind.preference, source.quote.orEmpty())
+        return add(
+            MemoryKind.preference, content, listOfNotNull(MemoryCapturePolicy.preferenceKeyword(content)),
+            source, valueScore = value,
+        ).isSuccess
+    }
+
+    fun blockCapture(id: String): Boolean = synchronized(lock) {
+        if (!reloadIfNeeded()) return false
+        val current = _items.value.singleOrNull { it.id == id } ?: return false
+        if (current.captureBlocked) return true
+        exclude(current)
+        commit(_items.value.map { if (it.id == id) it.copy(captureBlocked = true) else it })
+        true
+    }
+
+    /** Consolidate equivalent inferred candidates and expire unused low-value candidates. */
+    fun dream(now: Long): Set<String> = synchronized(lock) {
+        if (!reloadIfNeeded()) return emptySet()
+        val candidates = _items.value.filter {
+            it.status == MemoryStatus.pending && !it.pinned && it.useCount == 0 &&
+                !it.captureBlocked && it.source.eventId != null && (it.valueScore ?: 100) < MemoryCapturePolicy.ACTIVE_SCORE
+        }
+        val removed = candidates.filter { now - it.updatedAt >= 30L * 24 * 60 * 60 * 1000 }
+            .mapTo(mutableSetOf()) { it.id }
+        val revised = mutableMapOf<String, MemoryItem>()
+        val matching = candidates.filterNot { it.id in removed }.groupBy {
+            it.kind to MemoryCapturePolicy.normalize(it.content)
+        }
+        for (group in matching.values.filter { it.size > 1 }) {
+            val newest = group.maxBy { it.updatedAt }
+            val copies = group.filter { it.id != newest.id }
+            val sources = (group.flatMap { it.evidence + it.source }).distinct().filter { it != newest.source }
+            revised[newest.id] = newest.copy(
+                keywords = group.flatMap { it.keywords }.distinct().take(MAX_KEYWORDS),
+                relations = group.flatMap { it.relations }.distinct().take(MAX_RELATIONS),
+                evidence = sources.sortedBy { it.atMs }.takeLast(4),
+            )
+            removed += copies.map { it.id }
+        }
+        if (removed.isNotEmpty()) {
+            commit(_items.value.filterNot { it.id in removed }.map { revised[it.id] ?: it })
+            val changed = removed + revised.keys
+            undos.entries.removeAll { (_, change) ->
+                when (change) {
+                    is Change.Added -> change.item.id in changed
+                    is Change.Updated -> change.item.id in changed
+                    is Change.Forgot -> change.before.id in changed
+                }
+            }
+        }
+        removed
     }
 
     fun approve(id: String): Boolean = synchronized(lock) {
@@ -204,6 +287,19 @@ class MemoryStore(
             if (sub.isEmpty() || pred.isEmpty() || tgt.isEmpty()) null
             else MemoryRelation(sub, pred, tgt, subType, tgtType)
         }.distinct().take(MAX_RELATIONS)
+
+    private fun exclude(item: MemoryItem) {
+        val keys = exclusionKeys(item.content, item.source) + item.evidence.flatMap { exclusionKeys(item.content, it) }
+        persistence.saveCaptureExclusions(persistence.captureExclusions() + keys)
+    }
+
+    private fun excluded(text: String, source: MemorySource): Boolean {
+        val exclusions = persistence.captureExclusions()
+        return exclusionKeys(text, source).any { it in exclusions }
+    }
+
+    private fun exclusionKeys(text: String, source: MemorySource): Set<String> =
+        listOfNotNull(text, source.quote).mapTo(mutableSetOf(), MemoryCapturePolicy::fingerprint)
 
     private fun commit(next: List<MemoryItem>) {
         // 兜底:任何写入都不能在没读到原文件时发生

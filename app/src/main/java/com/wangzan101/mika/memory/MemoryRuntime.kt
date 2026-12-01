@@ -44,6 +44,8 @@ data class MemoryOpen(val draftId: String? = null)
 class MemoryRuntime(context: Context) {
     private val app = context.applicationContext
 
+    internal val maintenance by lazy { MemoryMaintenance(app, this) }
+
     private var file: EncryptedMemoryFile? = null
     private var store: MemoryStore? = null
     private var skills: PersonalSkillFiles? = null
@@ -66,7 +68,20 @@ class MemoryRuntime(context: Context) {
 
     fun requestOpen(o: MemoryOpen?) { _open.value = o }
 
-    fun publish(n: RunNotes) = _notes.update { it + (n.runId to n) }
+    fun publish(n: RunNotes) = _notes.update { current ->
+        val previous = current[n.runId]
+        current + (n.runId to n.copy(memoryNotes = (previous?.memoryNotes.orEmpty() + n.memoryNotes).distinct()))
+    }
+
+    internal fun mergeMemoryNotes(conversationId: String, runId: String, notes: List<MemoryNote>) {
+        ConversationStore.shared(app).updateTurn(conversationId, runId) {
+            it.copy(memoryNotes = (it.memoryNotes + notes).distinct())
+        }
+        _notes.update { current ->
+            val previous = current[runId] ?: RunNotes(conversationId, runId)
+            current + (runId to previous.copy(memoryNotes = (previous.memoryNotes + notes).distinct()))
+        }
+    }
 
     /**
      * 记忆条目,给结果卡片现取提示文字。第一次取用时在后台读盘解密,读出之前是空的;
@@ -107,6 +122,7 @@ class MemoryRuntime(context: Context) {
 
     /** 「全部清除」:记忆、另存的坏文件、个人技能与草稿都删掉,并重建记忆密钥;对话里的记忆提示也去掉。 */
     @Synchronized fun wipeAll() {
+        maintenance.clear()
         store().clearAll()
         file().wipe()
         taskMemory().clearAll()

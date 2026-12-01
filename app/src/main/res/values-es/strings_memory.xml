@@ -97,4 +97,15 @@
     <string name="market_add">Añadir a revisión</string>
     <string name="market_network_error">No se pudo descargar. Comprueba el repositorio y la conexión.</string>
     <string name="market_invalid">El contenido no es válido o ha cambiado. Vuelve a abrir el mercado.</string>
+    <string name="memory_cloud_extract">Extracción de recuerdos en la nube</string>
+    <string name="memory_cloud_extract_sub">Envía mensajes de usuario aptos y recuerdos relacionados al modelo configurado para extraer recuerdos duraderos. Desactivado por defecto.</string>
+    <string name="memory_value_score">Valor del recuerdo %1$d/100</string>
+    <string name="memory_overview">%1$d recuerdos · %2$d entidades · %3$d candidatos</string>
+    <string name="memory_timestamps">Creado %1$s · Último uso %2$s</string>
+    <string name="memory_never_used">Nunca</string>
+    <string name="memory_reason_repeated">Repetido en distintas interacciones</string>
+    <string name="memory_reason_explicit">Expresado o corregido explícitamente por ti</string>
+    <string name="memory_reason_reusable">Puede servir en futuras interacciones</string>
+    <string name="memory_block_capture">Bloquear la recaptura</string>
+    <string name="memory_capture_blocked">Recaptura automática bloqueada</string>
 </resources>
