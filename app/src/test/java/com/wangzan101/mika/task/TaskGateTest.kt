@@ -183,6 +183,23 @@ class TaskGateTest {
     }
 
     @Test
+    fun unlockFailureAppendsHumanReadableDetailWhileKeepingStatusTag() = runTest {
+        locked.value = true
+        val gate = TaskGate(
+            locked, shellUp,
+            unattendedUnlock = { "unsupported_keyguard" },
+            unlockFailureMessage = { tr(R.string.trigger_unlock_failed) },
+            unlockFailureDetail = { "原因：未在当前屏幕读取到 SystemUI 锁屏窗口（诊断：systemui_windows=0）。" },
+        ) { true }
+
+        val result = runCatching { gate.pass { reported += it } }
+        val error = result.exceptionOrNull() as UnattendedLockException
+        assertEquals("unsupported_keyguard", error.status)
+        assertTrue(error.message.orEmpty().contains("systemui_windows=0"))
+        assertTrue(error.message.orEmpty().endsWith("[unsupported_keyguard]"))
+    }
+
+    @Test
     fun unattendedTaskTrustsRefreshedSystemStateOverAttemptOutcome() = runTest {
         locked.value = true
         // 流程因权限等原因返回时，用户可能刚好已经手动解锁；实际系统状态才是依据。

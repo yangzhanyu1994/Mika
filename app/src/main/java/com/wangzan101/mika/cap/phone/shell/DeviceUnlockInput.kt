@@ -35,8 +35,8 @@ internal class DeviceUnlockInput(private val context: Context, private val injec
         if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false
         val bounds = runCatching { context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds }.getOrNull() ?: return false
         val x = bounds.exactCenterX()
-        val startY = bounds.bottom - bounds.height() * 0.15f
-        val endY = bounds.top + bounds.height() * 0.45f
+        val startY = bounds.top + bounds.height() * 0.78f
+        val endY = bounds.top + bounds.height() * 0.26f
         val downAt = SystemClock.uptimeMillis()
         fun send(action: Int, at: Long, y: Float): Boolean {
             val event = MotionEvent.obtain(downAt, at, action, x, y, 0)
@@ -50,10 +50,10 @@ internal class DeviceUnlockInput(private val context: Context, private val injec
         if (!send(MotionEvent.ACTION_DOWN, downAt, startY)) return false
         var completed = false
         try {
-            repeat(6) { step ->
+            repeat(10) { step ->
                 if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false
-                SystemClock.sleep(24)
-                val progress = (step + 1) / 6f
+                SystemClock.sleep(22)
+                val progress = (step + 1) / 10f
                 if (!send(MotionEvent.ACTION_MOVE, SystemClock.uptimeMillis(), startY + (endY - startY) * progress)) return false
             }
             if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false

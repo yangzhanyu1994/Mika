@@ -30,6 +30,8 @@ class TaskGate(
     /** 无人值守任务遇到锁屏时调用;返回解锁状态,返回前必须按系统状态刷新 [locked]。 */
     private val unattendedUnlock: (suspend () -> String)? = null,
     private val unlockFailureMessage: () -> String = { tr(R.string.trigger_unlock_failed) },
+    /** 解锁失败时的可读排查说明（不含凭据和屏上隐私），可空。 */
+    private val unlockFailureDetail: () -> String? = { null },
     /** Only already-started, locally authorized runs may wait for manual recovery. */
     private val recoverUnlockFailure: () -> Boolean = { false },
     private val onRecoveryFailure: (String) -> Unit = {},
@@ -118,7 +120,11 @@ class TaskGate(
                         catch (_: Exception) { refreshLocked?.invoke(); "internal_error" }
                         // 无人值守时不能无限等用户来解锁；只认刷新后的系统状态，不认流程自称成功。
                         if (locked.value) {
-                            if (!hasPassed || !recoverUnlockFailure()) throw UnattendedLockException(unlockFailureMessage(), status)
+                            if (!hasPassed || !recoverUnlockFailure()) {
+                                val detail = unlockFailureDetail()?.takeIf { it.isNotBlank() }
+                                val msg = if (detail == null) unlockFailureMessage() else "${unlockFailureMessage()}\n$detail"
+                                throw UnattendedLockException(msg, status)
+                            }
                             onRecoveryFailure(status)
                             // Do not inject the credential again. Keep this task and wait for a real manual unlock.
                             locked.first { !it }

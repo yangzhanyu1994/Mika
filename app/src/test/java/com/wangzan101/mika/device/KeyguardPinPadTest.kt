@@ -31,6 +31,13 @@ class KeyguardPinPadTest {
         assertTrue(KeyguardPinPad.matches(keys, window))
     }
 
+    @Test fun nestedSamsungDigitLabelsWithSlightOffsetStillDeduplicate() {
+        val keys = pad()
+        // 三星数字键盘内文字子节点（带 ABC 注音）常比容器窄且纵向偏上数像素，只要被主按键包容或主重叠即应去重放行。
+        keys += key('5', 540, 1286, width = 150, height = 96)
+        assertTrue(KeyguardPinPad.matches(keys, window))
+    }
+
     @Test fun missingOrPositionallyAmbiguousDigitsAreRejected() {
         assertFalse(KeyguardPinPad.matches(pad().drop(1), window))
         val duplicate = pad().also { it += key('5', 700, 1300) }

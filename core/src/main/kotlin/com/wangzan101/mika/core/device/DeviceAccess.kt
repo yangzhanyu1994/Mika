@@ -118,23 +118,24 @@ class DeviceAccess(private val port: DeviceAccessPort, private val store: Device
         credential.use {
             if (!DeviceCredential.valid(it.kind, it.value)) return@withLock result("credential_unavailable", now)
             var targetReady = false
-            var revealed = false
+            var revealedAt = -1L
             var fallbackTried = false
             var waited = 0L
+            val fallbackDelay = if (waitMs >= 1_000L) 750L else pollMs
             while (!targetReady && waited < waitMs) {
                 val current = read() ?: return@withLock result("device_unavailable")
                 if (current.ready) return@withLock result("unlocked", current)
                 if (!allowed()) return@withLock result("disabled", current)
                 if (!current.helperAvailable) return@withLock result("helper_unavailable", current)
                 targetReady = port.credentialReady(it.kind)
-                // dismiss 后先给系统凭据页一个轮询周期;仍认不出时才做一次导航,避免在已经可用的 PIN 页上多余滑动。
+                // dismiss 后先给系统凭据页一个轮询周期;上滑后留出动画切换时间再考虑回退点击。
                 if (!targetReady) {
-                    if (!revealed && waited >= pollMs) {
+                    if (revealedAt < 0L && waited >= pollMs) {
                         if (!allowed()) return@withLock result("disabled", current)
-                        revealed = true
+                        revealedAt = waited
                         port.revealCredential()
-                    } else if (revealed && !fallbackTried && waited >= pollMs * 2) {
-                        // 上滑后仍是生物识别优先页(没有凭据框)时,再给一次回退点击的机会。
+                    } else if (revealedAt >= 0L && !fallbackTried && waited - revealedAt >= fallbackDelay) {
+                        // 上滑并等待动画结束仍处于生物识别优先页(没有凭据框)时,再做一次回退点击。
                         if (!allowed()) return@withLock result("disabled", current)
                         fallbackTried = true
                         port.revealCredentialFallback()

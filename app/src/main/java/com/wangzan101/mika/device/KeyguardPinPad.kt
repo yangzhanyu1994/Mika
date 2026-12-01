@@ -19,11 +19,12 @@ internal object KeyguardPinPad {
             if (candidates.isEmpty()) return false
             val validKeys = candidates.map { key ->
                 if (!valid(key.bounds) || !inside(key.bounds, window)) return false
-                key.normalized()
+                key
             }
-            // 同一个键可能同时暴露可点击父节点和文字子节点;同心节点只算一个键。
-            if (validKeys.map { it.x to it.y }.distinct().size != 1) return false
-            digits[digit] = validKeys.minBy { it.width + it.height }
+            // 同一个键可能同时暴露可点击父节点和文字/注音子节点;互为包含或主重叠>=70%视为同一键,位置分离的仍拒绝。
+            val anchor = validKeys.minBy { (it.bounds.right.toLong() - it.bounds.left) + (it.bounds.bottom.toLong() - it.bounds.top) }
+            if (validKeys.any { other -> !sameKeySurface(other.bounds, anchor.bounds) }) return false
+            digits[digit] = anchor.normalized()
         }
 
         val rows = listOf("123", "456", "789")
@@ -58,6 +59,16 @@ internal object KeyguardPinPad {
         bounds.right.toLong() - bounds.left,
         bounds.bottom.toLong() - bounds.top,
     )
+
+    private fun sameKeySurface(a: Bounds, b: Bounds): Boolean {
+        val ix = (minOf(a.right, b.right).toLong() - maxOf(a.left, b.left)).coerceAtLeast(0L)
+        val iy = (minOf(a.bottom, b.bottom).toLong() - maxOf(a.top, b.top)).coerceAtLeast(0L)
+        val inter = ix * iy
+        val areaA = (a.right.toLong() - a.left) * (a.bottom.toLong() - a.top)
+        val areaB = (b.right.toLong() - b.left) * (b.bottom.toLong() - b.top)
+        val smaller = minOf(areaA, areaB).coerceAtLeast(1L)
+        return inter * 10L >= smaller * 7L
+    }
 
     private fun valid(bounds: Bounds): Boolean = bounds.right > bounds.left && bounds.bottom > bounds.top
 

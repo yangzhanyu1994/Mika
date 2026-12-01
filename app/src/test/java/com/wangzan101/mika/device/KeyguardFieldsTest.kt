@@ -21,6 +21,16 @@ class KeyguardFieldsTest {
         assertFalse(KeyguardFields.matches(CredentialKind.Password, "com.android.systemui:id/pinEntry", "android.widget.EditText", true, true, true))
     }
 
+    @Test fun vendorNonEditablePinDisplayFieldMatchesWhenDigitPadIsPresent() {
+        assertTrue(KeyguardFields.matches(CredentialKind.Pin, "com.android.systemui:id/pinEntry", "com.android.keyguard.SecPasswordTextView",
+            password = true, editable = false, numeric = false, untyped = false, digitPad = true))
+        assertFalse(KeyguardFields.matches(CredentialKind.Password, "com.android.systemui:id/pinEntry", "com.android.keyguard.SecPasswordTextView",
+            password = true, editable = false, numeric = false, untyped = false, digitPad = true))
+        // 同理不含数字键盘的不可编辑控件（也没有 pinView）仍拒绝
+        assertFalse(KeyguardFields.matches(CredentialKind.Pin, "com.android.systemui:id/unknown", "com.android.keyguard.SecPasswordTextView",
+            password = true, editable = false, numeric = false, untyped = false, digitPad = false))
+    }
+
     @Test fun unknownCustomFieldsAndSimPinsAreNeverEntered() {
         assertFalse(KeyguardFields.matches(CredentialKind.Pin, "com.android.systemui:id/simPinEntry", "com.android.keyguard.PasswordTextView", true, true, true))
         assertFalse(KeyguardFields.matches(CredentialKind.Pin, "other:id/pinEntry", "com.android.keyguard.PasswordTextView", true, true, true))

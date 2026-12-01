@@ -379,6 +379,27 @@ class DeviceAccessTest {
         assertFalse(s.attemptBlocked)
     }
 
+    @Test fun productionWaitAllowsRevealAnimationBeforeFallbackTap() = runTest {
+        var sawSecondPollAfterReveal = false
+        var calls = 0
+        val p = Port().apply {
+            readyTarget = false
+            targetHook = {
+                calls++
+                // 即使上滑后延迟两拍（动画未完）才露出密码框，也不应提前误触发回退点击
+                if (reveals == 1 && calls >= 4) {
+                    sawSecondPollAfterReveal = true
+                    readyTarget = true
+                }
+            }
+        }
+        val res = DeviceAccess(p, Store(), pollMs = 150, waitMs = 5_000).unlock()
+        assertEquals("unlocked", res.status)
+        assertTrue(sawSecondPollAfterReveal)
+        assertEquals(1, p.reveals)
+        assertEquals(0, p.fallbacks)
+    }
+
     @Test fun readyKeyguardIsNotSwipedOrTapped() = runTest {
         val p = Port()
         assertEquals("unlocked", DeviceAccess(p, Store(), 10, 30).unlock().status)
