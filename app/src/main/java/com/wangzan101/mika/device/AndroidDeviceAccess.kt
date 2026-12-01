@@ -134,7 +134,14 @@ internal class AndroidDeviceAccessPort(context: Context, private val helper: () 
         val pinPads = mutableListOf<CredentialTarget>()
         val diagnostics = mutableListOf<String>()
         var passwordNodes = 0
-        val windows = service.windowsOn(Display.DEFAULT_DISPLAY)
+        val directWindows = service.windowsOn(Display.DEFAULT_DISPLAY)
+        val windows = if (directWindows.isNotEmpty()) directWindows else {
+            val fallback = service.windows.orEmpty().filter {
+                it.displayId == Display.DEFAULT_DISPLAY || it.root?.packageName?.toString() == SYSTEM_UI
+            }
+            diagnostics += "fallback_windows=${fallback.size}"
+            fallback
+        }
         diagnostics += "display_windows=${windows.size}"
         windows.take(MAX_WINDOW_DIAGNOSTICS).forEachIndexed { index, window ->
             diagnostics += KeyguardDiagnostics.windowInfo(index, window.type, window.root?.packageName,
@@ -144,6 +151,7 @@ internal class AndroidDeviceAccessPort(context: Context, private val helper: () 
             w.root?.takeIf { it.packageName?.toString() == SYSTEM_UI }?.let { w to it }
         }
         diagnostics += "systemui_windows=${systemUi.size}"
+        var hasEditableTextPassword = false
         for ((windowIndex, pair) in systemUi.withIndex()) {
             val (window, root) = pair
             val digits = mutableSetOf<Char>()
@@ -178,6 +186,7 @@ internal class AndroidDeviceAccessPort(context: Context, private val helper: () 
                 val cls = n.inputType and InputType.TYPE_MASK_CLASS
                 val numeric = cls == InputType.TYPE_CLASS_NUMBER
                 val untyped = n.inputType == InputType.TYPE_NULL
+                if (n.isEditable && !numeric && !(untyped && pad)) hasEditableTextPassword = true
                 val kind = CredentialKind.entries.singleOrNull { kind ->
                     KeyguardFields.matches(kind, n.viewIdResourceName.orEmpty(), n.className?.toString().orEmpty(), n.isPassword,
                         n.isEditable, numeric = numeric, untyped = untyped, digitPad = pad)
@@ -190,8 +199,12 @@ internal class AndroidDeviceAccessPort(context: Context, private val helper: () 
             }
             if (pinLayout) pinPads += CredentialTarget(null, window, CredentialKind.Pin)
         }
-        // 有密码节点时沿用原路径,即使它无法识别也不猜测;没有时才考虑纯数字 PIN 页。
-        val targets = if (passwordNodes == 0) pinPads else fields
+        // 优先匹配精确凭据节点;若仅有不可编辑的厂商 PIN 显示框且已验证标准 3×4 数字键盘，同样允许通过数字键盘输入。
+        val targets = when {
+            fields.isNotEmpty() -> fields
+            pinPads.isNotEmpty() && !hasEditableTextPassword -> pinPads
+            else -> if (passwordNodes == 0) pinPads else fields
+        }
         return CredentialScan(targets, diagnostics.take(MAX_DIAGNOSTICS))
     }
 

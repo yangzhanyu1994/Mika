@@ -48,4 +48,26 @@ class KeyguardDiagnosticsTest {
         assertFalse("user text" in redacted)
         assertFalse('\n' in redacted)
     }
+
+    @Test fun failureExplanationsCoverUnsupportedAndOtherStates() {
+        val noSysUi = KeyguardDiagnostics.explainFailure(
+            "unsupported_keyguard",
+            diagnostics = listOf("display_windows=1", "systemui_windows=0"),
+        )!!
+        assertTrue("SystemUI" in noSysUi)
+        assertTrue("systemui_windows=0" in noSysUi)
+
+        val noPad = KeyguardDiagnostics.explainFailure(
+            "unsupported_keyguard",
+            diagnostics = listOf("window[index=0,focused=true,password_nodes=0,digits=0,pad_keys=0,pin_layout=false]"),
+        )!!
+        assertTrue("息屏/生物识别引导页" in noPad)
+
+        val mismatch = KeyguardDiagnostics.explainFailure(
+            "credential_kind_mismatch",
+            storedKind = CredentialKind.Password,
+            detectedKind = CredentialKind.Pin,
+        )!!
+        assertTrue("密码" in mismatch && "数字 PIN" in mismatch)
+    }
 }

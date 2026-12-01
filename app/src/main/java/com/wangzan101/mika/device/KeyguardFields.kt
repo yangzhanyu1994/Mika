@@ -15,7 +15,8 @@ internal object KeyguardFields {
         val pinView = id == "com.android.systemui:id/pinEntry" && className == "com.android.keyguard.PasswordTextView"
         val pinField = numeric || untyped && digitPad
         return when (kind) {
-            CredentialKind.Pin -> pinView || editable && pinField
+            // 部分厂商（如三星 One UI）PIN 顶部展示框为不可编辑自定义视图；同窗口已验证存在完整 0-9 数字键盘时按 PIN 放行。
+            CredentialKind.Pin -> pinView || (editable && pinField) || (!editable && digitPad)
             CredentialKind.Password -> editable && !pinField
         }
     }

@@ -872,6 +872,7 @@ class TaskRun(
             val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer, localUnlockEnabled = { app.deviceAccess.settings.localEnabled }) { peer ->
                 app.wechat.store.canUnlock(peer)
             }
+            var lastUnlockDetail: String? = null
             val taskGate = TaskGate(states.locked, shellUp,
                 refreshLocked = states::refresh,
                 unattendedUnlock = unlockAuthorized?.let { authorized ->
@@ -880,9 +881,11 @@ class TaskRun(
                         // The local path must have accessibility available to restore the lock afterward.
                         if (local && ScreenAccessibility.instance.value == null) {
                             states.refresh()
+                            lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("accessibility_unavailable")
                             "accessibility_unavailable"
                         } else if (local && !service.startLocalUnlockGuard()) {
                             states.refresh()
+                            lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("notification_unavailable")
                             "notification_unavailable"
                         } else {
                             val result = try {
@@ -901,7 +904,20 @@ class TaskRun(
                                 if (result.status == "unlocked") service.notifyLocalRelockFailed()
                                 else service.clearLocalUnlockGuardIfSafe()
                             }
-                            Log.i(TAG, "${provenance.origin} unlock finished: ${result.status}")
+                            lastUnlockDetail = if (result.status != "unlocked") {
+                                com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure(
+                                    result.status,
+                                    result.storedKind,
+                                    result.detectedKind,
+                                    result.keyguardDiagnostics,
+                                )
+                            } else null
+                            if (result.status != "unlocked") {
+                                lastUnlockDetail?.let { detail ->
+                                    record?.event(RunEvent.State(System.currentTimeMillis(), "unlock_failed", "${result.status}: $detail"))
+                                }
+                            }
+                            Log.i(TAG, "${provenance.origin} unlock finished: ${result.status} diag=${result.keyguardDiagnostics.joinToString()}")
                             result.status
                         }
                     }
@@ -917,6 +933,7 @@ class TaskRun(
                         else -> R.string.trigger_unlock_failed
                     })
                 },
+                unlockFailureDetail = { lastUnlockDetail },
             ) {
                 val s = phone?.screen
                 val t = s?.target?.value
