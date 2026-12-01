@@ -76,6 +76,19 @@ class MemoryCapturePolicyTest {
         assertTrue(store.items.value.isEmpty())
     }
 
+    @Test fun explicitLocalPreferenceIsAvailableToRelevantRecall() {
+        val quote = "记住我喜欢包菜"
+        val store = memStore()
+        val content = requireNotNull(MemoryCapturePolicy.explicitlyRequestedPreference(quote))
+        val source = MemorySource("user_said", quote, "chat", 1, "Chat", "event")
+        assertTrue(store.captureExplicitPreference(content, source))
+        assertTrue(store.captureExplicitPreference(content, source))
+        val item = store.items.value.single()
+        assertEquals(MemoryStatus.active, item.status)
+        val recall = MemoryContext.build(store.items.value, "包菜怎么做", null)
+        assertEquals(listOf(item.id), recall.usedIds)
+    }
+
     @Test fun oldSerializedMemoryHasSafeDefaults() {
         val item = Json.decodeFromString(
             MemoryItem.serializer(),

@@ -176,7 +176,10 @@ class MemoryStore(
         }
         if (existing != null) return true
         val value = MemoryCapturePolicy.score(MemoryKind.preference, source.quote.orEmpty())
-        return add(MemoryKind.preference, content, emptyList(), source, valueScore = value).isSuccess
+        return add(
+            MemoryKind.preference, content, listOfNotNull(MemoryCapturePolicy.preferenceKeyword(content)),
+            source, valueScore = value,
+        ).isSuccess
     }
 
     fun blockCapture(id: String): Boolean = synchronized(lock) {

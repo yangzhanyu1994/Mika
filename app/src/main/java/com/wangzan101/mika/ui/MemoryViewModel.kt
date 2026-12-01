@@ -211,7 +211,7 @@ class MemoryViewModel(
         val reason = when {
             m.source.type == "manual" -> R.string.memory_manual
             m.evidence.isNotEmpty() -> R.string.memory_reason_repeated
-            (m.valueScore ?: 0) >= 90 -> R.string.memory_reason_explicit
+            (m.valueScore ?: 0) >= com.wangzan101.mika.core.memory.MemoryCapturePolicy.ACTIVE_SCORE -> R.string.memory_reason_explicit
             m.valueScore != null -> R.string.memory_reason_reusable
             else -> null
         }

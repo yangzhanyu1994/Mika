@@ -108,7 +108,11 @@ class MemoryExtractor(private val model: ChatModel) {
                 val value = if (automatic) messages.minOf { MemoryCapturePolicy.score(t.kind, it) } else null
                 if (automatic && ((value ?: 0) < MemoryCapturePolicy.CANDIDATE_SCORE || messages.none(MemoryCapturePolicy::correction) ||
                         origin.atMs < t.source.atMs || t.source.eventId == origin.eventId || t.pinned && t.source.type == "manual")) return null
-                store.update(t.id, content, keywords.takeIf { it.isNotEmpty() }, origin, relations.takeIf { it.isNotEmpty() } ?: emptyList<MemoryRelation>().takeIf { automatic }, value, t).getOrNull()
+                store.update(
+                    t.id, content, keywords.takeIf { it.isNotEmpty() }, origin,
+                    relations.takeIf { it.isNotEmpty() } ?: emptyList<MemoryRelation>().takeIf { automatic },
+                    value, t, promoteCandidate = value != null && value >= MemoryCapturePolicy.ACTIVE_SCORE,
+                ).getOrNull()
             }
             "forget" -> {
                 val t = target ?: return null

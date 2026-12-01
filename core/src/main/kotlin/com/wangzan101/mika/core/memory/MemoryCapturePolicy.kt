@@ -23,6 +23,11 @@ object MemoryCapturePolicy {
         """^(?:请)?记住[：:，, ]*(我(?:一直|平时|通常)?(?:喜欢|偏好|不吃|不喝)[^。！？!?.]{2,150})[。！!]?$""",
     )
 
+    private val preferenceTopic = Regex("(?:喜欢|偏好|不吃|不喝)(.+)$")
+
+    internal fun preferenceKeyword(content: String): String? =
+        preferenceTopic.find(content)?.groupValues?.get(1)?.trim()?.takeIf { it.length in 2..30 }
+
     /** A small local path for unambiguous, explicit preferences. Other statements use the worker. */
     fun explicitlyRequestedPreference(text: String): String? {
         if (!accepts(text) || temporary.containsMatchIn(text)) return null

@@ -1668,6 +1668,7 @@ class TaskRun(
     private suspend fun rememberTask(end: TaskState, outcome: RunOutcome?) {
         val runId = _runId.value ?: return
         if (noticeTainted || kit?.agent?.carriedObserved == true) return
+        if (kit?.utterances?.all.orEmpty().any { !MemoryCapturePolicy.accepts(it) }) return
         val memorySwitches = memoryRuntime.settings().switches.value
         if (!memorySwitches.useMemory || !memorySwitches.rememberTasks || !MemoryCapturePolicy.accepts(goal)) return
         val events = withContext(Dispatchers.IO) { runCatching { kit?.runStore?.events(runId) }.getOrNull() } ?: return
