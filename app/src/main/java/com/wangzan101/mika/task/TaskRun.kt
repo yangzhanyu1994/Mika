@@ -1621,7 +1621,7 @@ class TaskRun(
     @Volatile private var noticeTainted = false
 
     suspend fun learnAfter(end: TaskState, outcome: RunOutcome?, conversations: ConversationStore) {
-        rememberTask()
+        rememberTask(end, outcome)
         val k = kit ?: return
         val runId = _runId.value
         val learning = RunLearning(
@@ -1658,12 +1658,8 @@ class TaskRun(
         }
     }
 
-    /**
-     * 任务结束之后:按这次运行的事件记一条跨会话摘要(不拖慢交付,失败不影响任务结局)。
-     * 读过通知的任务照样记,但结论里不留回答的文字(见 [com.wangzan101.mika.core.proactive.NoticeRuns])。
-     * 开关关着、没有运行编号、没读到事件、没什么可记的都不记。
-     */
-    private suspend fun rememberTask() {
+    /** Keep verified paths and failed-run lessons separate in the encrypted task history. */
+    private suspend fun rememberTask(end: TaskState, outcome: RunOutcome?) {
         val runId = _runId.value ?: return
         if (noticeTainted || kit?.agent?.carriedObserved == true) return
         val memorySwitches = memoryRuntime.settings().switches.value
@@ -1674,17 +1670,22 @@ class TaskRun(
         val recorded = TaskMemoryRecorder.record(goal, events, System.currentTimeMillis(), runId, labels::label) {
             ConfirmationNotifier.appLabel(service, it)
         } ?: return
-        // 读过通知的(调过 notices_read,或这段对话里有通知提醒):结论只留结局,不留回答的字
-        val task = com.wangzan101.mika.core.proactive.NoticeRuns.summary(recorded, events, noticeTurnInContext = noticeTainted)
-            .let { summary ->
-                summary.copy(
-                    conclusion = TaskMemoryRecorder.outcome(events),
-                    steps = summary.steps.filter { MemoryCapturePolicy.accepts(it.label) }
-                        .map { it.copy(detail = "") },
-                    sourceRunId = runId,
-                    sourceConversationId = conversationId,
-                )
-            }
+        val experience = when {
+            outcome == RunOutcome.Done -> com.wangzan101.mika.core.memory.TaskExperience.verified
+            end is TaskState.Failed || outcome == RunOutcome.Partial || outcome == RunOutcome.NotPossible ->
+                com.wangzan101.mika.core.memory.TaskExperience.lesson
+            end is TaskState.Succeeded -> com.wangzan101.mika.core.memory.TaskExperience.unverified
+            else -> return
+        }
+        val task = recorded.copy(
+            conclusion = TaskMemoryRecorder.outcome(events),
+            steps = if (experience == com.wangzan101.mika.core.memory.TaskExperience.verified)
+                recorded.steps.filter { MemoryCapturePolicy.accepts(it.label) }.map { it.copy(detail = "") }
+            else emptyList(),
+            sourceRunId = runId,
+            sourceConversationId = conversationId,
+            experience = experience,
+        )
         withContext(Dispatchers.IO) {
             runCatching {
                 val settings = memoryRuntime.settings().switches.value

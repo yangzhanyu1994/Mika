@@ -17,6 +17,8 @@ sealed interface Change {
 interface MemoryPersistence {
     fun load(): List<MemoryItem>
     fun save(items: List<MemoryItem>)
+    fun captureExclusions(): Set<String> = emptySet()
+    fun saveCaptureExclusions(exclusions: Set<String>) = Unit
 }
 
 /** [code]:`sensitive`|`too_long`|`memory_full`|`not_found`|`duplicate_id`|`unavailable`(记忆文件暂时读不出)。 */
@@ -71,6 +73,7 @@ class MemoryStore(
         val text = clean(content)
         val kws = cleanKeywords(keywords)
         val rels = cleanRelations(relations)
+        if (valueScore != null && excluded(text, source)) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, source, rels)?.let { return Result.failure(it) }
         if (_items.value.size >= limit) return Result.failure(MemoryRejected("memory_full"))
         val now = clock()
@@ -97,6 +100,7 @@ class MemoryStore(
         relations: List<MemoryRelation>? = null,
         valueScore: Int? = null,
         expected: MemoryItem? = null,
+        promoteCandidate: Boolean = false,
     ): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
@@ -107,12 +111,17 @@ class MemoryStore(
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
         val rels = relations?.let(::cleanRelations) ?: before.relations
+        if (valueScore != null && excluded(text, src)) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, src, rels)?.let { return Result.failure(it) }
         val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
         val item = before.copy(
             content = text, keywords = kws, source = src, updatedAt = clock(),
             replaces = if (text != before.content) before.content else before.replaces,
-            status = if (reapprove) MemoryStatus.pending else before.status,
+            status = when {
+                reapprove -> MemoryStatus.pending
+                promoteCandidate && before.kind == MemoryKind.preference -> MemoryStatus.active
+                else -> before.status
+            },
             relations = rels,
             valueScore = valueScore ?: before.valueScore,
             evidence = if (text != before.content) emptyList() else if (source == null) before.evidence
@@ -128,6 +137,9 @@ class MemoryStore(
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
         if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
+        val keys = exclusionKeys(before.content, before.source) +
+            before.evidence.flatMap { exclusionKeys(before.content, it) }
+        persistence.saveCaptureExclusions(persistence.captureExclusions() + keys)
         commit(_items.value.filter { it.id != id })
         Result.success(remember { Change.Forgot(before, it) })
     }
@@ -155,25 +167,42 @@ class MemoryStore(
         true
     }
 
-    /** Expire only unused inferred candidates. Explicit requests and approvals are retained. */
+    /** Consolidate equivalent inferred candidates and expire unused low-value candidates. */
     fun dream(now: Long): Set<String> = synchronized(lock) {
         if (!reloadIfNeeded()) return emptySet()
-        val expired = _items.value.filter {
+        val candidates = _items.value.filter {
             it.status == MemoryStatus.pending && !it.pinned && it.useCount == 0 &&
-                it.source.eventId != null && (it.valueScore ?: 100) in 0..69 &&
-                now - it.updatedAt >= 30L * 24 * 60 * 60 * 1000
-        }.mapTo(mutableSetOf()) { it.id }
-        if (expired.isNotEmpty()) {
-            commit(_items.value.filterNot { it.id in expired })
+                it.source.eventId != null && (it.valueScore ?: 100) in 0..69
+        }
+        val removed = candidates.filter { now - it.updatedAt >= 30L * 24 * 60 * 60 * 1000 }
+            .mapTo(mutableSetOf()) { it.id }
+        val revised = mutableMapOf<String, MemoryItem>()
+        val matching = candidates.filterNot { it.id in removed }.groupBy {
+            it.kind to MemoryCapturePolicy.normalize(it.content)
+        }
+        for (group in matching.values.filter { it.size > 1 }) {
+            val newest = group.maxBy { it.updatedAt }
+            val copies = group.filter { it.id != newest.id }
+            val sources = (group.flatMap { it.evidence + it.source }).distinct().filter { it != newest.source }
+            revised[newest.id] = newest.copy(
+                keywords = group.flatMap { it.keywords }.distinct().take(MAX_KEYWORDS),
+                relations = group.flatMap { it.relations }.distinct().take(MAX_RELATIONS),
+                evidence = sources.sortedBy { it.atMs }.takeLast(4),
+            )
+            removed += copies.map { it.id }
+        }
+        if (removed.isNotEmpty()) {
+            commit(_items.value.filterNot { it.id in removed }.map { revised[it.id] ?: it })
+            val changed = removed + revised.keys
             undos.entries.removeAll { (_, change) ->
                 when (change) {
-                    is Change.Added -> change.item.id in expired
-                    is Change.Updated -> change.item.id in expired
-                    is Change.Forgot -> change.before.id in expired
+                    is Change.Added -> change.item.id in changed
+                    is Change.Updated -> change.item.id in changed
+                    is Change.Forgot -> change.before.id in changed
                 }
             }
         }
-        expired
+        removed
     }
 
     fun approve(id: String): Boolean = synchronized(lock) {
@@ -234,6 +263,14 @@ class MemoryStore(
             if (sub.isEmpty() || pred.isEmpty() || tgt.isEmpty()) null
             else MemoryRelation(sub, pred, tgt, subType, tgtType)
         }.distinct().take(MAX_RELATIONS)
+
+    private fun excluded(text: String, source: MemorySource): Boolean {
+        val exclusions = persistence.captureExclusions()
+        return exclusionKeys(text, source).any { it in exclusions }
+    }
+
+    private fun exclusionKeys(text: String, source: MemorySource): Set<String> =
+        listOfNotNull(text, source.quote).mapTo(mutableSetOf(), MemoryCapturePolicy::fingerprint)
 
     private fun commit(next: List<MemoryItem>) {
         // 兜底:任何写入都不能在没读到原文件时发生

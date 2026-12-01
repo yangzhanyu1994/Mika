@@ -26,6 +26,13 @@ object MemoryCapturePolicy {
         }
     }
 
+    internal fun normalize(text: String): String =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)
+            .filterNot { it.isWhitespace() }.trimEnd('。', '.', '！', '!', '，', ',').lowercase()
+
+    internal fun fingerprint(text: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(normalize(text).encodeToByteArray()).joinToString("") { "%02x".format(it) }
+
     fun correction(quote: String): Boolean =
         explicit.containsMatchIn(quote) || CORRECTION.containsMatchIn(quote)
 

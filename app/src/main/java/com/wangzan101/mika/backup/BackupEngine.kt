@@ -86,6 +86,7 @@ class BackupEngine(
         "settings/mcp-server-secrets.bin" to "mika-mcp-servers",
         "settings/decision-model.bin" to "mika-decision-key",
         "memory/memory.bin" to "mika-memory",
+        "memory/capture-exclusions.bin" to "mika-memory",
         "memory/profile.bin" to "mika-memory",
         "memory/task_memory/task_memory.bin" to "mika-memory",
         "proactive/topics.bin" to "mika-proactive-topics",

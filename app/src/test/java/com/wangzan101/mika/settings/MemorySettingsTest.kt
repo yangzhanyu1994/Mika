@@ -1,5 +1,6 @@
 package com.wangzan101.mika.settings
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,5 +35,18 @@ class MemorySettingsTest {
         val settings = MemorySettings(file)
         settings.update { it.copy(rememberTasks = false) }
         assertFalse(MemorySettings(file).switches.value.rememberTasks)
+    }
+    @Test fun cloudConsentRequiresOptInAndOldBatchesStayInvalidAfterReenable() {
+        val file = File(tmp.root, "memory.json")
+        file.writeText("""{"useMemory":true,"autoRemember":true}""")
+        val settings = MemorySettings(file)
+        assertFalse(settings.switches.value.cloudExtraction)
+        settings.update { it.copy(cloudExtraction = true) }
+        val first = settings.switches.value.captureGeneration
+        settings.update { it.copy(cloudExtraction = false) }
+        settings.update { it.copy(cloudExtraction = true) }
+        val restored = MemorySettings(file).switches.value
+        assertTrue(restored.cloudExtraction)
+        assertEquals(first + 2, restored.captureGeneration)
     }
 }

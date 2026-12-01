@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.memory
 
 import com.wangzan101.mika.core.agent.FakeModel
+import com.wangzan101.mika.core.agent.TokenEstimate
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.StopReason
@@ -46,6 +47,33 @@ class MemoryCapturePolicyTest {
         val approved = store.add(MemoryKind.fact, "用户住在北京", emptyList(), source, valueScore = 70).getOrThrow().item
         assertEquals(setOf(candidate.id), store.dream(candidate.updatedAt + 31L * 24 * 60 * 60 * 1000))
         assertEquals(listOf(approved), store.items.value)
+    }
+
+    @Test fun recallFixtureRejectsUnrelatedAndUnapprovedMemoriesWithinBudget() {
+        val known = mem("用户吃包菜喜欢清炒", keywords = listOf("包菜"))
+        val tentative = mem("用户吃包菜要加糖", keywords = listOf("包菜"), status = MemoryStatus.pending)
+        val irrelevant = mem("用户喜欢爬山", keywords = listOf("爬山"))
+        val cases = mapOf(
+            "给我推荐包菜做法" to listOf(known.id),
+            "去哪里爬山" to listOf(irrelevant.id),
+            "解释钟摆原理" to emptyList(),
+        )
+        cases.forEach { (query, expected) ->
+            val block = MemoryContext.build(listOf(known, tentative, irrelevant), query, null)
+            assertEquals(query, expected, block.usedIds)
+            assertTrue(TokenEstimate.of(block.message.orEmpty()) <= MemoryContext.MAX_TOKENS)
+        }
+    }
+
+    @Test fun temporaryParametersCannotHideBehindShortQuotes() = runBlocking {
+        val response = """{"ops":[{"op":"add","kind":"preference","content":"用户喜欢多加糖","quote":"多加糖"}]}"""
+        val store = memStore()
+        val result = MemoryExtractor(FakeModel(ModelReply(listOf(Part.Text(response)), StopReason.EndTurn, null)))
+            .extract(listOf("这次多加糖"), emptyList(), store, automatic = true) { quote ->
+                MemorySource("user_said", quote, "test", 1, "Chat", "test-event")
+            }
+        assertTrue(result.isEmpty())
+        assertTrue(store.items.value.isEmpty())
     }
 
     @Test fun oldSerializedMemoryHasSafeDefaults() {

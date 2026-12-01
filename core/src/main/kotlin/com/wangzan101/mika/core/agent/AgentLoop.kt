@@ -403,6 +403,7 @@ class AgentLoop(
         val screen: UserScreenTurns.Rendered?,
         val context: Message?,
         val memoryMessage: String?,
+        val memoryEntities: List<String> = emptyList(),
     )
 
     private suspend fun prepareOpening(raw: String, rawPrior: List<Turn>): LoopOpening {
@@ -442,7 +443,13 @@ class AgentLoop(
             memory?.markUsed(block.usedIds)
             emit(RunEvent.MemoryUsed(now(), block.usedIds))
         }
-        return LoopOpening(task, priorTurns, opening, context, block?.message)
+        val entities = memory?.items?.value.orEmpty().asSequence()
+            .filter { it.id in usedMemory && it.valueScore != null && it.status == com.wangzan101.mika.core.memory.MemoryStatus.active }
+            .flatMap { it.relations.asSequence() }
+            .flatMap { sequenceOf(it.subject, it.target) }
+            .filterNot(com.wangzan101.mika.core.memory.PersonalKnowledgeGraph::isSelfEntity)
+            .distinct().take(6).toList()
+        return LoopOpening(task, priorTurns, opening, context, block?.message, entities)
     }
 
     private data class LoopHistory(val messages: MutableList<Message>, val labels: Map<String, String>)
@@ -451,7 +458,7 @@ class AgentLoop(
         val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         val labels = installed.toMap()
         val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
-        val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task) else null
+        val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task, opening.memoryEntities) else null
         val start = ctx.start(
             opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
                 // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)

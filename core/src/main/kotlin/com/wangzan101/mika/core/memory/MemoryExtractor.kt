@@ -90,12 +90,10 @@ class MemoryExtractor(private val model: ChatModel) {
                     if (automatic && (existing.source.type == "manual" || origin.atMs < existing.source.atMs ||
                             existing.source.eventId == origin.eventId || existing.evidence.any { it.eventId == origin.eventId })) return null
                     val reinforced = value?.let { (it + 10).coerceAtMost(100) }
-                    val change = store.update(existing.id, content, mergedKeywords, origin, mergedRelations, reinforced, existing).getOrNull()
-                    if (change != null && automatic && kind == MemoryKind.preference &&
-                        existing.source.eventId != null && existing.source.eventId != origin.eventId &&
-                        store.approve(existing.id)) {
-                        change.copy(item = store.items.value.first { it.id == existing.id })
-                    } else change
+                    store.update(
+                        existing.id, content, mergedKeywords, origin, mergedRelations, reinforced, existing,
+                        promoteCandidate = automatic && existing.source.eventId != null && existing.source.eventId != origin.eventId,
+                    ).getOrNull()
                 } else {
                     store.add(kind, content, keywords, origin, relations, value, value != null && value < 70).getOrNull()
                 }
@@ -139,13 +137,10 @@ class MemoryExtractor(private val model: ChatModel) {
     }
 
     private fun findDuplicate(items: List<MemoryItem>, kind: MemoryKind, content: String): MemoryItem? {
-        val norm = normalizeForDedup(content)
+        val norm = MemoryCapturePolicy.normalize(content)
         if (norm.isEmpty()) return null
-        return items.firstOrNull { it.kind == kind && normalizeForDedup(it.content) == norm }
+        return items.firstOrNull { it.kind == kind && MemoryCapturePolicy.normalize(it.content) == norm }
     }
-
-    private fun normalizeForDedup(s: String): String =
-        s.trim().replace(Regex("\\s+"), "").trimEnd('。', '.', '！', '!', '，', ',').lowercase()
 
     private fun request(utterances: List<String>, labels: Map<String, MemoryItem>) = buildString {
         appendLine("用户本次说的话:")

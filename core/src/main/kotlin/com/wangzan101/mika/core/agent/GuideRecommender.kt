@@ -27,9 +27,14 @@ internal object GuideRecommender {
     fun line(info: GuideInfo) = "- ${id(info)}(${info.display}):${info.description}"
 
     /** 知识与技能各列在自己的标题下;两样都没有为 null。个人技能只有在用和试用的(见 [GuideCatalog.items])。 */
-    fun index(catalog: GuideCatalog, task: String): String? {
+    fun index(catalog: GuideCatalog, task: String, memoryEntities: List<String> = emptyList()): String? {
         val knowledge = catalog.find(task, limit = RECOMMEND_COUNT, minScore = RECOMMEND_MIN_SCORE).filter { it.kind in KNOWLEDGE_KINDS }
-        val skills = catalog.items.filter { it.kind in SKILL_KINDS }.sortedWith(compareBy({ it.kind != KnowledgeIndex.SKILL }, { it.name }))
+        val linked = memoryEntities.asSequence().mapNotNull { entity ->
+            catalog.find(entity, kind = PERSONAL_KIND, limit = 1, minScore = RECOMMEND_MIN_SCORE).firstOrNull()?.name
+        }.distinct().take(3).toSet()
+        val skills = catalog.items.filter { it.kind in SKILL_KINDS }.sortedWith(
+            compareBy({ it.kind != PERSONAL_KIND || it.name !in linked }, { it.kind != KnowledgeIndex.SKILL }, { it.name }),
+        )
         return listOf(KNOWLEDGE_INDEX_HEADER to knowledge, SKILL_INDEX_HEADER to skills).filter { it.second.isNotEmpty() }
             .takeIf { it.isNotEmpty() }
             ?.joinToString("\n") { (header, items) -> header + "\n" + items.joinToString("\n", transform = ::line) }
