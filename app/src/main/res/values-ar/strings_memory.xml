@@ -97,4 +97,7 @@
     <string name="market_add">إضافة للمراجعة</string>
     <string name="market_network_error">تعذر التنزيل. تحقق من المستودع والاتصال ثم حاول مجدداً.</string>
     <string name="market_invalid">المحتوى غير صالح أو تغير. أعد فتح السوق لتحديث القائمة.</string>
+    <string name="memory_cloud_extract">استخراج الذكريات سحابيًا</string>
+    <string name="memory_cloud_extract_sub">يرسل رسائل المستخدم المؤهلة والذكريات ذات الصلة إلى النموذج المُعد لاستخراج ذكريات طويلة الأمد. معطل افتراضيًا.</string>
+    <string name="memory_value_score">قيمة الذاكرة %1$d/100</string>
 </resources>

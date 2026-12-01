@@ -97,4 +97,7 @@
     <string name="market_add">검토 목록에 추가</string>
     <string name="market_network_error">다운로드할 수 없습니다. 저장소와 네트워크를 확인하세요.</string>
     <string name="market_invalid">내용이 잘못되었거나 변경되었습니다. 마켓을 다시 여세요.</string>
+    <string name="memory_cloud_extract">클라우드 메모리 추출</string>
+    <string name="memory_cloud_extract_sub">조건에 맞는 사용자 메시지와 관련 메모리를 설정된 모델로 보내 장기 메모리를 추출합니다. 기본값은 꺼짐입니다.</string>
+    <string name="memory_value_score">메모리 가치 %1$d/100</string>
 </resources>

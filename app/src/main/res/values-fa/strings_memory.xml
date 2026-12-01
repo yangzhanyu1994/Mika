@@ -97,4 +97,7 @@
     <string name="market_add">افزودن برای بررسی</string>
     <string name="market_network_error">بارگیری نشد. مخزن و اتصال را بررسی و دوباره تلاش کنید.</string>
     <string name="market_invalid">محتوا نامعتبر است یا تغییر کرده است. بازار را دوباره باز کنید.</string>
+    <string name="memory_cloud_extract">استخراج خاطره در ابر</string>
+    <string name="memory_cloud_extract_sub">پیام‌های واجد شرایط کاربر و خاطرات مرتبط را برای استخراج خاطرات ماندگار به مدل پیکربندی‌شده می‌فرستد. پیش‌فرض خاموش است.</string>
+    <string name="memory_value_score">ارزش خاطره %1$d/100</string>
 </resources>

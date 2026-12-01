@@ -195,6 +195,7 @@ fun MemoryScreen(
         GroupCard {
             SwitchRow(stringResource(R.string.memory_use), stringResource(R.string.memory_use_sub), ui.switches.useMemory, first = true) { on -> vm.setSwitches { it.copy(useMemory = on) } }
             SwitchRow(stringResource(R.string.memory_auto), stringResource(R.string.memory_auto_sub), ui.switches.autoRemember) { on -> vm.setSwitches { it.copy(autoRemember = on) } }
+            SwitchRow(stringResource(R.string.memory_cloud_extract), stringResource(R.string.memory_cloud_extract_sub), ui.switches.cloudExtraction) { on -> vm.setSwitches { it.copy(cloudExtraction = on) } }
             SwitchRow(stringResource(R.string.memory_learn), stringResource(R.string.memory_learn_sub), ui.switches.learnSkills) { on -> vm.setSwitches { it.copy(learnSkills = on) } }
             SwitchRow(stringResource(R.string.memory_tasks), stringResource(R.string.memory_tasks_sub), ui.switches.rememberTasks) { on -> vm.setSwitches { it.copy(rememberTasks = on) } }
         }
@@ -350,6 +351,8 @@ private fun MemoryRow(r: Row, first: Boolean, onClick: (() -> Unit)?) {
     val subtitle = listOfNotNull(
         relPart,
         (if (r.pinned) stringResource(R.string.memory_pinned_prefix) else "") + r.source,
+        r.valueScore?.let { stringResource(R.string.memory_value_score, it) },
+        r.evidence.takeIf { it.isNotEmpty() }?.joinToString("\n"),
         r.replaces?.let { stringResource(R.string.memory_was, it) },
     ).joinToString("\n")
     androidx.compose.foundation.layout.Box(Modifier.testTag("memory-row")) {

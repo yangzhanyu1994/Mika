@@ -17,6 +17,7 @@ data class MemorySource(
     val conversationId: String? = null,
     val atMs: Long,
     val channel: String? = null,
+    val eventId: String? = null,
 )
 
 @Suppress("EnumEntryName")
@@ -48,4 +49,6 @@ data class MemoryItem(
     val useCount: Int = 0,
     val replaces: String? = null,
     val relations: List<MemoryRelation> = emptyList(),
+    val valueScore: Int? = null,
+    val evidence: List<MemorySource> = emptyList(),
 )

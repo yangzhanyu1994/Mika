@@ -509,3 +509,7 @@ Thanks to everyone who has helped build Mika:
 ## License
 
 [Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [Third-party components](licenses/THIRD_PARTY_NOTICES.md)
+
+### 个人记忆
+
+采集、云端授权、后台维护与验证范围见 [Mika Personal Memory 2.0](docs/personal-memory-2.md)。

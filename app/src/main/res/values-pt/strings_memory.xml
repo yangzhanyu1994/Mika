@@ -97,4 +97,7 @@
     <string name="market_add">Adicionar para revisão</string>
     <string name="market_network_error">Não foi possível baixar. Verifique o repositório e a conexão.</string>
     <string name="market_invalid">O conteúdo é inválido ou mudou. Reabra o mercado para atualizar a lista.</string>
+    <string name="memory_cloud_extract">Extração de memórias na nuvem</string>
+    <string name="memory_cloud_extract_sub">Envia mensagens elegíveis e memórias relacionadas ao modelo configurado para extrair memórias duradouras. Desativado por padrão.</string>
+    <string name="memory_value_score">Valor da memória %1$d/100</string>
 </resources>

@@ -698,7 +698,7 @@ class TaskService : Service() {
                 // A storage failure skips sending but must still release this task's slot below.
                 prepareResult(run, end, deliveryId)
                 center.markResult(run, resultDescription(run, end).second, deliveryId, successful = end is TaskState.Succeeded)
-                RunLearning.launchAfter(MemoryRuntime.of(this@TaskService).scope + meter, {
+                RunLearning.launchAfter(MemoryRuntime.of(this@TaskService).scope + com.wangzan101.mika.memory.MemoryMaintenance.dispatcher + meter, {
                     delivered = notifyResult(run, end, deliveryId) == DeliveryState.Delivered
                     // 定时任务的结果当场按结局记(和以前一样),判下来没办成再改记;不靠服务一直在
                     if (delivered) run.triggerWindowKey?.let { key ->

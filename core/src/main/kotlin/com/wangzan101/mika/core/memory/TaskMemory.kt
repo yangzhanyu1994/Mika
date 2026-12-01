@@ -24,4 +24,6 @@ data class TaskMemory(
     val sites: List<String>,
     val createdAt: Long,
     val steps: List<TaskMemoryStep>,
+    val sourceRunId: String? = null,
+    val sourceConversationId: String? = null,
 )

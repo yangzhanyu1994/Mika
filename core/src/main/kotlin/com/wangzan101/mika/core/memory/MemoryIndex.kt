@@ -109,7 +109,10 @@ class MemoryIndex(private val items: List<MemoryItem>) {
         val expanded = PersonalKnowledgeGraph.expandScores(query, items, bm25, includePending)
         val itemById = eligible.associate { items[it].id to items[it] }
         return expanded.entries
-            .mapNotNull { (id, score) -> itemById[id]?.let { it to score } }
+            .mapNotNull { (id, score) -> itemById[id]?.let { item ->
+                val value = (item.valueScore ?: 70).coerceIn(0, 100)
+                item to score * (0.86 + value / 500.0 + item.useCount.coerceIn(0, 20) / 200.0)
+            } }
             .sortedByDescending { it.second }
             .take(limit)
     }

@@ -97,4 +97,7 @@
     <string name="market_add">Tambahkan untuk ditinjau</string>
     <string name="market_network_error">Gagal mengunduh. Periksa repositori dan jaringan, lalu coba lagi.</string>
     <string name="market_invalid">Konten tidak valid atau telah berubah. Buka kembali pasar untuk memuat ulang.</string>
+    <string name="memory_cloud_extract">Ekstraksi memori di cloud</string>
+    <string name="memory_cloud_extract_sub">Mengirim pesan pengguna yang memenuhi syarat dan memori terkait ke model yang dikonfigurasi untuk mengambil memori jangka panjang. Nonaktif secara default.</string>
+    <string name="memory_value_score">Nilai memori %1$d/100</string>
 </resources>

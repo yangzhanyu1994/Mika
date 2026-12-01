@@ -55,6 +55,8 @@ data class Row(
     val id: String, val kind: MemoryKind, val content: String, val keywords: List<String>, val source: String,
     val pinned: Boolean, val pending: Boolean, val replaces: String?,
     val relations: List<MemoryRelation> = emptyList(),
+    val valueScore: Int? = null,
+    val evidence: List<String> = emptyList(),
 )
 
 /** [clearStage]:0 没在清除,1 第一次确认,2 第二次确认。[message] 是一次性的提示(比如「这类信息我不会记」)。 */
@@ -189,7 +191,7 @@ class MemoryViewModel(
         if (query.isBlank()) items.sortedByDescending { it.updatedAt }
         else MemoryIndex(items).search(query, items.size.coerceAtLeast(1), includePending = true).map { it.first }
 
-    private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces, m.relations)
+    private fun row(m: MemoryItem) = Row(m.id, m.kind, m.content, m.keywords, sourceLine(m.source), m.pinned, m.status == MemoryStatus.pending, m.replaces, m.relations, m.valueScore, m.evidence.map(::sourceLine))
 
     private fun filterGraph(snapshot: KnowledgeGraphSnapshot, type: EntityType?): KnowledgeGraphSnapshot {
         if (type == null || snapshot.nodes.isEmpty()) return snapshot

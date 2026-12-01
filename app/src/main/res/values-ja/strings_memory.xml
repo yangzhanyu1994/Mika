@@ -97,4 +97,7 @@
     <string name="market_add">確認待ちに追加</string>
     <string name="market_network_error">ダウンロードできません。リポジトリと接続を確認してください。</string>
     <string name="market_invalid">内容が無効または更新されています。マーケットを開き直してください。</string>
+    <string name="memory_cloud_extract">クラウドで記憶を抽出</string>
+    <string name="memory_cloud_extract_sub">対象のユーザー発言と関連する記憶を設定済みのモデルに送信し、長期記憶を抽出します。初期設定はオフです。</string>
+    <string name="memory_value_score">記憶の価値 %1$d/100</string>
 </resources>

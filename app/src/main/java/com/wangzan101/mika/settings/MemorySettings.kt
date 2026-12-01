@@ -21,6 +21,8 @@ data class MemorySwitches(
     val learnSkills: Boolean = true,
     /** 任务结束时自动记一条跨会话摘要,供下次同类任务检索;关掉就既不记、也不提供检索工具。 */
     val rememberTasks: Boolean = true,
+    val cloudExtraction: Boolean = false,
+    val captureGeneration: Long = 0,
 )
 
 /**
@@ -32,11 +34,17 @@ class MemorySettings(private val file: File) {
     val switches: StateFlow<MemorySwitches> = _switches.asStateFlow()
 
     @Synchronized fun update(transform: (MemorySwitches) -> MemorySwitches) {
-        val next = transform(_switches.value)
+        val previous = _switches.value
+        val requested = transform(previous)
+        val invalidated = previous.useMemory != requested.useMemory ||
+            previous.autoRemember != requested.autoRemember || previous.cloudExtraction != requested.cloudExtraction
+        val next = requested.copy(captureGeneration = previous.captureGeneration + if (invalidated) 1 else 0)
         file.parentFile?.mkdirs()
         file.writeText(buildJsonObject {
             put("useMemory", next.useMemory); put("autoRemember", next.autoRemember); put("learnSkills", next.learnSkills)
             put("rememberTasks", next.rememberTasks)
+            put("cloudExtraction", next.cloudExtraction)
+            put("captureGeneration", next.captureGeneration)
             put(LEARN_DEFAULT_APPLIED, true)
         }.toString())
         _switches.value = next
@@ -49,7 +57,8 @@ class MemorySettings(private val file: File) {
         val upgraded = b(LEARN_DEFAULT_APPLIED, false)
         return MemorySwitches(b("useMemory", def.useMemory), b("autoRemember", def.autoRemember),
             if (upgraded) b("learnSkills", def.learnSkills) else def.learnSkills,
-            b("rememberTasks", def.rememberTasks))
+            b("rememberTasks", def.rememberTasks), b("cloudExtraction", def.cloudExtraction),
+            (o["captureGeneration"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0)
     }
 
     private companion object {

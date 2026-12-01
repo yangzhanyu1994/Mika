@@ -64,6 +64,8 @@ class MemoryStore(
         keywords: List<String>,
         source: MemorySource,
         relations: List<MemoryRelation> = emptyList(),
+        valueScore: Int? = null,
+        candidate: Boolean = false,
     ): Result<Change.Added> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val text = clean(content)
@@ -76,8 +78,8 @@ class MemoryStore(
         if (_items.value.any { it.id == id }) return Result.failure(MemoryRejected("duplicate_id"))
         val item = MemoryItem(
             id = id, kind = kind, content = text, keywords = kws, source = source,
-            status = if (kind == MemoryKind.procedure) MemoryStatus.pending else MemoryStatus.active,
-            createdAt = now, updatedAt = now, relations = rels,
+            status = if (kind == MemoryKind.procedure || candidate) MemoryStatus.pending else MemoryStatus.active,
+            createdAt = now, updatedAt = now, relations = rels, valueScore = valueScore,
         )
         commit(_items.value + item)
         Result.success(remember { Change.Added(item, it) })
@@ -93,11 +95,14 @@ class MemoryStore(
         keywords: List<String>?,
         source: MemorySource?,
         relations: List<MemoryRelation>? = null,
+        valueScore: Int? = null,
+        expected: MemoryItem? = null,
     ): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
+        if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
         val text = clean(content)
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
@@ -109,16 +114,20 @@ class MemoryStore(
             replaces = if (text != before.content) before.content else before.replaces,
             status = if (reapprove) MemoryStatus.pending else before.status,
             relations = rels,
+            valueScore = valueScore ?: before.valueScore,
+            evidence = if (text != before.content) emptyList() else if (source == null) before.evidence
+                else (before.evidence + before.source).distinct().takeLast(4),
         )
         commit(_items.value.map { if (it.id == id) item else it })
         Result.success(remember { Change.Updated(item, before, it) })
     }
 
-    fun forget(id: String): Result<Change.Forgot> = synchronized(lock) {
+    fun forget(id: String, expected: MemoryItem? = null): Result<Change.Forgot> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
+        if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
         commit(_items.value.filter { it.id != id })
         Result.success(remember { Change.Forgot(before, it) })
     }
@@ -144,6 +153,27 @@ class MemoryStore(
         commit(next)
         undos.remove(token)
         true
+    }
+
+    /** Expire only unused inferred candidates. Explicit requests and approvals are retained. */
+    fun dream(now: Long): Set<String> = synchronized(lock) {
+        if (!reloadIfNeeded()) return emptySet()
+        val expired = _items.value.filter {
+            it.status == MemoryStatus.pending && !it.pinned && it.useCount == 0 &&
+                it.source.eventId != null && (it.valueScore ?: 100) in 0..69 &&
+                now - it.updatedAt >= 30L * 24 * 60 * 60 * 1000
+        }.mapTo(mutableSetOf()) { it.id }
+        if (expired.isNotEmpty()) {
+            commit(_items.value.filterNot { it.id in expired })
+            undos.entries.removeAll { (_, change) ->
+                when (change) {
+                    is Change.Added -> change.item.id in expired
+                    is Change.Updated -> change.item.id in expired
+                    is Change.Forgot -> change.before.id in expired
+                }
+            }
+        }
+        expired
     }
 
     fun approve(id: String): Boolean = synchronized(lock) {

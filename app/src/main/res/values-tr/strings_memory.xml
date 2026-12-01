@@ -97,4 +97,7 @@
     <string name="market_add">İncelemeye ekle</string>
     <string name="market_network_error">İndirilemedi. Depoyu ve ağı kontrol edip tekrar deneyin.</string>
     <string name="market_invalid">Bu içerik geçersiz veya değişmiş. Kataloğu yenilemek için pazarı yeniden açın.</string>
+    <string name="memory_cloud_extract">Bulutta bellek çıkarımı</string>
+    <string name="memory_cloud_extract_sub">Kalıcı anıları belirlemek için uygun kullanıcı mesajlarını ve ilgili anıları yapılandırılmış modele gönderir. Varsayılan olarak kapalıdır.</string>
+    <string name="memory_value_score">Bellek değeri %1$d/100</string>
 </resources>

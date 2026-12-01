@@ -97,4 +97,7 @@
     <string name="market_add">加入待確認</string>
     <string name="market_network_error">下載失敗，請檢查儲存庫名稱和網路後重試。</string>
     <string name="market_invalid">內容格式有誤或已更新，請重新開啟市場以重新整理目錄。</string>
+    <string name="memory_cloud_extract">雲端記憶擷取</string>
+    <string name="memory_cloud_extract_sub">允許將符合條件的使用者原話及相關記憶傳送至已設定的模型，以擷取長期記憶。預設關閉。</string>
+    <string name="memory_value_score">記憶價值 %1$d/100</string>
 </resources>

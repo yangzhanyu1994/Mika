@@ -97,4 +97,7 @@
     <string name="market_add">Add to review</string>
     <string name="market_network_error">Could not download. Check the repository and network, then try again.</string>
     <string name="market_invalid">This content is invalid or has changed. Reopen the market to refresh the catalog.</string>
+    <string name="memory_cloud_extract">Cloud memory extraction</string>
+    <string name="memory_cloud_extract_sub">Send eligible user messages and related memories to your configured model to find lasting memories. Off by default.</string>
+    <string name="memory_value_score">Memory value %1$d/100</string>
 </resources>
