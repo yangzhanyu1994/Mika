@@ -15,8 +15,8 @@
     <string name="settings_during_work_sub">自律モード、操作ペース、ステップ上限、音声</string>
     <string name="settings_notif_sub">ポップアップ表示の変更はシステム設定で行います</string>
     <string name="settings_privacy">自分のデータ</string>
-    <string name="settings_memory_data">メモリとデータ</string>
-    <string name="settings_memory_sub">メモリ、スキル、保存した手順、ウェブサイトのログイン</string>
+    <string name="settings_memory_data">メモリ管理とナレッジグラフ</string>
+    <string name="settings_memory_sub">メモリ、ナレッジグラフ、スキル、保存した手順、ウェブサイトのログイン</string>
     <string name="settings_saved_data">保存したデータ</string>
     <string name="settings_web_logins">ウェブサイトのログイン</string>
     <plurals name="settings_count_sites">

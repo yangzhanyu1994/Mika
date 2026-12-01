@@ -108,4 +108,12 @@
     <string name="memory_reason_reusable">可能对后续聊天或任务有用</string>
     <string name="memory_block_capture">禁止再次采集</string>
     <string name="memory_capture_blocked">已禁止自动再次采集</string>
+    <string name="memory_stat_memories">长期记忆</string>
+    <string name="memory_stat_entities">知识实体</string>
+    <string name="memory_stat_candidates">待整理</string>
+    <string name="memory_graph_fullscreen">全屏</string>
+    <string name="memory_graph_exit_fullscreen">收起</string>
+    <string name="memory_graph_zoom_in">放大</string>
+    <string name="memory_graph_zoom_out">缩小</string>
+    <string name="memory_kind_all">全部</string>
 </resources>

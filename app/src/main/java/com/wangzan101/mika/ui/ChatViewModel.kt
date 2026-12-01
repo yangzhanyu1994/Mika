@@ -213,11 +213,11 @@ data class Exchange(
 )
 
 /**
- * 有运行记录可看的那次运行。通知提醒那一轮([NoticeTurn])是 Mika 直接写进对话的,没跑过任务,它的编号只是用来认它的:
- * 界面上「查看过程」、来源、重新开始都按这个给,那一轮就都没有(不然点进去只会说「记录已过期」)。
+ * 有运行记录可看的那次运行。通知提醒、中断通知或定时触发生成的合成编号只是用来认它的:
+ * 界面上「查看过程」、任务报告、操作回放都按这个给，合成编号直接忽略（避免点进去提示「记录已过期」）。
  * 认轮次、和存下的那份对上([ChatViewModel] 里按 [Exchange.runId])照旧用原来的编号。
  */
-val Exchange.recordedRun: String? get() = runId?.takeUnless { it.startsWith(NoticeTurn.RUN_PREFIX) }
+val Exchange.recordedRun: String? get() = runId?.takeUnless(com.wangzan101.mika.record.RunStore::isSyntheticRunId)
 
 /** 在跑时的一行进展:等你时说等什么;模型请求在途时只给中性状态;否则是这一步的话,没有就是最近做的事。 */
 fun liveLine(ex: Exchange): String? {

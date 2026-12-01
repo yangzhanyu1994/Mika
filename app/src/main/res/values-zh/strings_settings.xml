@@ -15,8 +15,8 @@
     <string name="settings_during_work_sub">自主模式、操作节奏、步数上限与声音</string>
     <string name="settings_notif_sub">什么时候弹出、去系统里改</string>
     <string name="settings_privacy">权限管理</string>
-    <string name="settings_memory_data">数据管理</string>
-    <string name="settings_memory_sub">记忆、技能、操作路线与网站登录</string>
+    <string name="settings_memory_data">记忆管理与知识图谱</string>
+    <string name="settings_memory_sub">记忆、知识图谱、技能、操作路线与网站登录</string>
     <string name="settings_saved_data">保存的数据</string>
     <string name="settings_web_logins">网站登录</string>
     <plurals name="settings_count_sites">

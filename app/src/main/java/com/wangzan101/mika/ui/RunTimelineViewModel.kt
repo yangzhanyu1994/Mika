@@ -101,7 +101,7 @@ class RunTimelineViewModel(
     private val alive: (runId: String) -> Boolean = { false },
 ) {
     fun load(): TimelineUi {
-        val summary = store.list().firstOrNull { it.id == runId }
+        val summary = store.summary(runId)
         val events = store.events(runId)
         if (summary == null && events.isEmpty()) return TimelineUi.Expired
         val started = events.filterIsInstance<RunEvent.TaskStarted>().firstOrNull()

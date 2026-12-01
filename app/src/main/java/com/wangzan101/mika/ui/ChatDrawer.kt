@@ -86,6 +86,7 @@ import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.ui.components.GlassBlurSupported
 import com.wangzan101.mika.ui.components.KeyboardDismissArea
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -93,9 +94,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -333,8 +338,11 @@ internal fun ChatDrawer(
         }
         if (canSearch && !selecting) DrawerSearchField(query, onQueryChange)
         if (!selecting && !searchActive && sections.running.isNotEmpty()) {
-            NavEntry(MikaIcons.Activity, trPlural(R.plurals.drawer_running_count, sections.running.size, sections.running.size),
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp), compact = true, onClick = onScreens)
+            RunningTasksBanner(
+                running = sections.running,
+                reduceMotion = reduceMotion,
+                onClick = onScreens,
+            )
         }
         val list = rememberLazyListState()
         LaunchedEffect(searchActive, selecting) { list.scrollToItem(0) }
@@ -627,6 +635,100 @@ private fun NavEntry(
             Text(trailing, Modifier.alpha(opacity), style = MikaType.Hint,
                 color = if (flashing) c.accent else c.ink3, maxLines = 1, softWrap = false)
         }
+    }
+}
+
+@Composable
+private fun RunningTasksBanner(
+    running: List<DrawerConversation>,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = MikaTheme.colors
+    val transition = if (reduceMotion) null else rememberInfiniteTransition(label = "drawer-running-banner")
+    val sweep = transition?.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "drawer-running-sweep",
+    )?.value ?: 0.5f
+    val pulse = transition?.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Restart),
+        label = "drawer-running-pulse",
+    )?.value ?: 0f
+
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(c.accentSoft.copy(alpha = 0.72f))
+            .drawWithContent {
+                drawContent()
+                val strokeW = 1.25.dp.toPx()
+                val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                if (reduceMotion) {
+                    drawRoundRect(
+                        color = c.accent.copy(alpha = 0.45f),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokeW),
+                    )
+                } else {
+                    val span = size.width + size.height
+                    val head = -span * 0.35f + sweep * span * 1.7f
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                c.accent.copy(alpha = 0.16f),
+                                c.accent.copy(alpha = 0.75f),
+                                c.accent.copy(alpha = 0.16f),
+                            ),
+                            start = Offset(head, 0f),
+                            end = Offset(head + size.width * 0.55f, size.height),
+                        ),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokeW),
+                    )
+                }
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("drawer-running-banner")
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            if (!reduceMotion) {
+                Box(
+                    Modifier
+                        .size((8f + pulse * 9f).dp)
+                        .alpha((1f - pulse) * 0.45f)
+                        .background(c.accent, CircleShape),
+                )
+            }
+            Box(Modifier.size(8.dp).background(c.accent, CircleShape))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                trPlural(R.plurals.drawer_running_count, running.size, running.size),
+                style = MikaType.BodyStrong,
+                color = c.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                running.first().title,
+                style = MikaType.Hint,
+                color = c.ink2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThinkingDots(reduceMotion = reduceMotion)
+        Icon(MikaIcons.Chevron, null, Modifier.size(14.dp), tint = c.accent.copy(alpha = 0.8f))
     }
 }
 

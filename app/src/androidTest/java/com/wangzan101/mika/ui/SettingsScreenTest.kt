@@ -87,7 +87,7 @@ class SettingsScreenTest {
     fun homeRowsOpenTheirPages() {
         val opened = mutableListOf<String>()
         home(opened = opened)
-        for (t in listOf("模型用量", "来电助理", "应用连接", "辅助功能", "通知设置", "应用权限", "悬浮窗口", "执行方式", "语言外观", "首页推荐", "数据管理", "网络诊断", "关于应用")) {
+        for (t in listOf("模型用量", "来电助理", "应用连接", "辅助功能", "通知设置", "应用权限", "悬浮窗口", "执行方式", "语言外观", "首页推荐", "记忆管理与知识图谱", "网络诊断", "关于应用")) {
             scrollTo(t)
             compose.onNodeWithText(t).performClick()
         }

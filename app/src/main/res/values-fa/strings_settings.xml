@@ -26,8 +26,8 @@
     <string name="settings_during_work_sub">حالت خودکار، سرعت، محدودیت مراحل و صدا</string>
     <string name="settings_notif_sub">زمان نمایش اعلان‌ها را در تنظیمات سیستم تغییر دهید</string>
     <string name="settings_privacy">داده‌های من</string>
-    <string name="settings_memory_data">حافظه و داده‌ها</string>
-    <string name="settings_memory_sub">خاطره‌ها، مهارت‌ها، مسیرهای ذخیره‌شده و ورود به وب‌سایت‌ها</string>
+    <string name="settings_memory_data">مدیریت حافظه و گراف دانش</string>
+    <string name="settings_memory_sub">خاطره‌ها، گراف دانش، مهارت‌ها، مسیرهای ذخیره‌شده و ورود به وب‌سایت‌ها</string>
     <string name="settings_saved_data">داده‌های ذخیره‌شده</string>
     <string name="settings_web_logins">ورود به وب‌سایت‌ها</string>
     <plurals name="settings_count_sites">

@@ -239,6 +239,7 @@ class RunRecoveryTest {
         val turns = rig.conversations.turns("thread-a")
         assertEquals(1, turns.size)
         assertEquals("failed", turns.single().status)
+        assertEquals(null, turns.single().runId)
         assertEquals("目标 a", turns.single().userText)
         assertEquals("任务中断了，可以重新发起。", turns.single().outcome)
     }
@@ -259,6 +260,7 @@ class RunRecoveryTest {
         rig.recovery.recover()
 
         val outcome = rig.conversations.turns("thread-a").single().outcome
+        assertEquals("detail-a", rig.conversations.turns("thread-a").single().runId)
         assertTrue(outcome, outcome.startsWith("任务中断了，可以重新发起。"))
         assertTrue(outcome, "已确认进度:已加日程 · 12/36 · 第 12 条" in outcome)
         assertEquals("任务中断了，可以重新发起。", rig.conversations.turns("thread-a").single().outcome.lineSequence().first())

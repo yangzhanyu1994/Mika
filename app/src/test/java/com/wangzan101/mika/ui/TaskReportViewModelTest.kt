@@ -108,4 +108,21 @@ class TaskReportViewModelTest {
         assertTrue(TaskReportViewModel.FRAME_DURATION_MS >= 2400)
     }
 
+    @Test fun interruptedRunWithoutTaskEndedStillLoadsPartialReportAndPlayback() {
+        val h = store.open("完成一半的日程任务")
+        h.event(RunEvent.TaskStarted(1, "完成一半的日程任务", "m"))
+        h.media(1, byteArrayOf(1))
+        h.media(2, byteArrayOf(2))
+        h.event(RunEvent.Activity(2, 1, "act", "phone_tap", "日历"))
+        h.event(RunEvent.TaskPlayback(3, 1, "phone_tap", "日历", 1, 2, PlaybackMark("tap", 500, 400)))
+        h.event(RunEvent.Criteria(4, listOf("已保存日程"), emptyList(), progress = RunEvent.Progress("已保存", 1, 2)))
+        h.close()
+
+        val report = TaskReportViewModel(store, h.runId).load()
+        assertNotNull(report)
+        assertEquals("没有结束", report!!.header.outcome)
+        assertTrue(report.answer.isNotBlank())
+        assertEquals(listOf(1, 2), report.frames.map { it.frame.screenshotId })
+    }
+
 }
