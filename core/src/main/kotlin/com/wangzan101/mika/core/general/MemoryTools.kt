@@ -4,6 +4,7 @@ import com.wangzan101.mika.core.observation.ObsKind
 import com.wangzan101.mika.core.observation.Observation
 import com.wangzan101.mika.core.memory.Change
 import com.wangzan101.mika.core.memory.EntityType
+import com.wangzan101.mika.core.memory.MemoryCapturePolicy
 import com.wangzan101.mika.core.memory.MemoryIndex
 import com.wangzan101.mika.core.memory.MemoryKind
 import com.wangzan101.mika.core.memory.MemoryRejected
@@ -143,7 +144,7 @@ internal object MemorySave : AgentTool {
             "relations" to relationsSchema("Optional, up to 5 knowledge-graph triples {subject, predicate, target, subjectType?, targetType?}."),
         ), listOf("kind", "content", "quote"))
 
-    override fun available(ctx: ToolContext) = memoryOn(ctx)
+    override fun available(ctx: ToolContext) = memoryOn(ctx) && ctx.config.runSpec?.provenance?.allowMemoryCapture != false
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val kind = a.str("kind")!!.let { k -> MemoryKind.entries.find { it.name == k } ?: throw ArgError("kind", "must be fact, preference or procedure") }
@@ -160,15 +161,18 @@ internal object MemorySave : AgentTool {
         val relations = parseToolRelations(a) { utterances.unsupportedMemorySpecifics(it, quote).isEmpty() }.getOrElse {
             return fail("content_not_from_user", Feedback["memory.content_not_from_user"], recoverable = false)
         } ?: emptyList()
+        if (!MemoryCapturePolicy.accepts(quote) || utterances.matchingCurrentMessages(quote).any { !MemoryCapturePolicy.accepts(it) }) {
+            return fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
+        }
         val store = ctx.config.memory!!
         val added = store.add(kind, content, keywords, MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(),
-            ctx.config.runSpec?.provenance?.origin?.name), relations)
+            ctx.config.runSpec?.provenance?.origin?.name), relations, honorExclusions = true)
         added.getOrNull()?.let(ctx::noteSaved)
         return added.fold(
             onSuccess = { c -> ok { put("id", c.item.id); put("kind", c.item.kind.name); put("status", c.item.status.name) } },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
-                    "sensitive" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
+                    "sensitive", "excluded" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
                     "memory_full" -> fail("memory_full", Feedback["memory.full"], recoverable = false)
                     "unavailable" -> fail("memory_unavailable", Feedback["memory.unavailable"], recoverable = false)
                     "too_long" -> throw ArgError("content", "must be 1-${MemoryStore.MAX_CONTENT} characters")
@@ -197,7 +201,7 @@ internal object MemoryEdit : AgentTool {
             "relations" to relationsSchema("For update: optional replacement knowledge-graph triples, up to 5."),
         ), listOf("op", "id", "quote"))
 
-    override fun available(ctx: ToolContext) = memoryOn(ctx)
+    override fun available(ctx: ToolContext) = memoryOn(ctx) && ctx.config.runSpec?.provenance?.allowMemoryCapture != false
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
         val op = a.str("op")!!
@@ -236,7 +240,7 @@ internal object MemoryEdit : AgentTool {
         val changed: Result<Change> = when (op) {
             "update" -> store.update(id, content!!, keywords,
                 MemorySource("user_said", quote.trim(), ctx.config.conversationId, store.clock(), ctx.config.runSpec?.provenance?.origin?.name),
-                relations)
+                relations, honorExclusions = true)
             "delete" -> store.forget(id)
             else -> throw ArgError("op", "must be update or delete")
         }
@@ -254,7 +258,7 @@ internal object MemoryEdit : AgentTool {
             },
             onFailure = { e ->
                 when ((e as? MemoryRejected)?.code) {
-                    "sensitive" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
+                    "sensitive", "excluded" -> fail("sensitive", Feedback["memory.sensitive"], recoverable = false)
                     "unavailable" -> fail("memory_unavailable", Feedback["memory.unavailable"], recoverable = false)
                     "not_found" -> fail("not_found", Feedback["memory.not_found"], recoverable = true)
                     "duplicate_id" -> fail("ambiguous_target", Feedback["memory.ambiguous_target"], recoverable = false)

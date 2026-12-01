@@ -172,6 +172,21 @@ class BackupEngineTest {
         assertTrue(File(dstPrefs, "plain.xml").readText().contains("nickname\">Vagif</string>"))
     }
 
+    @Test fun memoryExclusionsAreReencryptedForTheRestoredDevice() {
+        val src = tmp.newFolder("memory-source")
+        val dst = tmp.newFolder("memory-target")
+        val exclusionPath = "memory/capture-exclusions.bin"
+        val exclusions = """["content-fingerprint"]"""
+        src.write(exclusionPath, exportCipher.encrypt(exclusions.encodeToByteArray()))
+
+        val archive = exportBytes(src, tmp.newFolder("source-prefs"))
+        val manifest = engine(dst, tmp.newFolder("target-prefs"), importCipher)
+            .import(ByteArrayInputStream(archive), replace = false)
+
+        assertTrue(manifest.entries.any { it.path == "files/$exclusionPath" && it.alias == "mika-memory" })
+        assertEquals(exclusions, importCipher.decrypt(File(dst, exclusionPath).readBytes()).decodeToString())
+    }
+
     @Test fun inspectDoesNotWriteAnything() {
         val srcFiles = tmp.newFolder("src-files")
         val srcPrefs = tmp.newFolder("src-prefs")

@@ -68,12 +68,13 @@ class MemoryStore(
         relations: List<MemoryRelation> = emptyList(),
         valueScore: Int? = null,
         candidate: Boolean = false,
+        honorExclusions: Boolean = valueScore != null,
     ): Result<Change.Added> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val text = clean(content)
         val kws = cleanKeywords(keywords)
         val rels = cleanRelations(relations)
-        if (valueScore != null && excluded(text, source)) return Result.failure(MemoryRejected("excluded"))
+        if (honorExclusions && excluded(text, source)) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, source, rels)?.let { return Result.failure(it) }
         if (_items.value.size >= limit) return Result.failure(MemoryRejected("memory_full"))
         val now = clock()
@@ -101,17 +102,18 @@ class MemoryStore(
         valueScore: Int? = null,
         expected: MemoryItem? = null,
         promoteCandidate: Boolean = false,
+        honorExclusions: Boolean = valueScore != null,
     ): Result<Change.Updated> = synchronized(lock) {
         if (!reloadIfNeeded()) return Result.failure(MemoryRejected("unavailable"))
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
-        if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
+        if (expected != null && before.copy(lastUsedAt = expected.lastUsedAt, useCount = expected.useCount) != expected) return Result.failure(MemoryRejected("changed"))
         val text = clean(content)
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
         val rels = relations?.let(::cleanRelations) ?: before.relations
-        if (valueScore != null && (before.captureBlocked || excluded(text, src))) return Result.failure(MemoryRejected("excluded"))
+        if (honorExclusions && (before.captureBlocked || excluded(text, src))) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, src, rels)?.let { return Result.failure(it) }
         val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
         val item = before.copy(
@@ -136,7 +138,7 @@ class MemoryStore(
         val matches = _items.value.filter { it.id == id }
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
-        if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
+        if (expected != null && before.copy(lastUsedAt = expected.lastUsedAt, useCount = expected.useCount) != expected) return Result.failure(MemoryRejected("changed"))
         exclude(before)
         commit(_items.value.filter { it.id != id })
         Result.success(remember { Change.Forgot(before, it) })

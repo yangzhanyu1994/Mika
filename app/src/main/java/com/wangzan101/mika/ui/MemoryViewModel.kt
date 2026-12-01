@@ -114,6 +114,7 @@ class MemoryViewModel(
     private val onSkillRetired: (PersonalSkill) -> Unit = {},
     /** 跨会话任务摘要;开关关着或没给时为 null。 */
     private val taskMemory: TaskMemoryStore? = null,
+    private val writeInBackground: (() -> Unit) -> Unit = { it() },
 ) {
     private val local = MutableStateFlow(MemoryUi())
     private val skillsVersion = MutableStateFlow(0)
@@ -150,11 +151,13 @@ class MemoryViewModel(
     fun edit(id: String, content: String, keywords: List<String>, relations: List<MemoryRelation>? = null) =
         report(store.update(id, content, keywords, MemorySource("manual", atMs = clock()), relations).exceptionOrNull())
     fun setPinned(id: String, pinned: Boolean) = store.setPinned(id, pinned)
-    fun blockCapture(id: String) {
+    fun blockCapture(id: String) = writeInBackground {
         report(runCatching { store.blockCapture(id) }.exceptionOrNull())
     }
-    fun delete(id: String) {
-        if (store.forget(id).isSuccess) onForgotten(id)
+    fun delete(id: String) = writeInBackground {
+        runCatching { store.forget(id).getOrThrow() }
+            .onSuccess { onForgotten(id) }
+            .onFailure(::report)
     }
     fun approve(id: String) { store.approve(id) }
     /** 待批准的做法点「不要」= 删除。 */

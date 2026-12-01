@@ -98,6 +98,9 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
                 appDrafts = runtime.appKnowledge(),
                 builtinSkillNames = bundled.items.map { it.name }.toSet(),
                 taskMemory = runtime.taskMemory(),
+                writeInBackground = { write ->
+                    runtime.scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) { write() }
+                },
             )
         }
     }
