@@ -100,4 +100,12 @@
     <string name="memory_cloud_extract">استخراج الذكريات سحابيًا</string>
     <string name="memory_cloud_extract_sub">يرسل رسائل المستخدم المؤهلة والذكريات ذات الصلة إلى النموذج المُعد لاستخراج ذكريات طويلة الأمد. معطل افتراضيًا.</string>
     <string name="memory_value_score">قيمة الذاكرة %1$d/100</string>
+    <string name="memory_overview">%1$d ذكريات · %2$d كيانات · %3$d مرشحات</string>
+    <string name="memory_timestamps">الإنشاء %1$s · آخر استخدام %2$s</string>
+    <string name="memory_never_used">لم تستخدم</string>
+    <string name="memory_reason_repeated">تكررت في تفاعلات منفصلة</string>
+    <string name="memory_reason_explicit">ذكرتها أو صححتها صراحةً</string>
+    <string name="memory_reason_reusable">قد تفيد في التفاعلات المستقبلية</string>
+    <string name="memory_block_capture">منع إعادة الجمع</string>
+    <string name="memory_capture_blocked">إعادة الجمع التلقائية محظورة</string>
 </resources>

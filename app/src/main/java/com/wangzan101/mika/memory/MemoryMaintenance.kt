@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.text.Normalizer
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -50,10 +51,7 @@ internal class MemoryMaintenance(private val app: Context, private val runtime: 
     private val work get() = WorkManager.getInstance(app)
 
     fun schedule() {
-        work.enqueueUniquePeriodicWork(
-            "memory-capture-recovery", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<MemoryCaptureWorker>(1, TimeUnit.HOURS).setConstraints(network).build(),
-        )
+        if (entries().isNotEmpty()) requestCapture()
         work.enqueueUniquePeriodicWork(
             "memory-dreaming", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<MemoryDreamWorker>(1, TimeUnit.DAYS)
@@ -61,28 +59,43 @@ internal class MemoryMaintenance(private val app: Context, private val runtime: 
         )
     }
 
-    @Synchronized
     fun enqueue(conversationId: String, eventId: String, atMs: Long, channel: String, utterances: List<String>) {
-        val settings = settings.switches.value
-        if (!settings.useMemory || !settings.autoRemember || !settings.cloudExtraction) return
+        val switches = settings.switches.value
+        if (!switches.useMemory || !switches.autoRemember) return
         // Reject mixed batches too. A reply referring to an excluded utterance is also unsuitable.
         if (utterances.isEmpty() || utterances.any { !MemoryCapturePolicy.accepts(it) }) return
-        directory.mkdirs()
-        val batch = CaptureBatch(conversationId, eventId, atMs, channel, utterances.takeLast(8), settings.captureGeneration)
-        val file = AtomicFile(File(directory, "${UUID.randomUUID()}.bin"))
-        val output = file.startWrite()
-        try {
-            output.write(cipher.encrypt(Json.encodeToString(CaptureBatch.serializer(), batch).encodeToByteArray()))
-            file.finishWrite(output)
-        } catch (e: Exception) {
-            file.failWrite(output)
-            throw e
+        if (channel == "Chat" && utterances.size == 1) {
+            val quote = utterances.single()
+            val preference = MemoryCapturePolicy.explicitlyRequestedPreference(quote)
+            if (preference != null) {
+                runtime.store().captureExplicitPreference(preference, MemorySource("user_said", quote, conversationId, atMs, channel, eventId))
+                return
+            }
         }
-        entries().dropLast(64).forEach { AtomicFile(it).delete() }
+        if (!switches.cloudExtraction) return
+        synchronized(this) {
+            if (settings.switches.value.captureGeneration != switches.captureGeneration) return
+            directory.mkdirs()
+            val batch = CaptureBatch(conversationId, eventId, atMs, channel, utterances.takeLast(8), switches.captureGeneration)
+            val file = AtomicFile(File(directory, "${UUID.randomUUID()}.bin"))
+            val output = file.startWrite()
+            try {
+                output.write(cipher.encrypt(Json.encodeToString(CaptureBatch.serializer(), batch).encodeToByteArray()))
+                file.finishWrite(output)
+            } catch (e: Exception) {
+                file.failWrite(output)
+                throw e
+            }
+            entries().dropLast(64).forEach { AtomicFile(it).delete() }
+            requestCapture()
+        }
+    }
+
+    private fun requestCapture() {
         work.enqueueUniqueWork(
-            "memory-capture", ExistingWorkPolicy.KEEP,
+            "memory-capture", ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<MemoryCaptureWorker>().setConstraints(network)
-                .setInitialDelay(10, TimeUnit.SECONDS).build(),
+                .setInitialDelay(30, TimeUnit.SECONDS).build(),
         )
     }
 
@@ -99,56 +112,82 @@ internal class MemoryMaintenance(private val app: Context, private val runtime: 
 
     suspend fun drain(): Boolean = draining.withLock { drainBatch() }
 
+    private data class Pending(val path: File, val batch: CaptureBatch)
+
+    private fun read(path: File): Pending? = synchronized(this) {
+        val file = AtomicFile(path)
+        if (!path.exists()) return null
+        try {
+            val bytes = cipher.decrypt(file.readFully())
+            Pending(path, Json.decodeFromString(CaptureBatch.serializer(), bytes.decodeToString()))
+        } catch (_: javax.crypto.AEADBadTagException) {
+            file.delete()
+            null
+        } catch (_: kotlinx.serialization.SerializationException) {
+            file.delete()
+            null
+        }
+    }
+
+    private fun stillExists(mika: MikaApp, batch: CaptureBatch): Boolean =
+        if (batch.conversationId == "personal-main") {
+            mika.personal.researchHistory().any { it.atMs == batch.atMs }
+        } else {
+            ConversationStore.shared(app).turns(batch.conversationId).any {
+                if (batch.channel == "Chat") it.research && it.atMs == batch.atMs else it.runId == batch.eventId
+            }
+        }
+
     private suspend fun drainBatch(): Boolean {
         val mika = app as? MikaApp ?: return true
-        for (path in entries().take(8)) {
-            if (mika.taskState.activeConversations.value.isNotEmpty() ||
-                mika.researchChat.pending.value.isNotEmpty()) return false
-            val file = AtomicFile(path)
-            val batch = synchronized(this) {
-                if (!path.exists()) return@synchronized null
-                try {
-                    val bytes = cipher.decrypt(file.readFully())
-                    Json.decodeFromString(CaptureBatch.serializer(), bytes.decodeToString())
-                } catch (_: javax.crypto.AEADBadTagException) {
-                    file.delete()
-                    null
-                } catch (_: kotlinx.serialization.SerializationException) {
-                    file.delete()
-                    null
-                }
-            } ?: continue
-            if (!enabled(batch) || System.currentTimeMillis() - batch.atMs > MAX_AGE ||
-                ConversationStore.shared(app).turns(batch.conversationId).none { if (batch.channel == "Chat") it.research && it.atMs == batch.atMs else it.runId == batch.eventId }) {
-                synchronized(this) { file.delete() }
-                continue
-            }
-            val session = ModelSession.fresh()
-            val model = mika.providers.modelFor(ModelRole.Light, session)
-                ?: mika.providers.modelFor(if (batch.channel == "Chat") ModelRole.Chat else ModelRole.Main, session)
-                ?: return false
-            val store = runtime.store()
-            if (!store.reloadIfNeeded()) return false
-            val related = MemoryExtractor.related(batch.utterances, store.items.value).filter { item ->
-                (listOf(item.content) + item.keywords + item.relations.flatMap {
-                    listOf(it.subject, it.predicate, it.target)
-                }).all(MemoryCapturePolicy::accepts)
-            }
-            if (!enabled(batch)) continue
-            val changes = MemoryExtractor(model).extract(batch.utterances, related, store, automatic = true, commit = { apply ->
-                synchronized(this) {
-                    if (path.exists() && enabled(batch)) apply() else emptyList()
-                }
-            }) { quote ->
-                MemorySource("user_said", quote, batch.conversationId, batch.atMs, batch.channel, batch.eventId)
-            }
-            synchronized(this) { file.delete() }
-            if (batch.channel == "Work" && changes.isNotEmpty()) {
-                val notes = MemoryExtractor.notes(changes)
-                runtime.mergeMemoryNotes(batch.conversationId, batch.eventId, notes)
+        val pending = entries().take(8).mapNotNull(::read).filter { entry ->
+            val keep = enabled(entry.batch) && System.currentTimeMillis() - entry.batch.atMs <= MAX_AGE &&
+                stillExists(mika, entry.batch)
+            if (!keep) synchronized(this) { AtomicFile(entry.path).delete() }
+            keep
+        }
+        val groups = pending.groupBy { Triple(it.batch.conversationId, it.batch.channel, it.batch.generation) }
+        for (group in groups.values) {
+            val maxEvents = if (group.first().batch.channel == "Chat") 8 else 1
+            for (batchGroup in group.chunked(maxEvents)) {
+                if (mika.taskState.activeConversations.value.isNotEmpty() ||
+                    mika.researchChat.pending.value.isNotEmpty() || !process(mika, batchGroup)) return false
             }
         }
         return entries().isEmpty()
+    }
+
+    private suspend fun process(mika: MikaApp, entries: List<Pending>): Boolean {
+        val first = entries.first().batch
+        if (!enabled(first)) return false
+        val session = ModelSession.fresh()
+        val model = mika.providers.memoryExtractionModel(if (first.channel == "Chat") ModelRole.Chat else ModelRole.Main, session)
+            ?: return false
+        val store = runtime.store()
+        if (!store.reloadIfNeeded()) return false
+        val utterances = entries.flatMap { it.batch.utterances }
+        val related = MemoryExtractor.related(utterances, store.items.value).filter { item ->
+            !item.captureBlocked && (listOf(item.content) + item.keywords + item.relations.flatMap {
+                listOf(it.subject, it.predicate, it.target)
+            }).all(MemoryCapturePolicy::accepts)
+        }
+        val changes = MemoryExtractor(model).extract(utterances, related, store, automatic = true, commit = { apply ->
+            synchronized(this) {
+                if (entries.all { it.path.exists() && enabled(it.batch) && stillExists(mika, it.batch) }) apply()
+                else emptyList()
+            }
+        }) { quote ->
+            val normalized = Normalizer.normalize(quote, Normalizer.Form.NFKC)
+            val batch = entries.lastOrNull { entry ->
+                entry.batch.utterances.any { Normalizer.normalize(it, Normalizer.Form.NFKC).contains(normalized) }
+            }?.batch ?: first
+            MemorySource("user_said", quote, batch.conversationId, batch.atMs, batch.channel, batch.eventId)
+        }
+        synchronized(this) { entries.forEach { AtomicFile(it.path).delete() } }
+        if (first.channel == "Work" && changes.isNotEmpty()) {
+            runtime.mergeMemoryNotes(first.conversationId, first.eventId, MemoryExtractor.notes(changes))
+        }
+        return true
     }
 
     companion object {

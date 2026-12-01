@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -101,6 +102,7 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
                 put("provenance", buildJsonObject {
                     put("origin", q.provenance.origin.name)
                     put("attendance", q.provenance.attendance.name)
+                    put("allowMemoryCapture", q.provenance.allowMemoryCapture)
                 })
                 q.channelPeer?.let { peer -> put("channelPeer", buildJsonObject {
                     put("channelId", peer.channelId)
@@ -125,6 +127,7 @@ class FileFollowUpQueueStore(private val file: File) : FollowUpQueueStore {
                 ?: RunOrigin.Ui,
             attendance = Attendance.entries.firstOrNull { it.name == value["attendance"]?.jsonPrimitive?.contentOrNull }
                 ?: Attendance.Present,
+            allowMemoryCapture = value["allowMemoryCapture"]?.jsonPrimitive?.booleanOrNull ?: true,
         )
     }
 

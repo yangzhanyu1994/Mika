@@ -100,4 +100,12 @@
     <string name="memory_cloud_extract">Bulutta bellek çıkarımı</string>
     <string name="memory_cloud_extract_sub">Kalıcı anıları belirlemek için uygun kullanıcı mesajlarını ve ilgili anıları yapılandırılmış modele gönderir. Varsayılan olarak kapalıdır.</string>
     <string name="memory_value_score">Bellek değeri %1$d/100</string>
+    <string name="memory_overview">%1$d anı · %2$d varlık · %3$d aday</string>
+    <string name="memory_timestamps">Oluşturma %1$s · Son kullanım %2$s</string>
+    <string name="memory_never_used">Hiç kullanılmadı</string>
+    <string name="memory_reason_repeated">Ayrı etkileşimlerde tekrarlandı</string>
+    <string name="memory_reason_explicit">Açıkça belirtilmiş veya düzeltilmiş</string>
+    <string name="memory_reason_reusable">Gelecekteki etkileşimlerde kullanılabilir</string>
+    <string name="memory_block_capture">Yeniden toplamayı engelle</string>
+    <string name="memory_capture_blocked">Otomatik yeniden toplama engellendi</string>
 </resources>

@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ f9b8b11c627d -->
+<!-- translated-from: README.md @ 4a858b1fe27c -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -220,3 +220,7 @@ Gracias a todas las personas que han participado en Mika:
 ## Licencia
 
 [Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [Componentes de terceros](../../licenses/THIRD_PARTY_NOTICES.md)
+
+### Memoria personal
+
+Consulta la captura, el consentimiento para la nube, el mantenimiento en segundo plano y la validación en [Mika Personal Memory 2.0](../personal-memory-2.md).

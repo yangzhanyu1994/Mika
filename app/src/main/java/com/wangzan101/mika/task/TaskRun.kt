@@ -1607,7 +1607,7 @@ class TaskRun(
         }
         k.agent.noteOutcome(judged.outcome)
         // 只有办成的才记成路线;从落盘的运行事件里取
-        if (workflowAttemptId == null && runId != null && LearnGate.shouldSaveRoute(k.routesOn, end, judged.outcome, runId, goal)) k.runStore?.let { s ->
+        if (allowMemoryCapture && workflowAttemptId == null && runId != null && LearnGate.shouldSaveRoute(k.routesOn, end, judged.outcome, runId, goal)) k.runStore?.let { s ->
             saveRoute(goal, withContext(Dispatchers.IO) { s.events(runId) }, k.dispatcher.index)
         }
         return judged
@@ -1619,8 +1619,14 @@ class TaskRun(
      */
     /** 开工时这段对话里有没有通知提醒(见 [NoticeTurn]);[execute] 一开始按存着的全部轮次定。 */
     @Volatile private var noticeTainted = false
+    @Volatile private var allowMemoryCapture = provenance.allowMemoryCapture
+
+    fun suppressMemoryCapture() {
+        allowMemoryCapture = false
+    }
 
     suspend fun learnAfter(end: TaskState, outcome: RunOutcome?, conversations: ConversationStore) {
+        if (!allowMemoryCapture) return
         rememberTask(end, outcome)
         val k = kit ?: return
         val runId = _runId.value

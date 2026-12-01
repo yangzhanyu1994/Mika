@@ -447,6 +447,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             taskState.takeoverStage,
             object : TaskActions {
                 override fun start(goal: String, conversationId: String) = TaskService.start(app, goal, conversationId)
+                override fun startWithoutLearning(goal: String, conversationId: String) =
+                    TaskService.start(app, goal, conversationId, allowMemoryCapture = false)
                 override fun steer(conversationId: String, messageId: String, text: String) = TaskService.start(app, text, conversationId, messageId)
                 override fun enqueueFollowUp(conversationId: String, messageId: String, text: String, startIfIdle: Boolean) =
                     TaskService.enqueueFollowUp(app, conversationId, messageId, text, startIfIdle = startIfIdle)

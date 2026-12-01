@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ f9b8b11c627d -->
+<!-- translated-from: README.md @ 4a858b1fe27c -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -220,3 +220,7 @@ Mika に関わってくれたすべての方に感謝します：
 ## ライセンス
 
 [Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [サードパーティコンポーネント](../../licenses/THIRD_PARTY_NOTICES.md)
+
+### 個人の記憶
+
+記憶の取得、クラウドへの同意、バックグラウンド保守と検証については、以下を参照してください。 [Mika Personal Memory 2.0](../personal-memory-2.md).

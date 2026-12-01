@@ -100,4 +100,12 @@
     <string name="memory_cloud_extract">Extração de memórias na nuvem</string>
     <string name="memory_cloud_extract_sub">Envia mensagens elegíveis e memórias relacionadas ao modelo configurado para extrair memórias duradouras. Desativado por padrão.</string>
     <string name="memory_value_score">Valor da memória %1$d/100</string>
+    <string name="memory_overview">%1$d memórias · %2$d entidades · %3$d candidatas</string>
+    <string name="memory_timestamps">Criada em %1$s · Último uso %2$s</string>
+    <string name="memory_never_used">Nunca</string>
+    <string name="memory_reason_repeated">Repetida em interações distintas</string>
+    <string name="memory_reason_explicit">Expressa ou corrigida explicitamente por você</string>
+    <string name="memory_reason_reusable">Pode ajudar em interações futuras</string>
+    <string name="memory_block_capture">Bloquear nova coleta</string>
+    <string name="memory_capture_blocked">Nova coleta automática bloqueada</string>
 </resources>

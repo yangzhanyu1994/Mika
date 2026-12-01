@@ -368,6 +368,7 @@ class TaskService : Service() {
         val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
         when (intent?.action) {
             ACTION_START -> begin(intent.getStringExtra(EXTRA_GOAL).orEmpty(), intent.getStringExtra(EXTRA_CONVERSATION),
+                provenance = RunProvenance(allowMemoryCapture = intent.getBooleanExtra(EXTRA_MEMORY_CAPTURE, true)),
                 messageId = intent.getStringExtra(EXTRA_MESSAGE_ID))
             ACTION_ENQUEUE_FOLLOWUP -> {
                 val thread = intent.getStringExtra(EXTRA_CONVERSATION)
@@ -473,6 +474,7 @@ class TaskService : Service() {
         // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
         requestedConversation?.let(center::byConversation)?.let { existing ->
             if (provenance.origin == RunOrigin.Ui) {
+                if (!provenance.allowMemoryCapture) existing.suppressMemoryCapture()
                 if (messageId != null) existing.steer(newGoal, messageId) else existing.steer(newGoal)
                 keepForeground()
                 return
@@ -1280,6 +1282,7 @@ class TaskService : Service() {
         const val ACTION_CLOSE_KEPT_PAGE = "com.wangzan101.mika.task.CLOSE_KEPT_PAGE"
         const val ACTION_DECLINE = "com.wangzan101.mika.task.DECLINE"
         private const val EXTRA_GOAL = "goal"
+        private const val EXTRA_MEMORY_CAPTURE = "allow_memory_capture"
         private const val EXTRA_MESSAGE_ID = "message_id"
         private const val EXTRA_SOURCE = "source"
         private const val EXTRA_CONVERSATION = "conversation"
@@ -1337,10 +1340,11 @@ class TaskService : Service() {
         }
 
         /** 开始任务;其他对话忙时排队。messageId 非空时按插话处理。 */
-        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null) {
+        fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, allowMemoryCapture: Boolean = true) {
             if (FeatureFlags.get(context).quitRequested()) return
             context.startForegroundService(
                 Intent(context, TaskService::class.java).setAction(ACTION_START).putExtra(EXTRA_GOAL, goal)
+                    .putExtra(EXTRA_MEMORY_CAPTURE, allowMemoryCapture)
                     .apply { if (conversationId != null) putExtra(EXTRA_CONVERSATION, conversationId) }
                     .apply { if (messageId != null) putExtra(EXTRA_MESSAGE_ID, messageId) },
             )

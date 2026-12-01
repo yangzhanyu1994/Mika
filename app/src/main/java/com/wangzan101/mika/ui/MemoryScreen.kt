@@ -156,6 +156,14 @@ fun MemoryScreen(
             GroupCard { Text(stringResource(R.string.memory_unreadable), Modifier.padding(16.dp), style = MikaType.Caption, color = MikaTheme.colors.warn) }
         }
 
+        if (ui.segment == Segment.Memories && ui.query.isBlank()) {
+            Text(
+                stringResource(R.string.memory_overview, ui.memoryCount, ui.entityCount, ui.candidateCount),
+                style = MikaType.Caption,
+                color = MikaTheme.colors.ink2,
+            )
+        }
+
         val pendingLabel = if (ui.pendingCount > 0) stringResource(R.string.memory_pending_n, ui.pendingCount) else stringResource(R.string.memory_pending)
         SegmentedControl(
             listOf(stringResource(R.string.memory_memory), stringResource(R.string.memory_skills), pendingLabel), Segment.entries.indexOf(ui.segment), { vm.select(Segment.entries[it]) },
@@ -309,11 +317,12 @@ internal fun MemoryEntries(vm: MemoryViewModel, ui: MemoryUi, allowAdd: Boolean 
     acting?.let { r ->
         ActionSheet(
             r.content,
-            listOf(
-                SheetAction(stringResource(R.string.edit_it)) { editing = r },
-                SheetAction(if (r.pinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) { vm.setPinned(r.id, !r.pinned) },
-                SheetAction(stringResource(R.string.confirm_delete), destructive = true) { vm.delete(r.id) },
-            ),
+            buildList {
+                add(SheetAction(stringResource(R.string.edit_it)) { editing = r })
+                add(SheetAction(if (r.pinned) stringResource(R.string.unpin) else stringResource(R.string.pin)) { vm.setPinned(r.id, !r.pinned) })
+                if (!r.captureBlocked) add(SheetAction(stringResource(R.string.memory_block_capture)) { vm.blockCapture(r.id) })
+                add(SheetAction(stringResource(R.string.confirm_delete), destructive = true) { vm.delete(r.id) })
+            },
             onDismiss = { acting = null },
         )
     }
@@ -348,10 +357,20 @@ private fun SwitchRow(title: String, subtitle: String, on: Boolean, first: Boole
 private fun MemoryRow(r: Row, first: Boolean, onClick: (() -> Unit)?) {
     val relPart = if (r.relations.isEmpty()) null
     else r.relations.joinToString(" · ") { "${it.subject}·${it.predicate}→${it.target}" }
+    val formatter = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+    val dates = r.createdAt?.let {
+        stringResource(
+            R.string.memory_timestamps, formatter.format(java.util.Date(it)),
+            r.lastUsedAt?.let { used -> formatter.format(java.util.Date(used)) } ?: stringResource(R.string.memory_never_used),
+        )
+    }
     val subtitle = listOfNotNull(
         relPart,
         (if (r.pinned) stringResource(R.string.memory_pinned_prefix) else "") + r.source,
+        dates,
+        r.reason?.let { stringResource(R.string.task_reason, stringResource(it)) },
         r.valueScore?.let { stringResource(R.string.memory_value_score, it) },
+        if (r.captureBlocked) stringResource(R.string.memory_capture_blocked) else null,
         r.evidence.takeIf { it.isNotEmpty() }?.joinToString("\n"),
         r.replaces?.let { stringResource(R.string.memory_was, it) },
     ).joinToString("\n")

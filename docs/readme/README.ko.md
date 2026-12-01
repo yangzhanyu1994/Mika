@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ f9b8b11c627d -->
+<!-- translated-from: README.md @ 4a858b1fe27c -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -220,3 +220,7 @@ Mika에 함께해 주신 모든 분께 감사드립니다:
 ## 라이선스
 
 [Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [서드파티 구성 요소](../../licenses/THIRD_PARTY_NOTICES.md)
+
+### 개인 기억
+
+수집, 클라우드 동의, 백그라운드 관리와 검증에 관한 설명입니다. [Mika Personal Memory 2.0](../personal-memory-2.md).

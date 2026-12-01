@@ -111,7 +111,7 @@ class MemoryStore(
         val kws = keywords?.let(::cleanKeywords) ?: before.keywords
         val src = source ?: before.source
         val rels = relations?.let(::cleanRelations) ?: before.relations
-        if (valueScore != null && excluded(text, src)) return Result.failure(MemoryRejected("excluded"))
+        if (valueScore != null && (before.captureBlocked || excluded(text, src))) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, src, rels)?.let { return Result.failure(it) }
         val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
         val item = before.copy(
@@ -119,7 +119,7 @@ class MemoryStore(
             replaces = if (text != before.content) before.content else before.replaces,
             status = when {
                 reapprove -> MemoryStatus.pending
-                promoteCandidate && before.kind == MemoryKind.preference -> MemoryStatus.active
+                promoteCandidate && before.kind != MemoryKind.procedure -> MemoryStatus.active
                 else -> before.status
             },
             relations = rels,
@@ -137,9 +137,7 @@ class MemoryStore(
         if (matches.size > 1) return Result.failure(MemoryRejected("duplicate_id"))
         val before = matches.singleOrNull() ?: return Result.failure(MemoryRejected("not_found"))
         if (expected != null && before != expected) return Result.failure(MemoryRejected("changed"))
-        val keys = exclusionKeys(before.content, before.source) +
-            before.evidence.flatMap { exclusionKeys(before.content, it) }
-        persistence.saveCaptureExclusions(persistence.captureExclusions() + keys)
+        exclude(before)
         commit(_items.value.filter { it.id != id })
         Result.success(remember { Change.Forgot(before, it) })
     }
@@ -157,7 +155,7 @@ class MemoryStore(
                 // 只看这次改动的字段;之后的使用计数、置顶不算「又被改过」,恢复时也保留
                 val now = cur.find { it.id == change.item.id }
                 if (now == null || now.content != change.item.content || now.keywords != change.item.keywords || now.source != change.item.source || now.relations != change.item.relations) return false
-                val restored = change.before.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt, pinned = now.pinned)
+                val restored = change.before.copy(useCount = now.useCount, lastUsedAt = now.lastUsedAt, pinned = now.pinned, captureBlocked = now.captureBlocked)
                 cur.map { if (it.id == restored.id) restored else it }
             }
             is Change.Forgot -> cur.filter { it.id != change.before.id } + change.before
@@ -167,12 +165,33 @@ class MemoryStore(
         true
     }
 
+    /** Explicit chat saves use the same lock, privacy guard and duplicate identity as extraction. */
+    fun captureExplicitPreference(content: String, source: MemorySource): Boolean = synchronized(lock) {
+        if (!reloadIfNeeded()) return false
+        val canonical = MemoryCapturePolicy.normalize(content)
+        val existing = _items.value.firstOrNull {
+            it.kind == MemoryKind.preference && MemoryCapturePolicy.normalize(it.content) == canonical
+        }
+        if (existing != null) return true
+        val value = MemoryCapturePolicy.score(MemoryKind.preference, source.quote.orEmpty())
+        return add(MemoryKind.preference, content, emptyList(), source, valueScore = value).isSuccess
+    }
+
+    fun blockCapture(id: String): Boolean = synchronized(lock) {
+        if (!reloadIfNeeded()) return false
+        val current = _items.value.singleOrNull { it.id == id } ?: return false
+        if (current.captureBlocked) return true
+        exclude(current)
+        commit(_items.value.map { if (it.id == id) it.copy(captureBlocked = true) else it })
+        true
+    }
+
     /** Consolidate equivalent inferred candidates and expire unused low-value candidates. */
     fun dream(now: Long): Set<String> = synchronized(lock) {
         if (!reloadIfNeeded()) return emptySet()
         val candidates = _items.value.filter {
             it.status == MemoryStatus.pending && !it.pinned && it.useCount == 0 &&
-                it.source.eventId != null && (it.valueScore ?: 100) in 0..69
+                !it.captureBlocked && it.source.eventId != null && (it.valueScore ?: 100) < MemoryCapturePolicy.ACTIVE_SCORE
         }
         val removed = candidates.filter { now - it.updatedAt >= 30L * 24 * 60 * 60 * 1000 }
             .mapTo(mutableSetOf()) { it.id }
@@ -263,6 +282,11 @@ class MemoryStore(
             if (sub.isEmpty() || pred.isEmpty() || tgt.isEmpty()) null
             else MemoryRelation(sub, pred, tgt, subType, tgtType)
         }.distinct().take(MAX_RELATIONS)
+
+    private fun exclude(item: MemoryItem) {
+        val keys = exclusionKeys(item.content, item.source) + item.evidence.flatMap { exclusionKeys(item.content, it) }
+        persistence.saveCaptureExclusions(persistence.captureExclusions() + keys)
+    }
 
     private fun excluded(text: String, source: MemorySource): Boolean {
         val exclusions = persistence.captureExclusions()

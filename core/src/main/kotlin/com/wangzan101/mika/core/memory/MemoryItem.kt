@@ -51,4 +51,5 @@ data class MemoryItem(
     val relations: List<MemoryRelation> = emptyList(),
     val valueScore: Int? = null,
     val evidence: List<MemorySource> = emptyList(),
+    val captureBlocked: Boolean = false,
 )

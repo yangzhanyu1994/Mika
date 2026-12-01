@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ f9b8b11c627d -->
+<!-- translated-from: README.md @ 4a858b1fe27c -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -218,3 +218,7 @@
 ## 授權條款
 
 [Apache-2.0](../../LICENSE) · [NOTICE](../../NOTICE) · [第三方元件](../../licenses/THIRD_PARTY_NOTICES.md)
+
+### 個人記憶
+
+擷取、雲端授權、背景維護與驗證範圍見 [Mika Personal Memory 2.0](../personal-memory-2.md).

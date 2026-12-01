@@ -100,4 +100,12 @@
     <string name="memory_cloud_extract">Cloud memory extraction</string>
     <string name="memory_cloud_extract_sub">Send eligible user messages and related memories to your configured model to find lasting memories. Off by default.</string>
     <string name="memory_value_score">Memory value %1$d/100</string>
+    <string name="memory_overview">%1$d memories · %2$d entities · %3$d candidates</string>
+    <string name="memory_timestamps">Created %1$s · Last used %2$s</string>
+    <string name="memory_never_used">Never</string>
+    <string name="memory_reason_repeated">Repeated in separate interactions</string>
+    <string name="memory_reason_explicit">Explicitly stated or corrected by you</string>
+    <string name="memory_reason_reusable">Identified as useful for future interactions</string>
+    <string name="memory_block_capture">Block recapture</string>
+    <string name="memory_capture_blocked">Automatic recapture blocked</string>
 </resources>

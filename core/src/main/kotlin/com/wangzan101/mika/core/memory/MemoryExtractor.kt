@@ -81,7 +81,7 @@ class MemoryExtractor(private val model: ChatModel) {
                 val content = str("content")?.takeIf(::fromUser) ?: return null
                 val value = if (automatic) said.matchingCurrentMessages(quote)
                     .minOf { MemoryCapturePolicy.score(kind, it) } else null
-                if (value == 0) return null
+                if (value != null && value < MemoryCapturePolicy.CANDIDATE_SCORE) return null
                 // 同类同内容已有记忆时合并关键词与图谱关系，防止重复积累
                 val existing = findDuplicate(store.items.value, kind, content)
                 if (existing != null) {
@@ -89,13 +89,14 @@ class MemoryExtractor(private val model: ChatModel) {
                     val mergedRelations = (existing.relations + relations).distinct().take(MemoryStore.MAX_RELATIONS)
                     if (automatic && (existing.source.type == "manual" || origin.atMs < existing.source.atMs ||
                             existing.source.eventId == origin.eventId || existing.evidence.any { it.eventId == origin.eventId })) return null
-                    val reinforced = value?.let { (it + 10).coerceAtMost(100) }
+                    val reinforced = value?.let { (maxOf(it, existing.valueScore ?: 0) + 10).coerceAtMost(100) }
                     store.update(
                         existing.id, content, mergedKeywords, origin, mergedRelations, reinforced, existing,
-                        promoteCandidate = automatic && existing.source.eventId != null && existing.source.eventId != origin.eventId,
+                        promoteCandidate = reinforced != null && reinforced >= MemoryCapturePolicy.ACTIVE_SCORE &&
+                            existing.source.eventId != null && existing.source.eventId != origin.eventId,
                     ).getOrNull()
                 } else {
-                    store.add(kind, content, keywords, origin, relations, value, value != null && value < 70).getOrNull()
+                    store.add(kind, content, keywords, origin, relations, value, value != null && value < MemoryCapturePolicy.ACTIVE_SCORE).getOrNull()
                 }
             }
             "update" -> {
@@ -105,7 +106,7 @@ class MemoryExtractor(private val model: ChatModel) {
                 val content = str("content")?.takeIf(::fromUser) ?: return null
                 val messages = said.matchingCurrentMessages(quote)
                 val value = if (automatic) messages.minOf { MemoryCapturePolicy.score(t.kind, it) } else null
-                if (automatic && (value == 0 || messages.none(MemoryCapturePolicy::correction) ||
+                if (automatic && ((value ?: 0) < MemoryCapturePolicy.CANDIDATE_SCORE || messages.none(MemoryCapturePolicy::correction) ||
                         origin.atMs < t.source.atMs || t.source.eventId == origin.eventId || t.pinned && t.source.type == "manual")) return null
                 store.update(t.id, content, keywords.takeIf { it.isNotEmpty() }, origin, relations.takeIf { it.isNotEmpty() } ?: emptyList<MemoryRelation>().takeIf { automatic }, value, t).getOrNull()
             }

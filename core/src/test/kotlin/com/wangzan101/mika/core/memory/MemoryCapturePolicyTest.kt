@@ -36,7 +36,7 @@ class MemoryCapturePolicyTest {
         capture("second", 2)
         val item = store.items.value.single()
         assertEquals(MemoryStatus.active, item.status)
-        assertEquals(75, item.valueScore)
+        assertEquals(MemoryCapturePolicy.score(MemoryKind.preference, "我喜欢白菜") + 10, item.valueScore)
         assertEquals("first", item.evidence.single().eventId)
     }
 

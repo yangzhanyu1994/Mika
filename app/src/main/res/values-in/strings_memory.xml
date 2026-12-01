@@ -100,4 +100,12 @@
     <string name="memory_cloud_extract">Ekstraksi memori di cloud</string>
     <string name="memory_cloud_extract_sub">Mengirim pesan pengguna yang memenuhi syarat dan memori terkait ke model yang dikonfigurasi untuk mengambil memori jangka panjang. Nonaktif secara default.</string>
     <string name="memory_value_score">Nilai memori %1$d/100</string>
+    <string name="memory_overview">%1$d memori · %2$d entitas · %3$d kandidat</string>
+    <string name="memory_timestamps">Dibuat %1$s · Terakhir digunakan %2$s</string>
+    <string name="memory_never_used">Belum pernah</string>
+    <string name="memory_reason_repeated">Diulang dalam interaksi terpisah</string>
+    <string name="memory_reason_explicit">Dinyatakan atau dikoreksi secara eksplisit</string>
+    <string name="memory_reason_reusable">Dapat membantu interaksi mendatang</string>
+    <string name="memory_block_capture">Blokir pengumpulan ulang</string>
+    <string name="memory_capture_blocked">Pengumpulan ulang otomatis diblokir</string>
 </resources>

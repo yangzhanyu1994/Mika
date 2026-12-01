@@ -16,14 +16,35 @@ object MemoryCapturePolicy {
         text.length in 1..2_000 && text.isNotBlank() && !privateText.containsMatchIn(text) &&
             SensitiveFilter.hit(text) == null
 
+    const val ACTIVE_SCORE = 80
+    const val CANDIDATE_SCORE = 50
+
+    private val explicitPreference = Regex(
+        """^(?:请)?记住[：:，, ]*(我(?:一直|平时|通常)?(?:喜欢|偏好|不吃|不喝)[^。！？!?.]{2,150})[。！!]?$""",
+    )
+
+    /** A small local path for unambiguous, explicit preferences. Other statements use the worker. */
+    fun explicitlyRequestedPreference(text: String): String? {
+        if (!accepts(text) || temporary.containsMatchIn(text)) return null
+        return explicitPreference.matchEntire(text.trim())?.groupValues?.get(1)
+            ?.removePrefix("我")?.let { "用户$it" }
+    }
+
     fun score(kind: MemoryKind, quote: String): Int {
         if (!accepts(quote) || temporary.containsMatchIn(quote)) return 0
-        if (explicit.containsMatchIn(quote)) return 90
-        return when (kind) {
-            MemoryKind.fact -> 70
-            MemoryKind.preference -> 65
-            MemoryKind.procedure -> 60
+        val clarity = if (explicit.containsMatchIn(quote)) 100 else 61
+        val longevity = when (kind) {
+            MemoryKind.fact -> 84
+            MemoryKind.preference -> 80
+            MemoryKind.procedure -> 72
         }
+        val usefulness = when (kind) {
+            MemoryKind.fact -> 84
+            MemoryKind.preference -> 76
+            MemoryKind.procedure -> 76
+        }
+        val reliability = 90
+        return (35 * clarity + 25 * longevity + 25 * usefulness + 15 * reliability) / 100
     }
 
     internal fun normalize(text: String): String =

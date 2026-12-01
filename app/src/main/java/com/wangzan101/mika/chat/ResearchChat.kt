@@ -68,6 +68,7 @@ internal class ResearchChat(
 
     fun send(
         id: String, question: String, onWork: (() -> Boolean)? = null, onFinished: ((Turn) -> Unit)? = null,
+        allowMemoryCapture: Boolean = true,
     ): Boolean = send(
         id, question,
         history = { store.turns(id).filter { turn ->
@@ -80,6 +81,7 @@ internal class ResearchChat(
         },
         onWork = onWork,
         onFinished = onFinished,
+        allowMemoryCapture = allowMemoryCapture,
     )
 
     @Synchronized
@@ -87,6 +89,7 @@ internal class ResearchChat(
         id: String, question: String, history: () -> List<Turn>, persist: (Turn) -> Unit,
         onWork: (() -> Boolean)? = null,
         onFinished: ((Turn) -> Unit)? = null,
+        allowMemoryCapture: Boolean = true,
     ): Boolean {
         if (question.isBlank() || id in _pending.value || providers.configFor(ModelRole.Chat) == null) return false
         val draft = ResearchDraft(question, System.currentTimeMillis())
@@ -102,7 +105,7 @@ internal class ResearchChat(
                 val answer = present(id, draft, prior, onWork != null) { searched = true }
                 if (answer != null) {
                     finish(researchTurn(id, draft, answer, "succeeded"))
-                    if (!searched && !com.wangzan101.mika.core.agent.NoticeTurn.tainted(prior)) (app as? MikaApp)?.memory?.let { memory ->
+                    if (allowMemoryCapture && !searched && !com.wangzan101.mika.core.agent.NoticeTurn.tainted(prior)) (app as? MikaApp)?.memory?.let { memory ->
                         memory.scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) {
                             runCatching {
                                 memory.maintenance.enqueue(id, "chat:${draft.startedAt}", draft.startedAt, "Chat", listOf(question))
