@@ -172,6 +172,8 @@
     <string name="phone_root_note">偵測到這台手機上有 su。用 root 啟動的手機助手仍以同樣的受限身分執行,權限和經無線偵錯啟動時一樣。</string>
     <string name="phone_root_entry_on">自動啟動助手;root 指令已開啟</string>
     <string name="phone_root_entry_off">自動啟動助手;root 指令已關閉</string>
+    <string name="phone_success_note_local">請保持 USB 偵錯開啟。手機重新啟動前，助手停了或 Mika 更新後，Mika 都會自己把它重新啟動，不用接線。手機重新啟動後，先開啟 Mika，再接線執行一次指令。</string>
+    <string name="phone_usage_note_local">Mika 的內建助手是用 USB 啟動指令啟動的，這條指令還讓手機允許 Mika 以後自己啟動助手，你也在手機上點了允許。手機重新啟動前，助手停了或 Mika 更新後，Mika 都會自己重新啟動助手，不需要電腦。「USB 偵錯」（在開發人員選項裡）要一直開著，關掉後手機操作會停下。手機重新啟動後這個許可就失效了：開啟 Mika，接線再執行一次啟動指令（在「設定手機操作」裡可以複製）。</string>
     <string name="phone_usage_summary_usb">「USB 除錯」要一直開著；重啟後需再執行一次啟動指令</string>
     <string name="phone_usage_summary">「USB 除錯」要一直開著；重啟後 Mika 會自動重新連上</string>
     <string name="fail_shizuku_not_installed">未安裝 Shizuku</string>

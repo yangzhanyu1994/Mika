@@ -267,4 +267,6 @@
         <item quantity="one">کمبود %1$d مورد</item>
         <item quantity="other">کمبود %1$d مورد</item>
     </plurals>
+    <string name="settings_splash_skip">رد کردن تبلیغ شروع</string>
+    <string name="settings_splash_skip_sub">وقتی برنامه‌ای که باز می‌کنید تبلیغ شروع نشان می‌دهد، «رد کردن» را می‌زند</string>
 </resources>

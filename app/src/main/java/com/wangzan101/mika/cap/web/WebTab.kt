@@ -444,7 +444,7 @@ class WebTab(
         val done = CompletableDeferred<Boolean>()
         pending = done
         loading = true
-        view.loadUrl(url)
+        view.loadUrl(url, REVALIDATE)
         val ok = withTimeoutOrNull(timeoutMs) { done.await() }
         lastLoadFinished = ok != null
         if (ok == null) {
@@ -470,6 +470,7 @@ class WebTab(
     companion object {
         private const val TAG = "MikaWebTab"
         private const val PROFILE = "mika"
+        private val REVALIDATE = mapOf("Cache-Control" to "max-age=0")
 
         /**
          * 网页登录数据所在的 Cookie 库:支持多配置时是 mika 配置的,否则是默认的。主线程调用。

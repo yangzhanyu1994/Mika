@@ -37,6 +37,13 @@ class FeatureFlags(private val prefs: SharedPreferences) {
 
     fun personalStart(): Boolean = prefs.getBoolean(PERSONAL_START, false)
 
+    /** 用户自己打开 App 时自动点掉开屏广告（Mika 任务里打开的 App 一直会点）。默认开。 */
+    fun splashSkip(): Boolean = prefs.getBoolean(SPLASH_SKIP, true)
+
+    fun setSplashSkip(on: Boolean) {
+        prefs.edit().putBoolean(SPLASH_SKIP, on).apply()
+    }
+
     fun setPersonalStart(on: Boolean) {
         prefs.edit().putBoolean(PERSONAL_START, on).apply()
     }
@@ -335,8 +342,22 @@ class FeatureFlags(private val prefs: SharedPreferences) {
      */
     fun quitRequested(): Boolean = prefs.getBoolean(QUIT_REQUESTED, false)
 
-    fun setQuitRequested(on: Boolean) {
-        prefs.edit().putBoolean(QUIT_REQUESTED, on).commit()
+    /** [keepSchedules]：定时任务跑完后的自动退出，定时任务的闹钟照排，到点自己恢复（[com.wangzan101.mika.quit.MikaQuit.exitAfterSchedule]）。 */
+    fun setQuitRequested(on: Boolean, keepSchedules: Boolean = false) {
+        prefs.edit().putBoolean(QUIT_REQUESTED, on).putBoolean(QUIT_KEEPS_SCHEDULES, on && keepSchedules).commit()
+    }
+
+    /** 这次退出保留了定时任务的闹钟（定时任务跑完后自动退的）。 */
+    fun quitKeepsSchedules(): Boolean = prefs.getBoolean(QUIT_KEEPS_SCHEDULES, false)
+
+    /** 定时任务的闹钟此刻该不该撤掉：用户点了「完全退出」才撤，定时任务跑完后的自动退出不撤。 */
+    fun schedulesSuspended(): Boolean = quitRequested() && !quitKeepsSchedules()
+
+    /** 定时任务跑完、手上没别的事时自动退出 Mika；默认关。 */
+    fun exitAfterScheduled(): Boolean = prefs.getBoolean(EXIT_AFTER_SCHEDULED, false)
+
+    fun setExitAfterScheduled(on: Boolean) {
+        prefs.edit().putBoolean(EXIT_AFTER_SCHEDULED, on).commit()
     }
 
     /** 退出标记的当前值,之后每次改动再发一次。 */
@@ -405,6 +426,7 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val PERSONA = "persona"
         private const val THEME_MODE = "theme_mode"
         private const val PERSONAL_START = "personal_start"
+        private const val SPLASH_SKIP = "splash_skip"
         private const val THEME_ACCENT = "theme_accent"
         private const val SKIN_VERSION = "skin_version"
         private const val SKIN_SCRIM = "skin_scrim"
@@ -419,6 +441,8 @@ class FeatureFlags(private val prefs: SharedPreferences) {
         private const val CAPSULE_IDLE_OPACITY = "capsule_idle_opacity"
         private const val CAPSULE_CARD_SCALE = "capsule_card_scale"
         private const val QUIT_REQUESTED = "quit_requested"
+        private const val QUIT_KEEPS_SCHEDULES = "quit_keeps_schedules"
+        private const val EXIT_AFTER_SCHEDULED = "exit_after_scheduled"
         private const val CAPSULE_SIDE = "capsule_side"
         private const val CAPSULE_HEIGHT = "capsule_height"
         private const val CAPSULE_CARD_HEIGHT = "capsule_card_height"

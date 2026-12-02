@@ -31,6 +31,9 @@ internal object RateLimitGovernor {
         }
     }
 
+    /** 只读查看当前冷却剩余毫秒数（不做等待、不消费状态），供模型组限流 5 秒快切决策使用。 */
+    fun remainingMs(providerKey: String): Long = states[providerKey]?.cooldownMs?.coerceAtLeast(0L) ?: 0L
+
     /** 撞 429：记冷却时长并返回(ms)。有 Retry-After 照它(上限 [RETRY_AFTER_CAP]，退避链归零)；没有按连续 429 指数退避。 */
     fun reportRateLimited(providerKey: String, retryAfterMs: Long?): Long {
         val s = states.computeIfAbsent(providerKey) { State() }

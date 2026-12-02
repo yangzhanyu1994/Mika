@@ -250,4 +250,6 @@
     <plurals name="health_missing_n">
         <item quantity="other">不足 %1$d 件</item>
     </plurals>
+    <string name="settings_splash_skip">起動広告を自動スキップ</string>
+    <string name="settings_splash_skip_sub">アプリを開いたときの起動広告で「スキップ」を自動でタップします</string>
 </resources>

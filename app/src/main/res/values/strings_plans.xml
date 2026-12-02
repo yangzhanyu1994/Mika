@@ -83,4 +83,6 @@
     <string name="plans_parse_failed">Couldn\'t fill the task from that. You can still edit the fields.</string>
     <string name="plans_parsed_note">Fields updated. Review them, then save.</string>
     <string name="plans_run_history">Run history</string>
+    <string name="plans_exit_after_title">Quit Mika after scheduled tasks finish</string>
+    <string name="plans_exit_after_sub">When a scheduled task finishes and nothing else is running, Mika quits and stops its background services, including the computer connection and WeChat. The next scheduled task still runs on time; open Mika to bring everything back.</string>
 </resources>

@@ -73,6 +73,10 @@ object HelperHandoff {
 
     /** 电脑上要跑的那条命令。[scriptPath] 是脚本在手机上的实际路径。 */
     fun usbCommand(scriptPath: String): String =
+        "adb tcpip ${com.wangzan101.mika.core.adb.AdbConnectPort.TCPIP_PORT}; sleep 3; adb wait-for-device; " + usbScriptCommand(scriptPath)
+
+    /** 只起助手、不动本机端口的那一段。 */
+    fun usbScriptCommand(scriptPath: String): String =
         "adb shell sh " + (if (scriptPath.startsWith(PRIMARY_STORAGE)) "/sdcard/" + scriptPath.removePrefix(PRIMARY_STORAGE) else scriptPath)
 
     /**
@@ -85,7 +89,7 @@ object HelperHandoff {
      */
     fun usbScript(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String, scriptPath: String): String {
         val name = quote(processName(packageName))
-        val again = usbCommand(scriptPath)
+        val again = usbScriptCommand(scriptPath)
         return """
             |#!/system/bin/sh
             |# Written by Mika. Starts Mika's phone helper from a computer: $again

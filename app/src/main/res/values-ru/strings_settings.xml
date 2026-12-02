@@ -268,4 +268,6 @@
         <item quantity="many">Не хватает %1$d</item>
         <item quantity="other">Не хватает %1$d</item>
     </plurals>
+    <string name="settings_splash_skip">Пропускать рекламу при запуске</string>
+    <string name="settings_splash_skip_sub">Нажимать «Пропустить», когда открытое приложение показывает рекламу при запуске</string>
 </resources>

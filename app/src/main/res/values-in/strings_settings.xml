@@ -250,4 +250,6 @@
     <plurals name="health_missing_n">
         <item quantity="other">Kurang %1$d</item>
     </plurals>
+    <string name="settings_splash_skip">Lewati iklan pembuka</string>
+    <string name="settings_splash_skip_sub">Ketuk \"Lewati\" saat aplikasi yang Anda buka menampilkan iklan pembuka</string>
 </resources>

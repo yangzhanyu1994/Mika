@@ -812,6 +812,13 @@ class TaskService : Service() {
             val id = lastStartId
             taskState._busy.value = false
             stopSelf(id)
+            // 定时任务跑完、没别的任务、Mika 界面也不在前台：用户开了「跑完后退出」就退（闹钟照排）；条件检查派出了动作的等动作跑完
+            val app = application as com.wangzan101.mika.MikaApp
+            val flags = FeatureFlags.get(app)
+            if (exitsAfterScheduledRun(run.provenance.origin, run.conditionCheck, flags.exitAfterScheduled(), flags.quitRequested(),
+                    app.foreground.visible.value) { windowState(app, run.triggerWindowKey) }) {
+                com.wangzan101.mika.quit.MikaQuit.exitAfterSchedule(app)
+            }
             return
         }
         // 先换成「正在准备」:放出来的任务可能正好接过前台,通知不能还写着排队
@@ -1514,3 +1521,22 @@ class TaskService : Service() {
         }
     }
 }
+
+/**
+ * 定时任务跑完后是否自动退出。条件检查办完、刚派出动作时（它那一次记成 [com.wangzan101.mika.core.trigger.TriggerWindowState.ActionDispatched]）不退：
+ * 动作的启动请求可能还没到服务，这时退出会把动作拦掉；等动作那一轮跑完再按这里判断。条件不满足、检查出错的照常退。
+ * [windowState] 只在条件检查、且前面几项都允许退出时才读（要读定时账本）。
+ */
+internal fun exitsAfterScheduledRun(
+    origin: com.wangzan101.mika.core.run.RunOrigin,
+    conditionCheck: Boolean,
+    exitAfterScheduled: Boolean,
+    quitRequested: Boolean,
+    visible: Boolean,
+    windowState: () -> com.wangzan101.mika.core.trigger.TriggerWindowState?,
+): Boolean =
+    origin == com.wangzan101.mika.core.run.RunOrigin.Trigger && exitAfterScheduled && !quitRequested && !visible &&
+        !(conditionCheck && windowState() == com.wangzan101.mika.core.trigger.TriggerWindowState.ActionDispatched)
+
+private fun windowState(app: com.wangzan101.mika.MikaApp, key: String?): com.wangzan101.mika.core.trigger.TriggerWindowState? =
+    key?.let { k -> TriggerRuntime.snapshot(app).windows.firstOrNull { it.key == k }?.state }

@@ -250,4 +250,6 @@
     <plurals name="health_missing_n">
         <item quantity="other">缺 %1$d 項</item>
     </plurals>
+    <string name="settings_splash_skip">自動跳過開屏廣告</string>
+    <string name="settings_splash_skip_sub">你打開 App 時出現開屏廣告，自動點「跳過」</string>
 </resources>

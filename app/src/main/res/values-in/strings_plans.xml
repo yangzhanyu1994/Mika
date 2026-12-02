@@ -82,4 +82,6 @@
     <string name="plans_parse_failed">Tidak bisa mengisi tugas dari kalimat itu. Isian tetap bisa diubah.</string>
     <string name="plans_parsed_note">Isian sudah diisi. Periksa lalu simpan.</string>
     <string name="plans_run_history">Riwayat eksekusi</string>
+    <string name="plans_exit_after_title">Keluar dari Mika setelah tugas terjadwal selesai</string>
+    <string name="plans_exit_after_sub">Saat tugas terjadwal selesai dan tidak ada tugas lain yang berjalan, Mika keluar dan menghentikan layanan latar belakang, termasuk koneksi komputer dan WeChat. Tugas terjadwal berikutnya tetap berjalan tepat waktu; buka Mika untuk memulihkan semuanya.</string>
 </resources>

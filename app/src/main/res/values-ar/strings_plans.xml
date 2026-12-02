@@ -87,4 +87,6 @@
     <string name="plans_parse_failed">تعذر ملء المهمة. لا يزال بإمكانك تعديل الحقول.</string>
     <string name="plans_parsed_note">تم تحديث الحقول. راجعها ثم احفظ.</string>
     <string name="plans_run_history">سجل التنفيذ</string>
+    <string name="plans_exit_after_title">الخروج من Mika بعد انتهاء المهام المجدولة</string>
+    <string name="plans_exit_after_sub">عند انتهاء مهمة مجدولة وعدم وجود مهمة أخرى قيد التشغيل، يخرج Mika ويوقف خدماته في الخلفية، بما فيها الاتصال بالكمبيوتر وWeChat. تعمل المهمة المجدولة التالية في موعدها؛ افتح Mika لاستعادة كل شيء.</string>
 </resources>

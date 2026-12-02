@@ -243,4 +243,6 @@
     <plurals name="health_missing_n">
         <item quantity="other">%1$d eksik</item>
     </plurals>
+    <string name="settings_splash_skip">Açılış reklamlarını atla</string>
+    <string name="settings_splash_skip_sub">Açtığınız uygulama açılış reklamı gösterdiğinde \"Atla\"ya dokunur</string>
 </resources>

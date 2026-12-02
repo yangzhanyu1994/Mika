@@ -84,4 +84,6 @@
     <string name="plans_parse_failed">Não foi possível preencher a tarefa. Ainda podes editar os campos.</string>
     <string name="plans_parsed_note">Campos atualizados. Revê e guarda.</string>
     <string name="plans_run_history">Histórico de execuções</string>
+    <string name="plans_exit_after_title">Sair do Mika após as tarefas agendadas</string>
+    <string name="plans_exit_after_sub">Quando uma tarefa agendada termina e nada mais está em execução, o Mika sai e para os serviços em segundo plano, incluindo a conexão com o computador e o WeChat. A próxima tarefa agendada roda no horário; abra o Mika para restaurar tudo.</string>
 </resources>

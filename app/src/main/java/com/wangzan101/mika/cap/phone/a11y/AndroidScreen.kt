@@ -137,9 +137,9 @@ class AndroidScreen(
     /** 屏还没建时为 -1;只在确认屏已建好之后用。 */
     private val displayId get() = display.current?.displayId ?: -1
     /** 屏已经建好(不等于打开过 App)。 */
-    private val hasDisplay get() = display.current != null
-    private val screenWidth get() = display.current?.width ?: display.width
-    private val screenHeight get() = display.current?.height ?: display.height
+    internal val hasDisplay get() = display.current != null
+    internal val screenWidth get() = display.current?.width ?: display.width
+    internal val screenHeight get() = display.current?.height ?: display.height
     private val ids = NodeIds()
 
     /** 最近一次 launch_app 成功打开的包,用于判断是否被切走。 */
@@ -162,7 +162,7 @@ class AndroidScreen(
     /** 系统设置所在的包(按 Settings.ACTION_SETTINGS 解析):目标 App 在自己任务里打开的设置页不算被切走。 */
     private val settingsPackage: String? by lazy { SystemPickers.settingsPackage(a11y.packageManager) }
 
-    private fun windows() = a11y.windowsOn(displayId)
+    internal fun windows() = a11y.windowsOn(displayId)
     /**
      * 应用访问的窗口探针:屏上各 App 窗口的归属,只读根节点的包名、不读内容。读不到根节点的那一项为 null(归属未知);
      * 没有 App 窗口时是最上面任务的 App,也没有就是空屏(空列表)。规则和读屏结果里的窗口归属一致。
@@ -292,6 +292,16 @@ class AndroidScreen(
         val bmp = display.current?.frames?.value ?: return@withContext null
         runCatching { FrameGrid.sample(bmp.width, bmp.height, bmp::getPixel) }.getOrNull()
     }
+
+    private val splash = SplashScan(this)
+    override suspend fun skipScan(thorough: Boolean, ids: List<String>): com.wangzan101.mika.core.uistate.SkipScan? = splash.scan(thorough, ids)
+    override val splashMemory: com.wangzan101.mika.core.uistate.SplashMemory get() = SplashButtons.of(a11y)
+    override suspend fun clickSkip(key: Int): Boolean = splash.click(key)
+    override suspend fun pageContent(cap: Int): Int? = splash.content(cap)
+    override suspend fun tapSkip(x: Int, y: Int): Boolean = withContext(Dispatchers.IO) { hasDisplay && tapAt(x, y) }
+    override fun uiChanges(): Flow<Unit> =
+        if (!hasDisplay) kotlinx.coroutines.flow.emptyFlow()
+        else a11y.eventsFor(displayId).filter { it.eventType and IGNORED_EVENTS == 0 }.map { }
 
     override suspend fun checkScreen(): ScreenCheck = withContext(Dispatchers.IO) {
         if (!hasDisplay) return@withContext ScreenDiagnosis.classify(
@@ -2347,7 +2357,7 @@ class AndroidScreen(
     }
 
     /** 优先对节点(或最近的可点祖先)发点击;不行再在其中心做手势,最后注入触摸。 */
-    private suspend fun click(node: AccessibilityNodeInfo): Boolean {
+    internal suspend fun click(node: AccessibilityNodeInfo): Boolean {
         val target = ancestorOrSelf(node) { isClickableTarget(it) }
         if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         val rect = android.graphics.Rect().also { node.getBoundsInScreen(it) }
@@ -2530,7 +2540,7 @@ class AndroidScreen(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "MikaScreen"
         /** 动作开始后多久之内主屏冒出来的任务算这个动作开出来的。 */
         const val SPILL_WINDOW_MS = 6_000L

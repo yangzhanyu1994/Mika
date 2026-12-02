@@ -268,4 +268,6 @@
     <string name="health_missing_notif">Allow notifications</string>
     <string name="health_missing_asr">Download offline ASR</string>
     <string name="health_missing_tts">Download offline TTS</string>
+    <string name="settings_splash_skip">Skip splash ads</string>
+    <string name="settings_splash_skip_sub">Tap \"Skip\" when an app you open shows a launch ad</string>
 </resources>

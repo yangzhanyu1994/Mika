@@ -84,4 +84,6 @@
     <string name="plans_parse_failed">No se pudo rellenar la tarea. Aún puedes editar los campos.</string>
     <string name="plans_parsed_note">Campos actualizados. Revísalos y guarda.</string>
     <string name="plans_run_history">Historial de ejecuciones</string>
+    <string name="plans_exit_after_title">Salir de Mika al terminar las tareas programadas</string>
+    <string name="plans_exit_after_sub">Cuando termina una tarea programada y no hay otra en curso, Mika se cierra y detiene sus servicios en segundo plano, incluida la conexión con el ordenador y WeChat. La siguiente tarea programada se ejecuta a su hora; abre Mika para restaurarlo todo.</string>
 </resources>
