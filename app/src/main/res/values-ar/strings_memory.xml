@@ -124,4 +124,5 @@
     <string name="memory_inline_forget">نسيان</string>
     <string name="memory_inline_edit_title">تعديل الذكرى</string>
     <string name="memory_inline_save">حفظ</string>
+    <string name="skills_edit_full">تعديل النص الكامل</string>
 </resources>

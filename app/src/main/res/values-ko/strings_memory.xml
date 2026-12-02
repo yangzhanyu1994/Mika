@@ -124,4 +124,5 @@
     <string name="memory_inline_forget">잊기</string>
     <string name="memory_inline_edit_title">기억 수정</string>
     <string name="memory_inline_save">저장</string>
+    <string name="skills_edit_full">전체 내용 편집</string>
 </resources>

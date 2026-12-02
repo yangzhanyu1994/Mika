@@ -60,6 +60,8 @@ internal class ToolConfig(
     val otpSource: com.wangzan101.mika.core.proactive.OtpSource? = null,
     /** 用户配置并启用的网页抓取;为空时不提供 web_fetch。 */
     val webFetch: com.wangzan101.mika.core.fetch.WebFetch? = null,
+    /** 通用技能抓取器;为空时不提供 skill_import。 */
+    val skillFetch: com.wangzan101.mika.core.skills.SkillFetch? = null,
 )
 
 /**

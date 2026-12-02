@@ -31,7 +31,10 @@ object SkillsSync {
     @VisibleForTesting
     @Volatile var extraForTests: Map<String, ByteArray> = emptyMap()
 
-    val bundled: Map<String, ByteArray> get() = if (extraForTests.isEmpty()) packaged else packaged + extraForTests
+    /** 导入的标准技能要同步进 `/opt/mika/skills/imported/<name>/` 的文件(由 [com.wangzan101.mika.skills.PersonalSkillFiles.importedFiles] 提供)。 */
+    @Volatile var imported: () -> Map<String, ByteArray> = { emptyMap() }
+
+    val bundled: Map<String, ByteArray> get() = (packaged + imported()).let { if (extraForTests.isEmpty()) it else it + extraForTests }
 
     /**
      * 和安装、重置经 [SandboxTree] 互斥(安装里的这一步就在安装持有的许可里跑);[proceed] 在拿到许可后再看一次:
@@ -97,7 +100,7 @@ object SkillsSync {
     }
 
     /** 打包的技能脚本远小于此;沙箱里塞进来的大文件不读进内存,直接当不一致重新同步。 */
-    private const val MAX_ON_DISK = 64L shl 20
+    private const val MAX_ON_DISK = 256L shl 20
 
     internal fun hashOf(files: Map<String, ByteArray>): String {
         val md = MessageDigest.getInstance("SHA-256")
