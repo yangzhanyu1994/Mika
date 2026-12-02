@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">سيُرسَل نص إشعارات التطبيقات التي اخترتها (العنوان والنص وآخر الرسائل) إلى %1$s، النموذج %2$s، لتحديد ما يستحق التنبيه ولجمع مواضيع قصيرة وأسماء الأشخاص والمجموعات الذين تراسلهم والعلاقة المخمَّنة معهم. ما يُجمع يُحفظ مشفّرًا على هذا الهاتف.\n\nإذا تغيّر المزوّد أو النموذج لاحقًا يتوقف كل شيء مؤقتًا إلى أن تؤكّد من جديد. إيقاف المفتاح الرئيسي يوقف الإرسال.</string>
     <string name="notice_home_pending_hints">لديك %1$d تنبيهات مهمة ›</string>
     <string name="notice_home_summarize_today">تلخيص إشعارات اليوم</string>
-    <string name="notice_home_summarize_prompt">لخّص الإشعارات المهمة التي وصلت اليوم مع إبراز الرسائل التي تنتظر الرد والطرود والمواعيد القريبة.</string>
+    <string name="notice_home_summarize_prompt">لخّص الإشعارات المهمة المسجلة اليوم بالاعتماد على الإشعارات المسجلة فقط (غطِّ الفترة المتاحة دون قراءة تقويم النظام ودون اعتبار المهمة غير مكتملة لعدم تسجيل ساعات أبكر)، مع إبراز التنبيهات العاجلة والرسائل المنتظرة للرد والطرود والمواعيد المذكورة.</string>
     <string name="notice_life_copied">تم نسخ الرمز %1$s</string>
     <string name="notice_life_pickup_title">استلام %1$s · %2$s</string>
     <string name="notice_life_copy">نسخ</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">إخفاء البطاقات ▴</string>
     <string name="brief_preview_now">عرض موجز اليوم الآن</string>
     <string name="brief_preview_now_sub">لخّص الإشعارات الملتقطة اليوم فورًا دون انتظار الموعد المحدد</string>
+    <string name="proactive_alert_channel">تنبيهات الإشعارات المهمة</string>
+    <string name="proactive_alert_urgent_title">تنبيه عاجل · %1$s</string>
+    <string name="proactive_alert_important_title">تنبيه مهم · %1$s</string>
+    <string name="proactive_alerts_title">تنبيهات استباقية للأحداث المهمة</string>
+    <string name="proactive_alerts_sub">أظهر تنبيهًا فوريًا من النظام للأحداث العاجلة أو قواعد الأولوية أو الإشعارات المصنفة مهمّة للتعامل معها عبر Mika</string>
 </resources>

@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">選んだアプリの通知テキスト（タイトル、本文、最近のメッセージ）を %1$s のモデル %2$s に送信し、知らせる価値のあるものを判定するとともに、短いトピックと、やり取りしている人やグループの名前・推測した関係を集めます。集めた内容は暗号化してこの端末に保存します。\n\nあとでプロバイダーやモデルが変わると、再確認するまで一時停止します。メインのスイッチをオフにすると送信は止まります。</string>
     <string name="notice_home_pending_hints">重要な通知が %1$d 件あります ›</string>
     <string name="notice_home_summarize_today">今日の通知をまとめる</string>
-    <string name="notice_home_summarize_prompt">今日届いた重要な通知を、返信待ち・荷物受取・締切に分けてまとめてください。</string>
+    <string name="notice_home_summarize_prompt">今日記録された通知のみをもとに要点をまとめてください（記録のある時間帯のみで構いません。カレンダーの読み取りや、より早い時間帯が未記録であることによる未完了判定は不要です）。緊急通知・返信待ち・荷物受取・通知内の予定を優先してください。</string>
     <string name="notice_life_copied">受取コード %1$s をコピーしました</string>
     <string name="notice_life_pickup_title">受取 %1$s · %2$s</string>
     <string name="notice_life_copy">コピー</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">カードを閉じる ▴</string>
     <string name="brief_preview_now">今日のブリーフを今すぐ見る</string>
     <string name="brief_preview_now_sub">定時を待たずに今日受け取った通知をすぐまとめます</string>
+    <string name="proactive_alert_channel">重要通知の即時アラート</string>
+    <string name="proactive_alert_urgent_title">緊急アラート · %1$s</string>
+    <string name="proactive_alert_important_title">重要アラート · %1$s</string>
+    <string name="proactive_alerts_title">重要な通知を即時ポップアップ</string>
+    <string name="proactive_alerts_sub">緊急通知・優先ルール・AI判定の重要通知を即座にシステム通知で知らせ、タップで Mika が対応します</string>
 </resources>

@@ -43,4 +43,12 @@ class ProactivePrefsTest {
         ProactivePrefs(raw).allowRevoked = emptySet()
         assertTrue(ProactivePrefs(raw).allowRevoked.isEmpty())
     }
+
+    @Test fun proactiveAlertsDefaultTrueAndTogglePersists() {
+        val raw = FeatureFlagsCapsuleTest.MemoryPrefs()
+        val p = ProactivePrefs(raw)
+        assertTrue(p.proactiveAlertsEnabled)
+        p.proactiveAlertsEnabled = false
+        assertFalse(ProactivePrefs(raw).proactiveAlertsEnabled)
+    }
 }

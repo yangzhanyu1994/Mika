@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">The text of notifications from the apps you chose (title, text and recent messages) will be sent to %1$s, model %2$s, to decide which are worth flagging and to gather short topics and the names and guessed relationships of the people and groups you chat with. What is gathered is stored on this phone, encrypted.\n\nIf the provider or model changes later, this pauses until you confirm again. Turning the main switch off stops all sending.</string>
     <string name="notice_home_pending_hints">%1$d important alerts to view ›</string>
     <string name="notice_home_summarize_today">Summarize today’s notifications</string>
-    <string name="notice_home_summarize_prompt">Summarize the important notifications received today, highlighting messages waiting for reply, pickups, and upcoming deadlines.</string>
+    <string name="notice_home_summarize_prompt">Summarize the important notifications captured today using only recorded notifications (cover whatever time range is available without reading the system calendar or marking the task incomplete for earlier unrecorded hours), prioritizing urgent alerts, messages waiting for reply, pickups, and schedules mentioned in notifications.</string>
     <string name="notice_life_copied">Copied %1$s</string>
     <string name="notice_life_pickup_title">Pickup %1$s · %2$s</string>
     <string name="notice_life_copy">Copy</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">Hide cards ▴</string>
     <string name="brief_preview_now">View today’s brief now</string>
     <string name="brief_preview_now_sub">Summarize notifications captured today without waiting for the scheduled time</string>
+    <string name="proactive_alert_channel">Important notice alerts</string>
+    <string name="proactive_alert_urgent_title">Urgent alert · %1$s</string>
+    <string name="proactive_alert_important_title">Important alert · %1$s</string>
+    <string name="proactive_alerts_title">Proactive alerts for important events</string>
+    <string name="proactive_alerts_sub">Pop up a system alert immediately for urgent events, priority rules, or model-flagged notices</string>
 </resources>

@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">متن اعلان‌های برنامه‌هایی که انتخاب کرده‌اید (عنوان، متن و پیام‌های اخیر) برای %1$s، مدل %2$s، فرستاده می‌شود تا مشخص شود کدام ارزش یادآوری دارد و موضوع‌های کوتاه و نام و رابطهٔ حدسی افراد و گروه‌هایی که با آن‌ها گفت‌وگو می‌کنید گردآوری شود. آنچه گردآوری می‌شود رمزگذاری‌شده در این گوشی ذخیره می‌شود.\n\nاگر بعداً ارائه‌دهنده یا مدل عوض شود، تا تأیید دوبارهٔ شما متوقف می‌ماند. خاموش‌کردن کلید اصلی فرستادن را متوقف می‌کند.</string>
     <string name="notice_home_pending_hints">%1$d اعلان مهم برای مشاهده ›</string>
     <string name="notice_home_summarize_today">خلاصه اعلان‌های امروز</string>
-    <string name="notice_home_summarize_prompt">اعلان‌های مهم امروز را با تمرکز بر پیام‌های منتظر پاسخ، بسته‌ها و زمان‌های نزدیک خلاصه کن.</string>
+    <string name="notice_home_summarize_prompt">اعلان‌های مهم ثبت‌شده امروز را فقط بر اساس اعلان‌های ثبت‌شده خلاصه کن (همان‌قدر از بازه زمانی که ثبت شده کافی است؛ بدون خواندن تقویم سیستم و بدون ناتمام‌زدن کار به دلیل ثبت‌نشدن ساعات قبل)، با اولویت هشدارهای فوری، پیام‌های منتظر پاسخ، بسته‌ها و زمان‌بندی‌های موجود.</string>
     <string name="notice_life_copied">کد %1$s کپی شد</string>
     <string name="notice_life_pickup_title">تحویل %1$s · %2$s</string>
     <string name="notice_life_copy">کپی</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">پنهان کردن کارت‌ها ▴</string>
     <string name="brief_preview_now">مشاهده خلاصه امروز همین حالا</string>
     <string name="brief_preview_now_sub">اعلان‌های دریافت‌شده امروز را بدون انتظار برای زمان‌بندی خلاصه می‌کند</string>
+    <string name="proactive_alert_channel">هشدارهای اعلان‌های مهم</string>
+    <string name="proactive_alert_urgent_title">هشدار فوری · %1$s</string>
+    <string name="proactive_alert_important_title">هشدار مهم · %1$s</string>
+    <string name="proactive_alerts_title">هشدار فعال برای رویدادهای مهم</string>
+    <string name="proactive_alerts_sub">اعلان‌های فوری، قوانین اولویت‌دار یا پیام‌های مهم تشخیص‌داده‌شده توسط مدل بلافاصله هشدار سیستمی بدهند تا Mika رسیدگی کند</string>
 </resources>

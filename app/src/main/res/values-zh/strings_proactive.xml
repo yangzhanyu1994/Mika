@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">你选的 App 的通知文字（标题、正文和最近的消息）会发给 %1$s 的模型 %2$s，用来判定哪些值得提醒，并从中归纳简短的话题，以及和你聊天的人和群的名字、猜测的关系。归纳出的内容加密存在这台手机上。\n\n之后服务商或模型变了会暂停，等你重新确认。关掉总开关就不再发送。</string>
     <string name="notice_home_pending_hints">有 %1$d 条重要通知待看 ›</string>
     <string name="notice_home_summarize_today">总结今日通知</string>
-    <string name="notice_home_summarize_prompt">请汇总我今天收到的重要通知，按待回复消息、快递取件和临近日程重点列出。</string>
+    <string name="notice_home_summarize_prompt">请仅基于今天已记录的通知帮我汇总重点（只总结有记录的时段即可，无需读取手机日历，也不要因更早时段未记录判为未完成），优先按紧急提醒、待回复消息、快递取件与通知里提到的时间安排列出。</string>
     <string name="notice_life_copied">已复制取件码 %1$s</string>
     <string name="notice_life_pickup_title">取件 %1$s · %2$s</string>
     <string name="notice_life_copy">复制</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">收起卡片 ▴</string>
     <string name="brief_preview_now">立即查看今日简报</string>
     <string name="brief_preview_now_sub">立刻汇总今天已收到的通知，无需等到定时点</string>
+    <string name="proactive_alert_channel">重要通知主动提醒</string>
+    <string name="proactive_alert_urgent_title">紧急提醒 · %1$s</string>
+    <string name="proactive_alert_important_title">重要提醒 · %1$s</string>
+    <string name="proactive_alerts_title">重要事情主动弹窗提醒</string>
+    <string name="proactive_alerts_sub">交警违停、航班变动、重点规则或模型判为重要的通知立即弹系统提醒，点击可让 Mika 处理</string>
 </resources>
