@@ -620,7 +620,7 @@ class ProactiveRuntime(
         if (!wanted() && !NoticeBriefRuntime.anyEnabled(app)) return@launch
         if (readLocked()) {
             if (_keepListeningWhileLocked.value && cleaned != null && BlockedApps.admits(cleaned, allowed.current(), access())) {
-                NoticeBriefRuntime.capture(app, cleaned)
+                NoticeBriefRuntime.capture(app, cleaned, force = wanted())
                 return@launch
             }
             run(policy.ignoredWhileLocked(sbn.postTime, connected.value))
@@ -791,7 +791,7 @@ class ProactiveRuntime(
             // 归纳拿这回才见到的那几条消息(会话样式的通知),不只是通知的正文
             learn.capture(r, admitted.newMessages)
         }
-        NoticeBriefRuntime.capture(app, r)
+        NoticeBriefRuntime.capture(app, r, force = wanted())
     }
 
     /**

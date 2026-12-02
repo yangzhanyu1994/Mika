@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">ルールはまだありません</string>
     <string name="proactive_rules_on">オン</string>
     <string name="proactive_rules_off">オフ</string>
+    <string name="notice_home_brief_now">今日のブリーフ</string>
+    <string name="notice_home_brief_loading">今日のブリーフを作成中…</string>
+    <string name="notice_home_brief_ask_mika">Mika で詳しくまとめる</string>
+    <string name="notice_home_life_cards_toggle">生活カード (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">カードを閉じる ▴</string>
+    <string name="brief_preview_now">今日のブリーフを今すぐ見る</string>
+    <string name="brief_preview_now_sub">定時を待たずに今日受け取った通知をすぐまとめます</string>
 </resources>

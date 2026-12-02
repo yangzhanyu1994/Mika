@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">Nenhuma regra ainda</string>
     <string name="proactive_rules_on">Ativo</string>
     <string name="proactive_rules_off">Inativo</string>
+    <string name="notice_home_brief_now">Resumo de hoje</string>
+    <string name="notice_home_brief_loading">Gerando resumo de hoje…</string>
+    <string name="notice_home_brief_ask_mika">Detalhar com a Mika</string>
+    <string name="notice_home_life_cards_toggle">Cartões (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">Ocultar ▴</string>
+    <string name="brief_preview_now">Ver resumo de hoje agora</string>
+    <string name="brief_preview_now_sub">Resume os avisos recebidos hoje sem esperar o horário agendado</string>
 </resources>

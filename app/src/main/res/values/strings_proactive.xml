@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">No rules yet</string>
     <string name="proactive_rules_on">On</string>
     <string name="proactive_rules_off">Off</string>
+    <string name="notice_home_brief_now">Today’s brief</string>
+    <string name="notice_home_brief_loading">Building today’s brief…</string>
+    <string name="notice_home_brief_ask_mika">Summarize with Mika</string>
+    <string name="notice_home_life_cards_toggle">Life cards (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">Hide cards ▴</string>
+    <string name="brief_preview_now">View today’s brief now</string>
+    <string name="brief_preview_now_sub">Summarize notifications captured today without waiting for the scheduled time</string>
 </resources>

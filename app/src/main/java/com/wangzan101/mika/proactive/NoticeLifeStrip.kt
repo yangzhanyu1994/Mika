@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,13 +64,14 @@ import java.util.Locale
 
 /**
  * 对话首页「活的通知生活条」：
- * 聚合未读重要提醒、一键总结今日通知，以及随事件自动更新的取件码 / 待回复 / 今日支出 / 临近截点状态卡。
- * 没有内容时零占位。
+ * 聚合未读重要提醒、即时今日简报、一键总结今日通知，以及随事件自动更新的取件码 / 待回复 / 今日支出 / 临近截点状态卡。
+ * 当主动能力、定时汇总均未开启且无活跃卡片时零占位；[compact] 为 true 时默认收起卡片为顶栏一行胶囊。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NoticeLifeStrip(
     onSendPrompt: (String) -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -79,45 +81,79 @@ fun NoticeLifeStrip(
     val life by runtime.lifeState.collectAsState()
     val enabled by runtime.enabled.collectAsState()
     val canSummarize = enabled && runtime.canReadNoticesNow()
+    val briefOn = remember(enabled, life) { NoticeBriefRuntime.anyEnabled(context) }
 
-    if (hints.unseen <= 0 && !canSummarize && life.isEmpty) return
+    if (!enabled && !briefOn && hints.unseen <= 0 && life.isEmpty) return
 
     val c = MikaTheme.colors
     val scope = rememberCoroutineScope()
     var replyTarget by remember { mutableStateOf<PendingReplyItem?>(null) }
     var spendOpen by remember { mutableStateOf(false) }
+    var briefResult by remember { mutableStateOf<BriefResult?>(null) }
+    var briefLoading by remember { mutableStateOf(false) }
+    var cardsExpanded by rememberSaveable(compact) { mutableStateOf(!compact) }
+    val lifeCount = life.pickups.size + life.pendingReplies.size + (if (life.todaySpend.count > 0) 1 else 0) + life.scheduleHints.size
 
     Column(
-        modifier = modifier.fillMaxWidth().padding(top = 10.dp).testTag("notice-life-strip"),
+        modifier = modifier.fillMaxWidth().testTag("notice-life-strip"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (hints.unseen > 0 || canSummarize) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hints.unseen > 0) {
-                    StripActionChip(
-                        label = stringResource(R.string.notice_home_pending_hints, hints.unseen),
-                        highlighted = true,
-                        onClick = {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (hints.unseen > 0) {
+                StripActionChip(
+                    label = stringResource(R.string.notice_home_pending_hints, hints.unseen),
+                    highlighted = true,
+                    onClick = {
+                        scope.launch {
+                            val id = NoticeHintList.openTalk(context) ?: return@launch
+                            runCatching { context.startActivity(TaskService.openAppIntent(context, id)) }
+                        }
+                    },
+                )
+            }
+            if (enabled || briefOn) {
+                StripActionChip(
+                    label = stringResource(if (briefLoading) R.string.notice_home_brief_loading else R.string.notice_home_brief_now),
+                    highlighted = false,
+                    onClick = {
+                        if (!briefLoading) {
+                            briefLoading = true
                             scope.launch {
-                                val id = NoticeHintList.openTalk(context) ?: return@launch
-                                runCatching { context.startActivity(TaskService.openAppIntent(context, id)) }
+                                try {
+                                    briefResult = NoticeBriefRuntime.previewToday(context)
+                                } finally {
+                                    briefLoading = false
+                                }
                             }
-                        },
-                    )
-                }
-                if (canSummarize) {
-                    val promptText = stringResource(R.string.notice_home_summarize_prompt)
-                    StripActionChip(
-                        label = stringResource(R.string.notice_home_summarize_today),
-                        highlighted = false,
-                        onClick = { onSendPrompt(promptText) },
-                    )
-                }
+                        }
+                    },
+                )
+            }
+            if (canSummarize) {
+                val promptText = stringResource(R.string.notice_home_summarize_prompt)
+                StripActionChip(
+                    label = stringResource(R.string.notice_home_summarize_today),
+                    highlighted = false,
+                    onClick = { onSendPrompt(promptText) },
+                )
+            }
+            if (compact && lifeCount > 0) {
+                StripActionChip(
+                    label = if (cardsExpanded) {
+                        stringResource(R.string.notice_home_life_cards_collapse)
+                    } else {
+                        stringResource(R.string.notice_home_life_cards_toggle, lifeCount)
+                    },
+                    highlighted = true,
+                    onClick = { cardsExpanded = !cardsExpanded },
+                )
             }
         }
+
+        if (cardsExpanded && !life.isEmpty) {
 
         life.pickups.take(2).forEach { pickup ->
             PickupLifeCard(
@@ -175,9 +211,28 @@ fun NoticeLifeStrip(
                         if (saved) runtime.dismissSchedule(hint.key)
                     }
                 },
-                onDismiss = { runtime.dismissSchedule(hint.key) },
-            )
+                    onDismiss = { runtime.dismissSchedule(hint.key) },
+                )
+            }
         }
+    }
+
+    briefResult?.let { brief ->
+        val askPrompt = stringResource(R.string.notice_home_summarize_prompt)
+        MikaDialog(
+            onDismissRequest = { briefResult = null },
+            title = { Text(brief.title) },
+            text = { Text(brief.body, style = MikaType.Body, color = c.ink) },
+            confirmButton = {
+                TextButton({
+                    briefResult = null
+                    onSendPrompt(askPrompt)
+                }) { Text(stringResource(R.string.notice_home_brief_ask_mika)) }
+            },
+            dismissButton = {
+                TextButton({ briefResult = null }) { Text(stringResource(R.string.done)) }
+            },
+        )
     }
 
     replyTarget?.let { target ->

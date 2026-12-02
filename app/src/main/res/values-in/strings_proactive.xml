@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">Belum ada aturan</string>
     <string name="proactive_rules_on">Aktif</string>
     <string name="proactive_rules_off">Nonaktif</string>
+    <string name="notice_home_brief_now">Ringkasan kini</string>
+    <string name="notice_home_brief_loading">Menyiapkan ringkasan…</string>
+    <string name="notice_home_brief_ask_mika">Ringkas dengan Mika</string>
+    <string name="notice_home_life_cards_toggle">Kartu hidup (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">Tutup kartu ▴</string>
+    <string name="brief_preview_now">Lihat ringkasan hari ini</string>
+    <string name="brief_preview_now_sub">Ringkas notifikasi hari ini langsung tanpa menunggu jadwal</string>
 </resources>

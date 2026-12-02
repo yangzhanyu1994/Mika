@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">아직 규칙이 없습니다</string>
     <string name="proactive_rules_on">켜짐</string>
     <string name="proactive_rules_off">꺼짐</string>
+    <string name="notice_home_brief_now">오늘의 브리핑</string>
+    <string name="notice_home_brief_loading">오늘 브리핑 정리 중…</string>
+    <string name="notice_home_brief_ask_mika">Mika에게 자세히 요약받기</string>
+    <string name="notice_home_life_cards_toggle">생활 카드 (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">카드 접기 ▴</string>
+    <string name="brief_preview_now">오늘의 브리핑 지금 보기</string>
+    <string name="brief_preview_now_sub">예약 시간을 기다리지 않고 오늘 받은 알림을 바로 요약합니다</string>
 </resources>

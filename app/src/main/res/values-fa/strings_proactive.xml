@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">هنوز قانونی ثبت نشده است</string>
     <string name="proactive_rules_on">روشن</string>
     <string name="proactive_rules_off">خاموش</string>
+    <string name="notice_home_brief_now">خلاصه امروز</string>
+    <string name="notice_home_brief_loading">در حال تهیه خلاصه امروز…</string>
+    <string name="notice_home_brief_ask_mika">جمع‌بندی با Mika</string>
+    <string name="notice_home_life_cards_toggle">کارت‌های روزمره (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">پنهان کردن کارت‌ها ▴</string>
+    <string name="brief_preview_now">مشاهده خلاصه امروز همین حالا</string>
+    <string name="brief_preview_now_sub">اعلان‌های دریافت‌شده امروز را بدون انتظار برای زمان‌بندی خلاصه می‌کند</string>
 </resources>

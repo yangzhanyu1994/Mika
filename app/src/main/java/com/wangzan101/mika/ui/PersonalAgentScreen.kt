@@ -242,6 +242,11 @@ internal fun PersonalAgentScreen(
             answers.count { it.usageIncomplete && it.reportedTokens != null } +
                 if (pending != null && (pending.reportedTokens == null || pending.usageIncomplete)) 1 else 0,
         ))
+        com.wangzan101.mika.proactive.NoticeLifeStrip(
+            onSendPrompt = { send(it) },
+            compact = messages.isNotEmpty(),
+            modifier = Modifier.padding(horizontal = MikaSpace.Page, vertical = 4.dp),
+        )
         val showThinkingAurora = pending != null || thinking || ambient != AmbientMode.Idle
         Box(Modifier.weight(1f).fillMaxWidth().voiceDim(voiceHolding, reduceMotion)) {
             com.wangzan101.mika.ui.components.GeminiAuroraBackground(
