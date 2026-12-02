@@ -374,4 +374,10 @@ interface ScreenPort {
 
     /** 此刻画面缩成的亮度格子(判动作效果用,见 [FrameGrid.sample]);没有画面、端口不支持时为 null。要便宜:不编码图片。 */
     suspend fun frameGrid(): FrameGrid? = null
+
+    /** 把用户主屏上正开着的 App 接到 Agent 的屏上接着做;不支持的端口报 unsupported。 */
+    suspend fun takeUserApp(): ActionResult = ActionResult.Failed("unsupported")
+
+    /** 把 Agent 屏上正在用的 App 挪到用户主屏的最上面(交还给用户)。 */
+    suspend fun presentToUser(): ActionResult = ActionResult.Failed("unsupported")
 }

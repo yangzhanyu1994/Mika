@@ -261,7 +261,7 @@ class SettingsScreenTest {
         compose.setContent {
             DuringWorkScreen(
                 keepScreenOn = true, onKeepScreenOn = {}, muteTarget = true, onMuteTarget = {},
-                parallel = ParallelSetting(2, ParallelCapability.detect(33, lowRam = false, userMax = 2, secondDisplayFailed = false)),
+                parallel = ParallelSetting(2, ParallelCapability.detect(33, lowRam = false, userMax = 2)),
                 onParallelMax = {}, onBack = {},
             )
         }
@@ -278,7 +278,7 @@ class SettingsScreenTest {
         compose.setContent {
             DuringWorkScreen(
                 keepScreenOn = true, onKeepScreenOn = {}, muteTarget = true, onMuteTarget = {},
-                parallel = ParallelSetting(max, ParallelCapability.detect(34, lowRam = false, userMax = max, secondDisplayFailed = false)),
+                parallel = ParallelSetting(max, ParallelCapability.detect(34, lowRam = false, userMax = max)),
                 onParallelMax = { max = it; picked += it }, onBack = {},
             )
         }

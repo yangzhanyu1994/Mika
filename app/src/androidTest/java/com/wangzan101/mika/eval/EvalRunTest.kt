@@ -138,7 +138,6 @@ class EvalRunTest {
         val runs = RunStore(context)
 
         val parallel = args.getString("evalParallel")?.toInt() ?: 1
-        require(parallel == 1 || flags.parallelTasks) { "evalParallel needs evalFlags parallelTasks=on" }
         val variants = args.getString("evalVariants") == "on"
         // 变体要用原题刚记下的路线,只能一题接一题跑
         require(!variants || parallel == 1) { "evalVariants runs serially; drop evalParallel" }

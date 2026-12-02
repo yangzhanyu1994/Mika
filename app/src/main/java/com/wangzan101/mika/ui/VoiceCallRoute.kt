@@ -188,5 +188,7 @@ private fun toolDisplayLabel(tool: String): String = when (tool) {
     "phone_data_read" -> "读取手机数据"
     "phone_data_write" -> "修改手机数据"
     "sms_send" -> "发送短信"
+    "phone_take_user_app" -> "接手当前应用"
+    "phone_present_to_user" -> "放回你的屏幕"
     else -> tool.removePrefix("phone_").replace('_', ' ')
 }

@@ -98,17 +98,17 @@ import kotlin.math.roundToInt
  * 屏建好不等于打开过 App:只跑系统命令的任务屏上是空的。
  */
 class AndroidScreen(
-    private val a11y: ScreenAccessibility,
-    private val shell: IMikaShell,
-    private val display: LazyAgentDisplay,
+    internal val a11y: ScreenAccessibility,
+    internal val shell: IMikaShell,
+    internal val display: LazyAgentDisplay,
     /** 剪贴板暂时换成 Mika 的文字时为 true,还原后为 false;任务服务据此记下,进程意外结束后下次启动还原。 */
     private val clipHeld: (Boolean) -> Unit = {},
     /** 剪贴板是全局的:几个任务同时跑时粘贴兜底共用一把锁。 */
     private val clipLock: Lock = ReentrantLock(),
     /** 并行任务时为 true:打开 App 前先查它是不是正在 Mika 的另一块屏上给别的任务用。 */
-    private val checkOtherTasks: Boolean = false,
+    internal val checkOtherTasks: Boolean = false,
     /** 并行任务时替本任务占下这个包;别的任务已占着(且还在用)时返回 false。 */
-    private val reserve: (String) -> Boolean = { true },
+    internal val reserve: (String) -> Boolean = { true },
     /** 同 [reserve],占的是装在另一份用户(用户编号)里的那份:和本来那份分开占,两个任务能各用一份。 */
     private val reserveCopy: (String, Int) -> Boolean = { _, _ -> true },
     /** 换剪贴板成功后交出用户原来的文字和 Mika 放进去的文字,供加密留底(进程被杀后据此还原)。 */
@@ -144,7 +144,7 @@ class AndroidScreen(
     private val ids = NodeIds()
 
     /** 最近一次 launch_app 成功打开的包,用于判断是否被切走。 */
-    @Volatile private var targetPackage: String? = null
+    @Volatile internal var targetPackage: String? = null
 
     /** 最近一次打开 App 时系统问「打开哪一个」的那个窗口所在的包:它在前台不算被切走。 */
     @Volatile private var chooserPackage: String? = null
@@ -155,7 +155,7 @@ class AndroidScreen(
      */
     data class TargetApp(val packageName: String, val taskId: Int, val userId: Int = -1)
 
-    private val _target = MutableStateFlow<TargetApp?>(null)
+    internal val _target = MutableStateFlow<TargetApp?>(null)
     val target: StateFlow<TargetApp?> = _target.asStateFlow()
 
     private val systemPickers: Set<String> by lazy { SystemPickers.resolve(a11y.packageManager) }
@@ -1167,7 +1167,10 @@ class AndroidScreen(
      * 启动到虚拟屏;[cold] 时先结束进程,回到 App 的初始页面。用户正在主屏用这个 App 时不启动也不结束它,
      * 稍等后重试,仍不行就交给 Agent 去暂停或请用户接管。虚拟屏在这里第一次用到时才建。
      */
+    private val handoff = UserAppHandoff(this)
     override suspend fun openApp(packageName: String, cold: Boolean): ActionResult = open(packageName, null, cold)
+    override suspend fun takeUserApp(): ActionResult = handoff.adopt()
+    override suspend fun presentToUser(): ActionResult = handoff.present()
 
     /**
      * 打开装在另一份用户 [userId] 里的那份(调用方先按 [appCopies] 核对过):内置助手启动前再按同一规则核一次那份用户能不能用,
@@ -1669,7 +1672,7 @@ class AndroidScreen(
         else runCatching { shell.isSystemPackage(pkg) }.getOrDefault(false)
     }
 
-    private fun appLabel(pkg: String): String? = runCatching {
+    internal fun appLabel(pkg: String): String? = runCatching {
         val pm = a11y.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -1699,7 +1702,7 @@ class AndroidScreen(
     @Volatile private var copiedPackages: Set<String> = emptySet()
 
     /** 任务所属的用户;任务不存在或问不到为 -1。 */
-    private fun userOf(task: Int): Int = if (task < 0) -1 else runCatching { shell.userOfTask(task) }.getOrDefault(-1)
+    internal fun userOf(task: Int): Int = if (task < 0) -1 else runCatching { shell.userOfTask(task) }.getOrDefault(-1)
 
     // ---------- 核实 ----------
 

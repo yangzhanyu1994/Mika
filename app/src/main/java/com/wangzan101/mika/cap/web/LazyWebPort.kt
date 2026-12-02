@@ -88,6 +88,8 @@ class LazyWebPort(private val create: suspend () -> WebPort) : WebPort {
     override suspend fun back() = port?.back() ?: NO_TAB
     override suspend fun pressKey(keyCode: Int) = port?.pressKey(keyCode) ?: NO_TAB
     override suspend fun openApp(packageName: String, cold: Boolean) = port?.openApp(packageName, cold) ?: NO_TAB
+    override suspend fun takeUserApp(): ActionResult = port?.takeUserApp() ?: ActionResult.Failed("unsupported")
+    override suspend fun presentToUser(): ActionResult = port?.presentToUser() ?: ActionResult.Failed("unsupported")
     override suspend fun openAppCopy(packageName: String, userId: Int, cold: Boolean): ActionResult =
         port?.openAppCopy(packageName, userId, cold) ?: ActionResult.Failed("unsupported")
     override suspend fun awaitAppFree(packageName: String, userId: Int?, timeoutMs: Long): AppWait =

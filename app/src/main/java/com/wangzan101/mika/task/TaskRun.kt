@@ -166,9 +166,9 @@ private val deepSeekPrices by lazy { DeepSeekPriceCache(ProviderStore.modelHttp)
 /**
  * 一个任务的全部状态:虚拟屏、循环、关卡、接管、静音、监视。[TaskService] 只管服务生命周期、意图分发与通知。
  * 本任务自己的流只在它是「显示中」的任务([service.taskState.shownRun])时同步写到服务对外的流;
- * 别的任务(并行时)、或被新任务换下去的旧任务的写入只落在自己这份,不会盖掉显示中的那个。
+ * 别的任务、或被新任务换下去的旧任务的写入只落在自己这份,不会盖掉显示中的那个。
  * [scope] 是服务的作用域:旁路协程挂在它下面,不随任务协程一起取消,由 [execute] 收尾时取消。
- * [slot] 决定它的通知编号与按钮请求码;[parallel] 为 true 时(开关 parallelTasks)打开 App 前查别的任务是否在用。
+ * [slot] 决定它的通知编号与按钮请求码。
  */
 class TaskRun(
     val conversationId: String,
@@ -176,7 +176,6 @@ class TaskRun(
     private val service: TaskService,
     private val scope: CoroutineScope,
     val slot: Int = 0,
-    val parallel: Boolean = false,
 ) {
     internal var provenance = RunProvenance()
     internal var triggerWindowKey: String? = null
@@ -730,10 +729,25 @@ class TaskRun(
             val shellUp = MutableStateFlow(true)
             val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
 
+            /** 第一次接手机前取一个手机座位(座位一直留到任务收尾,由 [TaskCenter] 收尾时放)。 */
+            suspend fun takePhoneSeat() {
+                val before = _state.value
+                var waiting: TaskState? = null
+                service.seats.take(key) { holders ->
+                    val holderConv = holders.firstOrNull()?.let { service.center.byKey(it) }?.conversationId
+                    val title = holderConv?.let { ConversationStore.shared(service).title(it) }
+                    val held = TaskState.Held(GateReason.waitingSeat(seatWaitCopy(title), holderConv))
+                    waiting = held
+                    publish(held)
+                }
+                if (waiting != null && _state.value == waiting) publish(before)
+            }
+
             /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
             suspend fun connectPhone(): AndroidScreen {
                 // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
                 if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
+                takePhoneSeat()
                 val conn = connection ?: phoneServices.sharedShell.acquire().also { connection = it }
                 val shell = withTimeoutOrNull(SHELL_WAIT_MS) { conn.shell.filterNotNull().first() }
                     ?: run {
@@ -772,9 +786,8 @@ class TaskRun(
                         create()
                     } catch (e: Exception) {
                         if (e is CancellationException || e !is IllegalStateException && e !is RemoteException) throw e
-                        if (!parallel || !service.otherRunHasDisplay(this@TaskRun)) throw e
-                        // 外壳建不出第二块屏:这次运行期间不再并行;本任务排在后面,等别的任务的屏都放掉再建
-                        service.taskState.markSecondDisplayFailed()
+                        if (!service.otherRunHasDisplay(this@TaskRun)) throw e
+                        // 外壳建不出第二块屏:本任务排在后面,等别的任务的屏都放掉再建
                         publish(TaskState.Held(GateReason.queued(WAITING_DISPLAY)))
                         while (service.otherRunHasDisplay(this@TaskRun)) delay(DISPLAY_RETRY_MS)
                         create()
@@ -811,7 +824,7 @@ class TaskRun(
                 }
                 val screen = AndroidScreen(
                     a11y, shell, agentDisplay, { recovery.markClipHeld(it) },
-                    clipLock = service.clipLock, checkOtherTasks = parallel,
+                    clipLock = service.clipLock, checkOtherTasks = true,
                     reserve = { pkg -> service.reservePackage(pkg, key, stillUsed(pkg, null)) },
                     reserveCopy = { pkg, user -> service.reservePackage(claimKey(pkg, user), key, stillUsed(pkg, user)) },
                     appFree = { pkg, user -> service.packageFree(claimKey(pkg, user), key, stillUsed(pkg, user)) },
@@ -1344,7 +1357,7 @@ class TaskRun(
                 }
             }
             // 别的任务的接管进出队时,本任务的接管通知要跟着换(排到最前、或后面多了一个)
-            if (parallel) side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@TaskRun) } }
+            side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@TaskRun) } }
             side.launch {
                 combine(handover.stage, handover.problem) { stage, _ -> stage }.collect {
                     _takeoverStage.value = it
@@ -1419,6 +1432,8 @@ class TaskRun(
             phone = null
             // 屏释放后、对外报结束前清掉:界面看到任务结束时已经没有屏了
             _displayId.value = -1
+            // 屏放了座位一起放(onEnded 里还会再放一次,重复放无害):防止两个任务同时收尾互等对方放座位
+            service.seats.release(key)
             _pipInput.value = null
             _appShown.value = false
             if (connection != null) runCatching { phoneServices.sharedShell.release() }.onFailure { Log.w(TAG, "sharedShell release failed", it) }

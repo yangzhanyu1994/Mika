@@ -83,4 +83,6 @@
     <string name="tool_phone_data_read">Telefon verilerini oku</string>
     <string name="tool_phone_data_write">Telefon verilerini değiştir</string>
     <string name="tool_sms_send">SMS gönder</string>
+    <string name="tool_take_user_app">Ekranındaki uygulamayı devral</string>
+    <string name="tool_present_to_user">Uygulamayı ekranına geri koy</string>
 </resources>
