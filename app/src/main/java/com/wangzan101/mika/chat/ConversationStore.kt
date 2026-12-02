@@ -586,6 +586,9 @@ class ConversationStore(
                         a.text?.let { t -> put("text", t) }; a.atMs?.let { t -> put("atMs", t) }
                     }
                 }))
+                if (it.miniapps.isNotEmpty()) put("miniapps", JsonArray(it.miniapps.map { m ->
+                    buildJsonObject { put("id", m.id); put("name", m.name); m.batch?.let { b -> put("batch", b) } }
+                }))
                 if (it.skillNotes.isNotEmpty()) put("skillNotes", JsonArray(it.skillNotes.map { n ->
                     buildJsonObject { put("text", n.text); n.draftId?.let { d -> put("draftId", d) }; n.suspended?.let { x -> put("suspended", x) } }
                 }))

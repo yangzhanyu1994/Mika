@@ -83,7 +83,7 @@ import com.wangzan101.mika.task.TriggerRuntime
 class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, PhoneServices.Owner,
     MemoryRuntime.Owner, ProviderStore.Owner, FileRouteStore.Owner, TaskRecovery.Owner,
     com.wangzan101.mika.settings.VoiceSettings.Owner {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** 手机能力的服务:内置助手、共用的 shell 连接、配对、「去设置」提示。 */
     override val phone: PhoneServices by lazy { PhoneServices(this) }
@@ -308,7 +308,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
     private val graphMemoryItems by lazy { memory.items() }
 
     /** 主动能力(实验):通知白名单、监听与本机收件箱。 */
-    val proactive by lazy {
+    private val proactiveLazy = lazy {
         com.wangzan101.mika.proactive.ProactiveRuntime.create(this,
             { com.wangzan101.mika.proactive.AppGate.of(appAccess.current()) },
             appAccess.state.map { com.wangzan101.mika.proactive.AppGate.of(it) }.distinctUntilChanged(),
@@ -328,6 +328,11 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             }
         }) { phone.shellManager.commandRunner }
     }
+
+    val proactive by proactiveLazy
+
+    /** [proactive] 建过没有。通知监听在主动能力关着、又还没建过时不为通知数据来源把它建起来。 */
+    val proactiveCreated: Boolean get() = proactiveLazy.isInitialized()
 
     /** 首页推荐任务。文件还不存在时,由界面用当前语言的内置示例初始化一次。 */
     val recommendedTasks: com.wangzan101.mika.settings.RecommendedTaskStore by lazy {
@@ -524,6 +529,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                 .stateIn(scope, SharingStarted.Eagerly, SandboxState.get(app).status.value !is SandboxStatus.Unsupported),
             sharedFiles = taskState.sharedFiles,
             generatedAudios = taskState.audios,
+            generatedMiniApps = taskState.miniapps,
             playAudio = { id, path -> playWorkspaceAudio(id, path) },
             activities = taskState.activities,
             steers = taskState.steers,
@@ -608,6 +614,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         if (flags.proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
             com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
         ) proactive.start(paused = quit)
+        if (!quit) scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         if (!quit) com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
         com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
@@ -643,6 +650,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         if (FeatureFlags.get(this).proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
             com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
         ) proactive.start(paused = false)
+        scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
         com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
         scope.launch(Dispatchers.IO) {

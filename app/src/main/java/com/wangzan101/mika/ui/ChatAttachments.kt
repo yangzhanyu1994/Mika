@@ -384,8 +384,41 @@ internal fun PendingTray(items: List<PendingAttachment>, onRemove: (String) -> U
 internal fun SentAttachments(parsed: AttachmentMessage.Parsed, conversationId: String?, maxWidth: Dp, onOpen: (AttachmentMessage.Item) -> Unit) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (parsed.photos.isNotEmpty()) SentPhotos(parsed.photos, conversationId, maxWidth, onOpen)
-        for (f in parsed.files) SentFileCard(f, maxWidth) { onOpen(f) }
+        for (f in parsed.files) {
+            SentFileCard(f, maxWidth) { onOpen(f) }
+            if (conversationId != null && f.name.endsWith(".mikaapp", ignoreCase = true)) ImportMiniApp(conversationId, f)
+        }
     }
+}
+
+/** 发出的 `.mikaapp` 附件下面的「导入为小应用」：读出附件（在后台）交给导入页，先给人看再装。 */
+@Composable
+private fun ImportMiniApp(conversationId: String, f: AttachmentMessage.Item) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    MikaButton(
+        stringResource(R.string.miniapp_import_card),
+        {
+            busy = true
+            scope.launch {
+                val bytes = AttachFiles.readSent(context, conversationId, f.path, com.wangzan101.mika.core.miniapp.MiniAppPackage.MAX_BYTES)
+                busy = false
+                if (bytes == null) {
+                    Toast.makeText(context, R.string.miniapp_import_card_failed, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                com.wangzan101.mika.miniapp.MiniAppImportActivity.openHanded(
+                    context,
+                    com.wangzan101.mika.miniapp.MiniAppTransfer.handoff(bytes, com.wangzan101.mika.core.miniapp.AppOrigin.Imported),
+                )
+            }
+        },
+        Modifier.testTag("sent-file-import-miniapp"),
+        kind = ButtonKind.Secondary,
+        size = ButtonSize.Small,
+        enabled = !busy,
+    )
 }
 
 /** 回答里模型产出的 `/workspace/...` 引用:照片排格子、文件画卡片,和回答一起左对齐。 */

@@ -23,6 +23,10 @@ data class RunSpec(
     val stepBudget: Int? = null,
     /** 主循环、旁路调用和子任务共享的已报告 Token 预算；null 不限制。 */
     val tokenBudget: Long? = null,
+    /** 数据来源的 Run 只管这一个小应用：miniapp 工具只认这个 id，不给 miniapp_save；null 不限。 */
+    val miniappScope: String? = null,
+    /** 数据来源的 Run 是为 [miniappScope] 里哪条数据来源跑的：写进去的行来源记成 `feed:<id>`。 */
+    val miniappFeed: String? = null,
 ) {
     init {
         require(goal.isNotBlank() && threadId.isNotBlank())

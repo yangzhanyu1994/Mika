@@ -68,11 +68,14 @@ object FileViewer {
         start(context, Intent.createChooser(intent, name), tr(R.string.viewer_no_open_app))
     }
 
-    /** 分享:把文件发给别的 App(带读取授权)。 */
-    fun share(context: Context, uri: Uri, name: String) {
+    /** 分享:把文件发给别的 App(带读取授权);可选屏蔽列表里的组件。 */
+    fun share(context: Context, uri: Uri, name: String, exclude: List<android.content.ComponentName> = emptyList()) {
         val intent = Intent(Intent.ACTION_SEND).setType(mimeOf(context, uri)).putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        start(context, Intent.createChooser(intent, name), tr(R.string.viewer_no_share_app))
+        val chooser = Intent.createChooser(intent, name).apply {
+            if (exclude.isNotEmpty()) putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, exclude.toTypedArray())
+        }
+        start(context, chooser, tr(R.string.viewer_no_share_app))
     }
 
     private fun mimeOf(context: Context, uri: Uri): String =

@@ -71,7 +71,8 @@ class ToolRiskTest {
             setOf("phone_find", "phone_collect", "phone_dialog", "phone_run", "do_each", "phone_system_command", "phone_calendar_bulk_insert", "schedule_task", "spawn_agent", "settings_set", "root_run_command", "web_search", "web_fetch",
                 "mika_open_screen", "mika_open_file", "mika_notify", "mika_copy",
                 "mika_open_in_browser", "mika_search_in_browser", "mika_login_site", "mika_confirm_login", "mika_favorites",
-                "phone_call_state", "phone_call_resolve_contact", "phone_call_schedule_dial", "phone_call_dial", "phone_call_answer", "phone_call_hangup", "phone_call_takeover", "phone_call_incoming_task", "phone_call_manage_tasks", "wechat_send_owner", "device_location", "read_local_time", "read_calendar_today", "read_weather", "audio_generate", "audio_save", "audio_transcribe", "speak", "phone_data_read", "phone_data_write", "sms_send", "list_device_files", "copy_device_file", "search_device_files", "list_device_directory_hints", "update_device_directory_description")
+                "phone_call_state", "phone_call_resolve_contact", "phone_call_schedule_dial", "phone_call_dial", "phone_call_answer", "phone_call_hangup", "phone_call_takeover", "phone_call_incoming_task", "phone_call_manage_tasks", "wechat_send_owner", "device_location", "read_local_time", "read_calendar_today", "read_weather", "audio_generate", "audio_save", "audio_transcribe", "speak", "phone_data_read", "phone_data_write", "sms_send", "list_device_files", "copy_device_file", "search_device_files", "list_device_directory_hints", "update_device_directory_description",
+                "miniapp_open", "miniapp_query", "miniapp_run", "miniapp_undo", "miniapp_save")
         assertEquals(refused, allTools().filter { !it.readOnly }.map { it.name }.toSet())
         // root 命令、通话工具都只在给了端口时登记:各给一个,所有工具都在
         val d = toolDispatcher(FakeScreen(), audio = NoAudioPort, audioSaveEnabled = true, audioSpeakTool = true, transcribe = NoTranscribePort, root = object : com.wangzan101.mika.core.cap.root.RootPort {
@@ -101,6 +102,17 @@ class ToolRiskTest {
             override suspend fun sendSms(to: String, text: String, sim: String?): JsonObject = error("read call reached phone data")
         }, wechatOwner = object : com.wangzan101.mika.core.wechat.WechatOwnerPort {
             override suspend fun send(text: String) = JsonObject(emptyMap())
+        }, miniapps = object : com.wangzan101.mika.core.miniapp.MiniAppPort {
+            override fun list() = error("read call reached miniapps")
+            override fun card(id: String) = error("read call reached miniapps")
+            override fun file(id: String, path: String) = error("read call reached miniapps")
+            override fun query(id: String, action: String?, sql: String?, params: JsonObject, forModel: Boolean): com.wangzan101.mika.core.miniapp.ActionResult = error("read call reached miniapps")
+            override suspend fun run(id: String, action: String, params: JsonObject, source: String, allowAsk: Boolean, page: com.wangzan101.mika.core.miniapp.PageCaller?): com.wangzan101.mika.core.miniapp.ActionResult = error("read call reached miniapps")
+            override fun undo(id: String, batch: Long, source: String): com.wangzan101.mika.core.miniapp.ActionResult = error("read call reached miniapps")
+            override fun batchOf(id: String, table: String, row: Long): Long? = error("read call reached miniapps")
+            override suspend fun save(req: com.wangzan101.mika.core.miniapp.SaveRequest): com.wangzan101.mika.core.miniapp.SaveOutcome = error("read call reached miniapps")
+            override fun boundTo(conversationId: String): String? = error("read call reached miniapps")
+            override fun signals(id: String, signals: Set<String>) = error("read call reached miniapps")
         })
         for (name in names) {
             val r = d.executeRead(Part.ToolCall("c", name, "{}")).content

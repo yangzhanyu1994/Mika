@@ -1,6 +1,7 @@
 package com.wangzan101.mika.task
 
 import com.wangzan101.mika.chat.WorkReply
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.i18n.trPlural
 import android.app.ActivityManager
@@ -387,7 +388,9 @@ class TaskService : Service() {
                 triggerKey = intent.getStringExtra(EXTRA_TRIGGER_KEY),
                 triggerActionGoal = intent.getStringExtra(EXTRA_TRIGGER_ACTION),
                 triggerThreadId = intent.getStringExtra(EXTRA_TRIGGER_THREAD),
-                triggerCondition = intent.getStringExtra(EXTRA_TRIGGER_CONDITION))
+                triggerCondition = intent.getStringExtra(EXTRA_TRIGGER_CONDITION),
+                miniappScope = intent.getStringExtra(EXTRA_MINIAPP),
+                miniappFeed = intent.getStringExtra(EXTRA_MINIAPP_FEED))
             ACTION_START_WORKFLOW -> {
                 workflowStarts.incrementAndGet()
                 keepForeground()
@@ -466,7 +469,8 @@ class TaskService : Service() {
     private fun begin(newGoal: String, requestedConversation: String?,
         provenance: RunProvenance = RunProvenance(), triggerKey: String? = null,
         triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null, messageId: String? = null,
-        channelPeer: ChannelPeer? = null, channelMessageId: String? = null, triggerCondition: String? = null, workflowAttemptId: String? = null) {
+        channelPeer: ChannelPeer? = null, channelMessageId: String? = null, triggerCondition: String? = null, workflowAttemptId: String? = null,
+        miniappScope: String? = null, miniappFeed: String? = null) {
         if (teachingBlocks()) {
             if (provenance.origin == RunOrigin.Ui) {
                 android.widget.Toast.makeText(this, tr(R.string.teach_blocked_task), android.widget.Toast.LENGTH_LONG).show()
@@ -497,7 +501,13 @@ class TaskService : Service() {
             return
         }
         startNew(newGoal, requestedConversation, provenance, triggerKey, triggerActionGoal, triggerThreadId, mcpExternalId,
-            triggerCondition = triggerCondition, channelPeer = channelPeer, channelMessageId = channelMessageId, workflowAttemptId = workflowAttemptId)
+            triggerCondition = triggerCondition, channelPeer = channelPeer, channelMessageId = channelMessageId, workflowAttemptId = workflowAttemptId,
+            miniappScope = miniappScope, miniappFeed = miniappFeed)
+    }
+
+    /** 数据来源的 Run（[scope] 不为 null）给人看的那句;别的 Run 不读清单，为 null。 */
+    private fun feedTitle(scope: String?, goal: String): String? = scope?.let {
+        runCatching { com.wangzan101.mika.miniapp.MiniApps.get(this).feedRunTitle(it, goal) }.getOrNull()
     }
 
     /**
@@ -508,7 +518,8 @@ class TaskService : Service() {
         provenance: RunProvenance = RunProvenance(), triggerKey: String? = null,
         triggerActionGoal: String? = null, triggerThreadId: String? = null, mcpExternalId: String? = null,
         followUp: QueuedFollowUp? = null, triggerCondition: String? = null,
-        channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null) {
+        channelPeer: ChannelPeer? = null, channelMessageId: String? = null, workflowAttemptId: String? = null,
+        miniappScope: String? = null, miniappFeed: String? = null) {
         if (teachingBlocks()) {
             if (followUp != null) center.followUps.add(followUp)
             else if (provenance.origin == RunOrigin.Ui) {
@@ -533,6 +544,9 @@ class TaskService : Service() {
                 r.run.triggerActionGoal = triggerActionGoal
                 r.run.triggerCondition = triggerCondition
                 r.run.triggerThreadId = triggerThreadId
+                r.run.miniappScope = miniappScope
+                r.run.miniappFeed = miniappFeed
+                r.run.feedTitle = feedTitle(miniappScope, newGoal)
                 if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(r.run.key))?.let {
                     center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
                 }
@@ -562,6 +576,9 @@ class TaskService : Service() {
                 run.triggerActionGoal = triggerActionGoal
                 run.triggerCondition = triggerCondition
                 run.triggerThreadId = triggerThreadId
+                run.miniappScope = miniappScope
+                run.miniappFeed = miniappFeed
+                run.feedTitle = feedTitle(miniappScope, newGoal)
                 if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(run.key))?.let {
                     center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
                 }
@@ -900,7 +917,7 @@ class TaskService : Service() {
     private fun recordTurn(store: ConversationStore, run: TaskRun, end: TaskState, runId: String?, files: List<SharedFile> = emptyList(),
         steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
         finished: List<String> = emptyList()) {
-        val goal = run.triggerCondition ?: run.goal
+        val goal = run.triggerCondition ?: run.feedTitle ?: PageValues.plain(run.goal)
         val turn = when (end) {
             // 没核对过的(聊天、回答里没有可核对的值)和核实过的一样记成 succeeded;核对过却没能核实的才记 unverified
             is TaskState.Succeeded -> if (end.doubtful) Turn(goal, end.answer, "unverified", end.note, unconfirmed = end.unconfirmed, verified = false)
@@ -909,7 +926,7 @@ class TaskService : Service() {
             TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled")
             else -> return
         }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
-            audios = run.audios.value)
+            audios = run.audios.value, miniapps = run.miniapps.value)
             // 这一轮留下了一页:记下站点(已经关了的连同原因),对话页那一轮下面据此显示
             .let { t -> keeper.recordFor(runId)?.let { (host, closed) -> t.copy(keptPage = host, keptPageClosed = closed) } ?: t }
         runCatching { store.append(run.conversationId, turn, files) }.onFailure { Log.w(TAG, "could not save conversation turn", it) }
@@ -953,7 +970,7 @@ class TaskService : Service() {
             (if (state is TaskState.WaitingTakeover && !takeoverFirst(run)) "\n$TAKEOVER_QUEUED" else "")
         val b = Notification.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(tr(R.string.task_notif_title, ScreenCopy.plain(run.triggerCondition ?: run.goal)))
+            .setContentTitle(tr(R.string.task_notif_title, ScreenCopy.plain(run.triggerCondition ?: run.feedTitle ?: PageValues.plain(run.goal))))
             .setContentText(text + warning)
             .setStyle(Notification.BigTextStyle().bigText(text + warning))
             .setOngoing(true)
@@ -1297,6 +1314,8 @@ class TaskService : Service() {
         private const val EXTRA_TRIGGER_ACTION = "trigger_action"
         private const val EXTRA_TRIGGER_THREAD = "trigger_thread"
         private const val EXTRA_TRIGGER_CONDITION = "trigger_condition"
+        internal const val EXTRA_MINIAPP = "miniapp"
+        internal const val EXTRA_MINIAPP_FEED = "miniapp_feed"
         private const val EXTRA_MCP_ID = "mcp_id"
         private const val EXTRA_ATTENDANCE = "attendance"
         private const val EXTRA_CHANNEL_ID = "channel_id"
@@ -1346,14 +1365,24 @@ class TaskService : Service() {
                 .putExtra(EXTRA_WORKFLOW_ATTEMPT, attemptId))
         }
 
-        /** 开始任务;其他对话忙时排队。messageId 非空时按插话处理。 */
+        /** 开始任务;其他对话忙时排队。messageId 非空时按插话处理。进来的字去掉小应用页面值的标记。 */
         fun start(context: Context, goal: String, conversationId: String? = null, messageId: String? = null, allowMemoryCapture: Boolean = true) {
             if (FeatureFlags.get(context).quitRequested()) return
             context.startForegroundService(
-                Intent(context, TaskService::class.java).setAction(ACTION_START).putExtra(EXTRA_GOAL, goal)
+                Intent(context, TaskService::class.java).setAction(ACTION_START).putExtra(EXTRA_GOAL, PageValues.plain(goal))
                     .putExtra(EXTRA_MEMORY_CAPTURE, allowMemoryCapture)
                     .apply { if (conversationId != null) putExtra(EXTRA_CONVERSATION, conversationId) }
                     .apply { if (messageId != null) putExtra(EXTRA_MESSAGE_ID, messageId) },
+            )
+        }
+
+        /** 小应用页面派的活(ask_mika):目标里页面填进来的值带着 [PageValues.mark] 的标记,原样交给任务,交给模型时包成数据。 */
+        fun startFromPage(context: Context, goal: String, conversationId: String) {
+            if (FeatureFlags.get(context).quitRequested()) return
+            context.startForegroundService(
+                Intent(context, TaskService::class.java).setAction(ACTION_START).putExtra(EXTRA_GOAL, goal)
+                    .putExtra(EXTRA_MEMORY_CAPTURE, true)
+                    .putExtra(EXTRA_CONVERSATION, conversationId),
             )
         }
 
@@ -1364,14 +1393,15 @@ class TaskService : Service() {
          */
         fun enqueueFollowUp(context: Context, conversationId: String, messageId: String, text: String,
             source: QueuedSource = QueuedSource.Explicit, startIfIdle: Boolean = true): Boolean {
-            if (text.isBlank() || FeatureFlags.get(context).quitRequested()) return false
+            val clean = PageValues.plain(text)
+            if (clean.isBlank() || FeatureFlags.get(context).quitRequested()) return false
             val app = context.applicationContext as? com.wangzan101.mika.MikaApp ?: return false
-            val item = QueuedFollowUp(messageId, conversationId, text, System.currentTimeMillis(), source)
+            val item = QueuedFollowUp(messageId, conversationId, clean, System.currentTimeMillis(), source)
             if (!app.followUpQueue.add(item)) return false
             if (startIfIdle) runCatching {
                 context.startService(
                     Intent(context, TaskService::class.java).setAction(ACTION_ENQUEUE_FOLLOWUP)
-                        .putExtra(EXTRA_GOAL, text).putExtra(EXTRA_CONVERSATION, conversationId)
+                        .putExtra(EXTRA_GOAL, clean).putExtra(EXTRA_CONVERSATION, conversationId)
                         .putExtra(EXTRA_MESSAGE_ID, messageId).putExtra(EXTRA_SOURCE, source.name),
                 )
             }
@@ -1393,13 +1423,18 @@ class TaskService : Service() {
 
         /** [checkGoal] 是只读检查目标,[condition] 是给人看的用户条件原文;动作仍使用 [goal]。 */
         fun startTrigger(context: Context, goal: String, threadId: String, windowKey: String,
-            checkGoal: String? = null, condition: String? = null) {
+            checkGoal: String? = null, condition: String? = null,
+            miniappId: String? = null, miniappFeed: String? = null) {
             if (FeatureFlags.get(context).quitRequested()) return
             val checking = checkGoal != null
             context.startForegroundService(Intent(context, TaskService::class.java).setAction(ACTION_START_TRIGGER)
-                .putExtra(EXTRA_GOAL, checkGoal ?: goal).putExtra(EXTRA_CONVERSATION, threadId)
+                .putExtra(EXTRA_GOAL, PageValues.plain(checkGoal ?: goal)).putExtra(EXTRA_CONVERSATION, threadId)
                 .putExtra(EXTRA_TRIGGER_KEY, windowKey).putExtra(EXTRA_TRIGGER_THREAD, threadId)
-                .apply { if (checking) putExtra(EXTRA_TRIGGER_ACTION, goal).putExtra(EXTRA_TRIGGER_CONDITION, condition) })
+                .apply {
+                    if (checking) putExtra(EXTRA_TRIGGER_ACTION, PageValues.plain(goal)).putExtra(EXTRA_TRIGGER_CONDITION, condition?.let(PageValues::plain))
+                    if (miniappId != null) putExtra(EXTRA_MINIAPP, miniappId)
+                    if (miniappId != null && miniappFeed != null) putExtra(EXTRA_MINIAPP_FEED, miniappFeed)
+                })
         }
 
         /** 渠道交来的任务保留回复地址；消息编号由登记处持久化去重。 */

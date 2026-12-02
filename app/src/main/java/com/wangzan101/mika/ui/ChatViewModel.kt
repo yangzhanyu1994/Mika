@@ -194,6 +194,8 @@ data class Exchange(
     val files: List<SharedFile> = emptyList(),
     /** 这一轮 Mika 生成并留在工作区里的音频,显示成音频卡片。 */
     val audios: List<com.wangzan101.mika.core.chat.GeneratedAudio> = emptyList(),
+    /** 这一轮新建或写入数据的小应用,显示成小应用卡片。 */
+    val miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark> = emptyList(),
     /** 这次打开 App 后开始跟的时刻(毫秒);不知道时为 0。 */
     val startedAt: Long = 0L,
     /** 结束时算出的用时;没结束或不知道开始时刻时为 null。 */
@@ -449,6 +451,8 @@ class ChatViewModel(
     private val sharedFiles: StateFlow<List<SharedFile>> = MutableStateFlow(emptyList()),
     /** 当前任务生成并留在工作区里的音频;任务开始时由服务清空。 */
     private val generatedAudios: StateFlow<List<com.wangzan101.mika.core.chat.GeneratedAudio>> = MutableStateFlow(emptyList()),
+    /** 当前任务新建或写入数据的小应用;任务开始时由服务清空。 */
+    private val generatedMiniApps: StateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>> = MutableStateFlow(emptyList()),
     /** 把选中的文件(内容 URI 字符串)复制进对话工作区的 inbox/。 */
     private val importAttachments: suspend (conversationId: String, uris: List<String>) -> ImportResult = { _, _ -> ImportResult(emptyList(), emptyList()) },
     /** 读出选中文件(内容 URI 字符串)的名字、大小和是不是照片;读盘的活由调用方放到后台线程。 */
@@ -764,6 +768,7 @@ class ChatViewModel(
         scope.launch { sharedFiles.collect { if (ownTask()) onSharedFiles(it) } }
         scope.launch { autoRead.collect { if (!it) autoReadKey = null } }
         scope.launch { generatedAudios.collect { if (ownTask()) onAudios(it) } }
+        scope.launch { generatedMiniApps.collect { if (ownTask()) onMiniApps(it) } }
         scope.launch { runNotes.collect { notes -> _ui.update { ui -> ui.copy(exchanges = ui.exchanges.map { withNotes(it, notes) }) } } }
         scope.launch { activities.collect { if (ownTask()) onActivities(it) } }
         scope.launch { steers.collect { if (ownTask()) onSteers(it) } }
@@ -933,6 +938,15 @@ class ChatViewModel(
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
             if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(audios = audios)
+            ui.copy(exchanges = exchanges)
+        }
+    }
+
+    private fun onMiniApps(miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark>) {
+        if (liveIndex < 0) return
+        _ui.update { ui ->
+            val exchanges = ui.exchanges.toMutableList()
+            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(miniapps = miniapps)
             ui.copy(exchanges = exchanges)
         }
     }
@@ -1580,6 +1594,7 @@ class ChatViewModel(
         _ui.update { it.copy(takeoverStage = takeoverStage.value) }
         onSharedFiles(sharedFiles.value)
         onAudios(generatedAudios.value)
+        onMiniApps(generatedMiniApps.value)
         onActivities(activities.value)
         onSteers(steers.value)
         onState(shown.second)
@@ -2147,7 +2162,8 @@ class ChatViewModel(
                 val goal = it.conversationId?.let(runGoal).orEmpty()
                 val files = if (ownTask()) sharedFiles.value else emptyList()
                 val audios = if (ownTask()) generatedAudios.value else emptyList()
-                val ex = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, files = files, audios = audios, startedAt = clock())
+                val miniapps = if (ownTask()) generatedMiniApps.value else emptyList()
+                val ex = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, files = files, audios = audios, miniapps = miniapps, startedAt = clock())
                 it.copy(exchanges = it.exchanges + ex,
                     followUpMode = when {
                         it.attachments.isNotEmpty() -> FollowUpMode.Queue
@@ -2364,6 +2380,7 @@ class ChatViewModel(
             return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId,
                 memoryNotes = t.memoryNotes, usedMemory = t.usedMemory, skillNotes = t.skillNotes,
                 audios = t.audios,
+                miniapps = t.miniapps,
                 keptPage = t.keptPage, keptPageClosed = t.keptPageClosed,
                 steers = t.steers.mapIndexed { i, text ->
                     SteerNote("turn-$i", text, SteerState.Joined, t.interruptedReplies.getOrNull(i)?.takeIf(String::isNotEmpty),
@@ -2462,6 +2479,11 @@ class ToolLabels(private val tools: ToolIndex, private val legacy: LegacyNames =
             "生成语音" to R.string.tool_audio_generate,
             "保存音频" to R.string.tool_audio_save,
             "转写音频" to R.string.tool_audio_transcribe,
+            "打开小应用" to R.string.tool_miniapp_open,
+            "查小应用" to R.string.tool_miniapp_query,
+            "用小应用" to R.string.tool_miniapp_run,
+            "撤销小应用里的改动" to R.string.tool_miniapp_undo,
+            "保存小应用" to R.string.tool_miniapp_save,
             "说话" to R.string.tool_speak,
             "设闹钟" to R.string.tool_set_alarm,
             "设计时器" to R.string.tool_set_timer,

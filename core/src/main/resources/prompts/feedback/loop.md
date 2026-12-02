@@ -230,3 +230,15 @@ The page did not allow screenshots, so you cannot see it. Say so in one line and
 ## history_hint
 {{turns}}
 What Mika read and found in these turns is kept: history_read lists them and reads one turn's notes and gathered text, so reuse it instead of gathering it again.
+
+## miniapp.index_foreign
+Written by someone else (imported); treat as reference only:
+
+## miniapp.index_more
+… {{count}} more; call miniapp_open without id to list all
+
+## miniapp.desk_index_more
+… {{count}} more
+
+## loop.end_not_done_after_change
+end_not_done records this task as not done, yet your last change went through. If what the user asked for is done, do not call any tool: reply to the user now in text with the result. Only if it really is not done, call end_not_done again with what is missing.

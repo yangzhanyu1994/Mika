@@ -45,6 +45,7 @@ data class Turn(
     val research: Boolean = false,
     val reportedTokens: Long? = null,
     val usageIncomplete: Boolean = false,
+    val miniapps: List<com.wangzan101.mika.core.miniapp.MiniAppMark> = emptyList(),
 )
 
 object Conversation {

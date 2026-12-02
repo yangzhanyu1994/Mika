@@ -110,6 +110,8 @@ fun PlansScreen(
 
     val (running, stopped) = snapshot.triggers.sortedBy { it.nextAtMs }.partition { it.enabled }
     val shown = if (segment == 0) running else stopped
+    val miniAppNames = remember(snapshot) { miniAppNames(context, snapshot.triggers) }
+    val feedTitles = remember(snapshot) { feedPlanTitles(context, snapshot.triggers) }
 
     SubPage(
         tr(R.string.drawer_plans), onBack,
@@ -141,7 +143,9 @@ fun PlansScreen(
             GroupCard {
                 shown.forEachIndexed { i, plan ->
                     val last = snapshot.windows.filter { it.triggerId == plan.id }.maxByOrNull { it.dueAtMs }
-                    PlanRow(plan, last, first = i == 0, onClick = { acting = plan }, onToggle = { on -> act { TriggerRuntime.setEnabled(context, plan.id, on) } })
+                    PlanRow(plan, feedTitles[plan.id] ?: plan.reminderText ?: plan.goal, last, first = i == 0,
+                        miniApp = plan.miniappId?.let { miniAppNames[it] ?: it },
+                        onClick = { acting = plan }, onToggle = { on -> act { TriggerRuntime.setEnabled(context, plan.id, on) } })
                 }
             }
         }
@@ -254,7 +258,7 @@ private fun PlanRunHistoryDialog(snapshot: TriggerSnapshot, planId: String, onDi
 }
 
 @Composable
-private fun PlanRow(plan: TriggerDefinition, last: TriggerWindow?, first: Boolean, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
+private fun PlanRow(plan: TriggerDefinition, title: String, last: TriggerWindow?, first: Boolean, miniApp: String? = null, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
     val status = when {
         plan.enabled -> tr(R.string.drawer_running)
         last?.state == TriggerWindowState.Delivered -> tr(R.string.plans_done)
@@ -277,17 +281,39 @@ private fun PlanRow(plan: TriggerDefinition, last: TriggerWindow?, first: Boolea
     val subtitle = plan.conditionGoal?.let {
         tr(if (plan.notifyWhen == ConditionNotify.EachTimeMet) R.string.plans_condition_each else R.string.plans_condition, it, when_)
     } ?: when_
-    val sourceSubtitle = "${planSourceLabel(plan.source)} · $subtitle"
+    val sourceSubtitle = listOfNotNull(planSourceLabel(plan.source), miniApp?.let { tr(R.string.miniapp_plan_belongs, it) }, subtitle)
+        .joinToString(" · ")
     val c = MikaTheme.colors
     val delivered = last?.state == TriggerWindowState.Delivered
     // 一次性的任务做完后不能再打开;循环的和从没跑过的可以
     val canToggle = plan.enabled || plan.intervalMs != null || plan.calendarTime != null || last == null
     ListRow(
-        null, plan.reminderText ?: plan.goal, sourceSubtitle, first = first,
+        null, title, sourceSubtitle, first = first,
         detail = last?.let { lastResult(plan, it) } ?: tr(R.string.plans_never_run),
         detailColor = if (delivered) c.ok else c.ink3,
         onClick = onClick,
     ) { MikaSwitch(plan.enabled, onToggle, enabled = canToggle) }
+}
+
+/** 列表里用到的小应用 id → 名字;没有小应用的计划时不去读登记,读不出来就都用 id。 */
+private fun miniAppNames(context: Context, plans: List<TriggerDefinition>): Map<String, String> {
+    if (plans.none { it.miniappId != null }) return emptyMap()
+    return runCatching { com.wangzan101.mika.miniapp.MiniApps.get(context).store.list().associate { it.id to it.name } }
+        .getOrDefault(emptyMap())
+}
+
+/**
+ * 数据来源排的计划 id → 给人看的标题（数据来源自己的名字，见 [com.wangzan101.mika.core.miniapp.Feeds.planTitle]）；
+ * 计划的 goal 是给无人在场的 Run 的，带着固定收尾和小应用 id。没有这类计划时不读清单，读不出来的就不在表里、照旧显示 goal。
+ */
+private fun feedPlanTitles(context: Context, plans: List<TriggerDefinition>): Map<String, String> {
+    val feedPlans = plans.filter { it.miniappId != null && it.miniappFeed != null }
+    if (feedPlans.isEmpty()) return emptyMap()
+    val store = runCatching { com.wangzan101.mika.miniapp.MiniApps.get(context).store }.getOrNull() ?: return emptyMap()
+    val manifests = feedPlans.mapNotNull { it.miniappId }.distinct().associateWith { id -> runCatching { store.manifest(id) }.getOrNull() }
+    return feedPlans.mapNotNull { plan ->
+        com.wangzan101.mika.core.miniapp.Feeds.planTitle(plan, manifests[plan.miniappId])?.let { plan.id to it }
+    }.toMap()
 }
 
 private val PLAN_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

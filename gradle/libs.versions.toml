@@ -20,6 +20,7 @@ mlkitTextRecognition = "16.0.1"
 zxing = "3.5.3"
 shizuku = "13.1.5"
 sherpaOnnx = "2.0.3"
+sqliteJdbc = "3.47.1.0"
 
 [libraries]
 protobuf-lite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
@@ -54,6 +55,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref =
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 sherpa-onnx = { module = "com.k2fsa.sherpa:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 
 [plugins]
 protobuf = { id = "com.google.protobuf", version = "0.9.5" }

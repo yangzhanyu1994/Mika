@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.run
 
 import com.wangzan101.mika.core.action.ConfirmChoice
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.tool.HandBack
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +57,7 @@ class RunInbox {
         is RunInput.Redirect -> steer(input.messageId, input.text)
         RunInput.Cancel -> cancel()
         is RunInput.Answer -> if (closed) InputReceipt.Closed else
-            if (handler?.answer(input.text, input.askId) == true) InputReceipt.Accepted else InputReceipt.NoPendingInteraction
+            if (handler?.answer(PageValues.plain(input.text), input.askId) == true) InputReceipt.Accepted else InputReceipt.NoPendingInteraction
         is RunInput.Confirm -> if (closed) InputReceipt.Closed else
             if (handler?.confirm(input.choice, input.askId) == true) InputReceipt.Accepted else InputReceipt.NoPendingInteraction
         is RunInput.HandBack -> if (closed) InputReceipt.Closed else
