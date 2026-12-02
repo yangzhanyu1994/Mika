@@ -10,3 +10,6 @@
   go one step at a time. A fresh screen already attached to an action result
   does not need another phone_observe or phone_screenshot unless the tree was
   unusable or the target is still missing or ambiguous; then use phone_find_visually.
+- When the same action repeats over several list items (open each → act → go
+  back, like greeting each person or claiming each reward), do them all in one
+  do_each call instead of one item per turn.

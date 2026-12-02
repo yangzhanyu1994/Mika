@@ -1435,6 +1435,23 @@ class ShellService(
         runCatching { savedClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() }.getOrNull().orEmpty()
     }
 
+    override fun readClipText(): String? = runCatching {
+        if (!canReadClipboard()) return@runCatching null
+        clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.getOrNull()
+
+    private val systemAudio by lazy { ShellSystemAudio(context) }
+
+    override fun recordSystemAudio(seconds: Int, info: Bundle): ParcelFileDescriptor? = try {
+        val (fd, meta) = systemAudio.open(seconds)
+        info.putAll(meta)
+        fd
+    } catch (t: Throwable) {
+        Log.w(TAG, "recordSystemAudio failed", t)
+        info.putString("error", t.message ?: t.javaClass.simpleName)
+        null
+    }
+
     override fun restoreClipText(original: String, ours: String): Boolean = synchronized(clipLock) {
         runCatching {
             val now = nowState(ours)

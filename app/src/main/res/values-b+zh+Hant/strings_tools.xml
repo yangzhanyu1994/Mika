@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">目前時間</string>
     <string name="tool_read_calendar_today">今日行程</string>
     <string name="tool_read_weather">天氣</string>
+    <string name="tool_phone_data_read">讀取手機資料</string>
+    <string name="tool_phone_data_write">修改手機資料</string>
+    <string name="tool_sms_send">傳送簡訊</string>
 </resources>

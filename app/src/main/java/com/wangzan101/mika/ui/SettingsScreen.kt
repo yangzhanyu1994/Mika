@@ -179,6 +179,7 @@ fun SettingsScreen(
     var showTaskCost by remember { mutableStateOf(flags.showTaskCost()) }
     var triggerRunMinutes by remember { mutableStateOf(flags.triggerRunMinutes()) }
     var muteTarget by remember { mutableStateOf(flags.muteTarget()) }
+    var animationsOff by remember { mutableStateOf(flags.animationsOffInTasks()) }
     var operatingPace by remember { mutableStateOf(flags.operatingPace()) }
     var stepLimit by remember { mutableStateOf(flags.taskStepLimit()) }
     var tokenBudget by remember { mutableStateOf(flags.taskTokenBudget()) }
@@ -348,7 +349,7 @@ fun SettingsScreen(
         onOpenPersonas?.let { open ->
             add(SettingsSearchEntry("persona", stringResource(R.string.persona_title), stringResource(R.string.persona_sub), prefsGroup, listOf("persona", "人格", "人设"), MikaIcons.User, TileTone.Accent, open))
         }
-        add(SettingsSearchEntry("during-work", stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), prefsGroup, listOf("lock", "keyguard", "pin", "autonomous", "pace", "budget", "锁屏", "息屏", "解锁", "凭据", "自主", "节奏", "执行方式", "任务运行"), MikaIcons.Sliders, TileTone.Warn) { page = SettingsPage.DuringWork })
+        add(SettingsSearchEntry("during-work", stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), prefsGroup, listOf("lock", "keyguard", "pin", "autonomous", "pace", "budget", "animation", "锁屏", "息屏", "解锁", "凭据", "自主", "节奏", "动画", "系统动画", "执行方式", "任务运行"), MikaIcons.Sliders, TileTone.Warn) { page = SettingsPage.DuringWork })
         add(SettingsSearchEntry("language", stringResource(R.string.settings_language_appearance), "", prefsGroup, listOf("language", "theme", "dark", "aurora", "语言", "主题", "深色", "浅色", "外观"), MikaIcons.Moon, TileTone.Neutral) { page = SettingsPage.Language })
         add(SettingsSearchEntry("assistant-appearance", stringResource(R.string.assistant_appearance), "", prefsGroup, listOf("assistant", "overlay", "avatar", "助手外观"), MikaIcons.Eye, TileTone.Accent) { page = SettingsPage.AssistantAppearance })
         add(SettingsSearchEntry("recommendations", stringResource(R.string.recommendations_title), stringResource(R.string.recommendations_sub), prefsGroup, listOf("recommend", "推荐"), MikaIcons.Bookmark, TileTone.Neutral) { page = SettingsPage.Recommendations })
@@ -472,6 +473,7 @@ fun SettingsScreen(
             muteTarget, onMuteTarget = { flags.setMuteTarget(it); muteTarget = it },
             parallel, onParallelMax = { flags.setParallelMax(it); parallelMax = it }, onBack = toHome,
             autonomous = autonomous, onAutonomous = onAutonomous,
+            animationsOff = animationsOff, onAnimationsOff = { flags.setAnimationsOffInTasks(it); animationsOff = it },
             operatingPace = operatingPace, onOperatingPace = { flags.setOperatingPace(it); operatingPace = it },
             stepLimit = stepLimit, onStepLimit = { flags.setTaskStepLimit(it); stepLimit = it },
             showTaskCost = showTaskCost, onShowTaskCost = { flags.setShowTaskCost(it); showTaskCost = it },

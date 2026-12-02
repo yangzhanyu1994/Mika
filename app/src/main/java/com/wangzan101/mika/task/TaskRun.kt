@@ -751,6 +751,7 @@ class TaskRun(
                 val a11y = AccessibilityRepair.awaitService(ScreenAccessibility.instance, phoneServices.recovery.accessibilityRepair.phase, A11Y_WAIT_MS)
                     ?: throw PhoneUnavailable(StatusCopy.accessibilityUnavailable(phoneServices.recovery.accessibility.value.enabled))
                 recovery.beginRun(shell, key)
+                if (FeatureFlags.get(service).animationsOffInTasks()) recovery.holdAnimations(shell)
                 // 只有用过手机的任务才跟着 shell 的死活:shell 没了,虚拟屏和上面的 App 一起没了
                 shellDeath = IBinder.DeathRecipient {
                     shellDied = true
@@ -1105,6 +1106,7 @@ class TaskRun(
                 phoneCalls = (service.application as MikaApp).callPort.takeIf {
                     !conditionCheck && (service.application as MikaApp).calls.settings.state.value.enabled
                 },
+                phoneData = (service.application as MikaApp).phoneData.takeIf { !conditionCheck },
                 deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
                 clock = provenance.origin == RunOrigin.Ui,
                 calendar = if (provenance.origin == RunOrigin.Ui && !conditionCheck)
@@ -1207,6 +1209,7 @@ class TaskRun(
                     if (taskGate.pass({ phoneScreen.acquired && dispatcher?.surface != WEB }, w))
                         throw com.wangzan101.mika.core.gate.ScreenRecoveryRequired()
                 }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = recordSink(registeredRecord), trace = trace, installedApps = { apps },
+                appKinds = com.wangzan101.mika.cap.phone.SystemAppKinds(service),
                 // 选渠道用的事实:装了哪些 App、在 Mika 里登录过哪些网站、有没有内置浏览器
                 channelFacts = {
                     val registry = WebSites.registry(service)
@@ -1403,6 +1406,8 @@ class TaskRun(
                     }
                     // 恢复抛错也要撤掉「在跑」的登记,否则这份记录永远不归恢复处理
                     try { mute?.restoreAll() } finally { recovery.endRun(key) }
+                    // 没有别的任务在跑了就还原系统动画（本进程能直接写，助手断了也还原得了）
+                    if (connection != null) runCatching { recovery.releaseAnimations(phone?.shell?.takeIf { !shellDied }) }
                     watcher?.close()
                 } catch (e: Throwable) {
                     Log.w(TAG, "task teardown failed", e)

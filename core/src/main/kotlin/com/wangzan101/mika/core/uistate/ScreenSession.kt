@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.uistate
 
+import com.wangzan101.mika.core.tool.StepTimer
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import com.wangzan101.mika.core.visual.FrameDiff
 import com.wangzan101.mika.core.visual.FrameGrid
@@ -279,7 +280,7 @@ internal class ScreenSession(
      */
     suspend fun withScreen(r: ToolExecution): ToolExecution {
         val cur = try {
-            screen.waitStable(INLINE_SETTLE_MS)
+            StepTimer.settle { screen.waitStable(INLINE_SETTLE_MS) }
             snapshot()
             stabilizer!!.latest!!
         } catch (e: CancellationException) {

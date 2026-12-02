@@ -324,10 +324,10 @@ class SettingsScreenTest {
             DuringWorkScreen(true, {}, true, {}, parallel = null, onParallelMax = {}, onBack = {}, onOperatingPace = { picked += it })
         }
         compose.onNodeWithText("操作节奏").assertIsDisplayed()
-        compose.onNodeWithText("快").assertIsDisplayed()
-        compose.onNodeWithText("标准（默认）").assertIsDisplayed()
+        compose.onNodeWithText("快（默认）").assertIsDisplayed()
+        compose.onNodeWithText("标准").assertIsDisplayed()
         compose.onNodeWithText("像人").performClick()
-        compose.onNodeWithText("快").performClick()
+        compose.onNodeWithText("快（默认）").performClick()
         assertEquals(listOf(OperatingPace.HUMAN, OperatingPace.FAST), picked)
     }
 

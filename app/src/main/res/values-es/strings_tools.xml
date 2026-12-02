@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">Hora actual</string>
     <string name="tool_read_calendar_today">Agenda de hoy</string>
     <string name="tool_read_weather">Tiempo</string>
+    <string name="tool_phone_data_read">Leer datos del teléfono</string>
+    <string name="tool_phone_data_write">Cambiar datos del teléfono</string>
+    <string name="tool_sms_send">Enviar SMS</string>
 </resources>

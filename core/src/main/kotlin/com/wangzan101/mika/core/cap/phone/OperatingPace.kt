@@ -6,10 +6,10 @@ import kotlin.random.Random
 /**
  * 设置里的「操作节奏」:在 App 里操作快还是像人。手势本身(落指停顿、按住时长、落点偏差、弧线)三种都像人,见 [GesturePacing]。
  *
- * - [FAST]:动作之间不另停、打字一次写入全文、不设屏数上限(以前的做法);
- * - [STANDARD](默认):打字一段一段打出来,动作之间停一小会儿(同一屏约 0.5–1.2 秒、新的一屏约 1–2 秒),
- *   App 知识说限制浏览快慢的 App 按慢的那一套(停得更久、按字数读、屏数有上限、打字更慢);
- * - [HUMAN]:所有 App 都按慢的那一套停留和打字;屏数上限仍只给限制浏览快慢的 App。
+ * - [FAST]（默认）：动作之间不另停、打字一次写入全文、不设屏数上限（以前的做法）；
+ * - [STANDARD]：打字一段一段打出来，动作之间停一小会儿（同一屏约 0.5–1.2 秒、新的一屏约 1–2 秒），
+ *   App 知识说限制浏览快慢的 App 按慢的那一套（停得更久、按字数读、屏数有上限、打字更慢）；
+ * - [HUMAN]：所有 App 都按慢的那一套停留和打字；屏数上限仍只给限制浏览快慢的 App。
  */
 enum class OperatingPace {
     FAST, STANDARD, HUMAN;
@@ -29,7 +29,7 @@ enum class OperatingPace {
     }
 
     companion object {
-        val DEFAULT = STANDARD
+        val DEFAULT = FAST
 
         /** 存下的名字(大小写不论);认不出为 null。 */
         fun parse(value: String?): OperatingPace? = entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) }

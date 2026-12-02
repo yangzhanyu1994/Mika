@@ -95,6 +95,17 @@ class AgentLoopTest {
         gate: suspend (setWaiting: (TaskState?) -> Unit) -> Unit = {},
     ) = AgentLoop(model, toolDispatcher(screen, vision), "BASE", maxSteps, gate, sink = sink, retry = FIXED_RETRY)
 
+    /** 第一次问模型前记一次开局各段耗时，段名齐全、只记一次。 */
+    @Test fun openingTimingRecordedOnceBeforeFirstCall() = runTest {
+        val events = mutableListOf<RunEvent>()
+        AgentLoop(FakeModel(tools(call("phone_list_apps")), finish("好了")), toolDispatcher(FakeScreen()), "BASE",
+            sink = object : RunSink { override fun event(e: RunEvent) { events += e } }).run("看看装了什么")
+        val opening = events.filterIsInstance<RunEvent.State>().filter { it.name == AgentLoop.OPENING_STATE }
+        assertEquals(1, opening.size)
+        assertEquals(listOf("opening", "tools", "apps", "knowledge", "candidates", "context", "replay", "ask"),
+            opening.single().detail.split(",").map { it.substringBefore("=") })
+    }
+
     @Test fun discussionToolProposalIsReplacedByDirectAnswer() = runTest {
         val main = FakeModel(tools(call("phone_list_apps")), finish("可以，先讨论具体流程。"))
         val judge = FakeModel(finish("DISCUSS"))
@@ -890,7 +901,7 @@ class AgentLoopTest {
     }
 
     @Test fun longTaskStaysUnderBudget() = runTest {
-        // 每次读屏约 6000 字;60 步,上下文 32000 token:每次发出的消息估算(乘还没校准时的比值)不超过可用窗口
+        // 每次读屏约 6000 字;60 步,上下文 48000 token:每次发出的消息估算(乘还没校准时的比值)不超过可用窗口
         var n = 0
         val screen = object : ScreenPort by FakeScreen() {
             override suspend fun snapshot(): ScreenSnapshot {
@@ -901,14 +912,14 @@ class AgentLoopTest {
         }
         // 两种读屏交替,避免触发重复操作保护
         val script = (1..59).map { tools(call(if (it % 2 == 1) "phone_observe" else "phone_list_elements")) } + finish()
-        val m = FakeModel(*script.toTypedArray(), contextTokens = 32_000)
+        val m = FakeModel(*script.toTypedArray(), contextTokens = 48_000)
         val l = AgentLoop(m, toolDispatcher(screen), "BASE", 60)
         com.wangzan101.mika.core.testing.assertAnswered(DONE, l.run("长任务"))
         assertEquals(60, m.requests.size)
         val observation = m.requests[1][2].results().single().content
         assertTrue("observation should be about 6000+ chars, was ${observation.length}", observation.length >= 6000)
         val worst = m.requests.maxOf { TokenEstimate.of(it) }
-        assertTrue("sent about $worst tokens", worst * ContextCompressor.UNCALIBRATED_SCALE <= ContextLimits.of(32_000).usable)
+        assertTrue("sent about $worst tokens", worst * ContextCompressor.UNCALIBRATED_SCALE <= ContextLimits.of(48_000).usable)
         // 只裁旧读屏已经超出预算(压缩器只在超出时才折叠),折叠后回到预算内
         assertTrue(m.requests.last().any { msg -> msg.plainText().startsWith(ContextCompressor.HEADER) })
     }

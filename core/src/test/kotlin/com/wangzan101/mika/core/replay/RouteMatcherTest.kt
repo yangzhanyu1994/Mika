@@ -38,6 +38,17 @@ class RouteMatcherTest {
         assertEquals(1, m.requests.size)
     }
 
+    // 只有一条、不带参数、模板逐字就是原话：直接用，不调模型；带参数的照旧要模型判（槽值可能吞掉多出来的要求）
+    @Test fun singleSlotlessExactRouteSkipsModelCall() = runTest {
+        val calc = Route("c", "打开计算器算一下 12 乘 3", 0, listOf("com.calc"), emptyMap(), emptyList(), lastUsedMs = 0)
+        val m = FakeModel()
+        assertEquals(RouteChoice(calc, emptyList()), RouteMatcher(m, MemRoutes(calc, memo), null).choose("打开计算器算一下12乘3"))
+        assertTrue(m.requests.isEmpty())
+        val m2 = FakeModel(text("""{"route": null}"""))
+        assertNull(RouteMatcher(m2, MemRoutes(memo), null).choose("在备忘录里写买牛奶然后分享给张三"))
+        assertEquals(1, m2.requests.size)
+    }
+
     @Test fun slotNotInGoalRejected() = runTest {
         val m = FakeModel(text("""{"route": 1, "slots": ["明天开会"]}"""))
         assertNull(RouteMatcher(m, MemRoutes(memo), null).choose(goal))

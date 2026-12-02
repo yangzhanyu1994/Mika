@@ -40,6 +40,10 @@ class RouteMatcher(private val model: ChatModel, val store: RouteStore, private 
     suspend fun choose(goal: String): RouteChoice? {
         val list = candidates(goal)
         if (list.isEmpty()) return null
+        // 只有一条、而且没有参数、模板去掉空白后与原话完全一致：不用再问模型选哪条（回放每一步照样核对，对不上交还模型）
+        list.singleOrNull()?.takeIf { it.slots == 0 && squash(it.template) == squash(goal) }?.let {
+            return RouteChoice(it, emptyList())
+        }
         val text = list.withIndex().joinToString("\n", "用户原话:$goal\n\n做法模板:\n") { (i, r) -> "${i + 1}. ${r.template}" }
         val reply = try {
             withTimeoutOrNull(TIMEOUT_MS) { model.complete(PROMPT, listOf(Message(Role.User, listOf(Part.Text(text)), Author.Mika)), emptyList()) } ?: return null

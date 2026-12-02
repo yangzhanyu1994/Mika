@@ -53,9 +53,10 @@ object MikaMotion {
     fun <T> switch(reduceMotion: Boolean): AnimationSpec<T> = if (reduceMotion) snap() else tween(SWITCH_MS, easing = Decelerate)
 }
 
-/** 系统「移除动画」(动画时长缩放为 0)时为真。 */
+/** 系统「移除动画」(动画时长缩放为 0)时为真;Mika 为干活临时关掉的不算,按用户原来的设置。 */
 fun animationsOff(context: Context): Boolean =
-    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    (com.wangzan101.mika.task.TaskRecovery.userAnimatorScale(context)
+        ?: Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)) == 0f
 
 /** 是否处于系统省电模式；查询异常时安全降级为 false。 */
 fun isPowerSaveMode(context: Context): Boolean = runCatching {

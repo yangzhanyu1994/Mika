@@ -244,6 +244,8 @@ fun PhoneOpsScreen(
             }
             FooterNote(stringResource(R.string.phone_shizuku_footer))
 
+            PhoneDataSection()
+
             GroupLabel(stringResource(R.string.phone_channel))
             GroupCard {
                 ListRow(MikaIcons.Link, PhoneSetupCopy.REPAIR, PhoneSetupCopy.REPAIR_SUBTITLE, first = true, onClick = onRepair) {
@@ -387,6 +389,7 @@ fun DuringWorkScreen(
     muteTarget: Boolean, onMuteTarget: (Boolean) -> Unit,
     parallel: ParallelSetting?, onParallelMax: (Int) -> Unit, onBack: () -> Unit,
     autonomous: Boolean = false, onAutonomous: (Boolean) -> Unit = {},
+    animationsOff: Boolean = true, onAnimationsOff: (Boolean) -> Unit = {},
     operatingPace: OperatingPace = OperatingPace.DEFAULT, onOperatingPace: (OperatingPace) -> Unit = {},
     selfConfig: Boolean = false, onSelfConfig: (Boolean) -> Unit = {},
     selfOperate: Boolean = false, onSelfOperate: (Boolean) -> Unit = {},
@@ -432,6 +435,10 @@ fun DuringWorkScreen(
             }
             ListRow(MikaIcons.Mute, stringResource(R.string.settings_mute), stringResource(R.string.settings_mute_sub), onClick = { onMuteTarget(!muteTarget) }) {
                 MikaSwitch(muteTarget, onMuteTarget, Modifier.testTag("work-mute-target"))
+            }
+            ListRow(MikaIcons.Spark, stringResource(R.string.settings_animations_off), stringResource(R.string.settings_animations_off_summary),
+                onClick = { onAnimationsOff(!animationsOff) }) {
+                MikaSwitch(animationsOff, onAnimationsOff, Modifier.testTag("work-animations-off"))
             }
             ListRow(
                 MikaIcons.Clock, stringResource(R.string.settings_step_limit),

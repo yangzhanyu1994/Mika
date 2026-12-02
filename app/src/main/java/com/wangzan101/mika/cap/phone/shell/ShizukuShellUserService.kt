@@ -207,6 +207,11 @@ class ShizukuShellUserService : IMikaShell.Stub {
     override fun startShareFile(displayId: Int, packageName: String, uri: String, mime: String, text: String): Int =
         delegate.startShareFile(displayId, packageName, uri, mime, text)
 
+    override fun readClipText(): String? = delegate.readClipText()
+
+    override fun recordSystemAudio(seconds: Int, info: android.os.Bundle): android.os.ParcelFileDescriptor? =
+        delegate.recordSystemAudio(seconds, info)
+
     override fun destroy() {
         runCatching { delegate.releaseAll() }
         exitProcess(0)

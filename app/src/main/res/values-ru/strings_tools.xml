@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">Текущее время</string>
     <string name="tool_read_calendar_today">Дела на сегодня</string>
     <string name="tool_read_weather">Погода</string>
+    <string name="tool_phone_data_read">Чтение данных телефона</string>
+    <string name="tool_phone_data_write">Изменение данных телефона</string>
+    <string name="tool_sms_send">Отправка SMS</string>
 </resources>

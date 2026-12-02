@@ -80,4 +80,7 @@
     <string name="tool_read_local_time">Geçerli saat</string>
     <string name="tool_read_calendar_today">Bugünün ajandası</string>
     <string name="tool_read_weather">Hava</string>
+    <string name="tool_phone_data_read">Telefon verilerini oku</string>
+    <string name="tool_phone_data_write">Telefon verilerini değiştir</string>
+    <string name="tool_sms_send">SMS gönder</string>
 </resources>

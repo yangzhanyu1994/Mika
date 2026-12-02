@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">الوقت الحالي</string>
     <string name="tool_read_calendar_today">جدول اليوم</string>
     <string name="tool_read_weather">الطقس</string>
+    <string name="tool_phone_data_read">قراءة بيانات الهاتف</string>
+    <string name="tool_phone_data_write">تعديل بيانات الهاتف</string>
+    <string name="tool_sms_send">إرسال رسالة نصية</string>
 </resources>
