@@ -115,8 +115,10 @@ class RunLearning(
         // 没有运行编号就没处挂提示,用户看不到也撤销不了:不提取
         val learnable = a.origin == RunOrigin.Ui && a.end is TaskState.Succeeded
         val readWeb = events.filterIsInstance<RunEvent.Observed>().any { it.place?.kind in setOf(PlaceKind.Site, PlaceKind.Page) }
-        // 读过通知的任务和读过网页的一样:用户这次说的话多半是在回应别人写的东西,不自动提取
-        val readNotices = events.filterIsInstance<RunEvent.Activity>().any { it.label == NOTICES_READ }
+        // 读过通知/验证码的任务和读过网页的一样:用户这次说的话多半是在回应别人写的东西,不自动提取
+        val readNotices = events.filterIsInstance<RunEvent.Activity>().any {
+            it.label == NOTICES_READ || it.label == com.wangzan101.mika.core.general.READ_LATEST_OTP
+        }
             // 开工时就带着从通知里得来的那一段的也一样(运行记录里有那一笔;记录读不到时还有 a.noticeTainted)
             || events.filterIsInstance<RunEvent.State>().any { it.name == ObservedContext.RUN_STATE }
         if (learnable && !readWeb && !readNotices && !a.noticeTainted && a.runId != null && store != null && switches.autoRemember && a.utterances.isNotEmpty()) {

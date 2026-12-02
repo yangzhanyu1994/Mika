@@ -1,0 +1,1 @@
+Read and immediately consume the latest SMS or app verification code (OTP) received within the last 2 minutes while you are in the middle of a login or verification step. Never repeat or store the code in memory or summaries. If available is false, wait briefly or ask the user.

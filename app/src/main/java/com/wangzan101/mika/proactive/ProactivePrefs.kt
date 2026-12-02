@@ -129,6 +129,16 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
         get() = prefs.getStringSet(ALLOW_REVOKED, null)?.toSet().orEmpty()
         set(v) { prefs.edit().putStringSet(ALLOW_REVOKED, HashSet(v)).commit() }
 
+    /** 息屏/锁屏期间是否仍保持监听（仅做本地生活卡与简报收录，绝不向云端发任何通知）。 */
+    var keepListeningWhileLocked: Boolean
+        get() = prefs.getBoolean(KEEP_LISTENING_LOCKED, false)
+        set(v) { prefs.edit().putBoolean(KEEP_LISTENING_LOCKED, v).commit() }
+
+    /** 任务执行期间是否允许一次性读取内存中的最近验证码。 */
+    var otpRelayEnabled: Boolean
+        get() = prefs.getBoolean(OTP_RELAY_ENABLED, false)
+        set(v) { prefs.edit().putBoolean(OTP_RELAY_ENABLED, v).commit() }
+
     companion object {
         const val FILE = "proactive"
         private const val ENABLED_AT = "enabled_at_ms"
@@ -151,5 +161,7 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
         private const val LEARN_PURGE_DIGEST = "learn_purge_digest"
         private const val LEARN_PURGE_JOURNAL = "learn_purge_journal"
         private const val ALLOW_REVOKED = "allow_revoked"
+        private const val KEEP_LISTENING_LOCKED = "keep_listening_locked"
+        private const val OTP_RELAY_ENABLED = "otp_relay_enabled"
     }
 }

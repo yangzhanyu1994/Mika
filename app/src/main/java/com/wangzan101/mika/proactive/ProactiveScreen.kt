@@ -3,11 +3,14 @@ package com.wangzan101.mika.proactive
 import com.wangzan101.mika.ui.components.DetailNote
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,6 +96,9 @@ fun ProactiveScreen(onBack: () -> Unit) {
     val topics by runtime.learnTopics.collectAsState()
     val contactsView by runtime.learnContactsView.collectAsState()
     val limit by runtime.triageLimit.collectAsState()
+    val keepLocked by runtime.keepListeningWhileLocked.collectAsState()
+    val otpRelay by runtime.otpRelayEnabled.collectAsState()
+    val rules by runtime.rules.collectAsState()
     val accessKnown by runtime.accessKnown.collectAsState(runtime.accessKnownNow())
     // 判定和归纳实际会用的服务商和模型:功能开着时才去取(关着不碰模型配置;打开开关那一下另取);回到本页时重读
     var target by remember { mutableStateOf<TriageTarget?>(null) }
@@ -124,6 +130,8 @@ fun ProactiveScreen(onBack: () -> Unit) {
     var confirmSensitiveOn by remember { mutableStateOf(false) }
     var confirmSensitiveOff by remember { mutableStateOf(false) }
     var diagOpen by rememberSaveable { mutableStateOf(false) }
+    var rulesOpen by remember { mutableStateOf(false) }
+    var presetAppliedCount by remember { mutableStateOf<Int?>(null) }
     // 「由 Mika 助手授权」:要用助手或已配对的连接(和恢复开关看的是同一个条件);跑的过程中按钮不能再点
     val phone = remember { PhoneServices.of(context) }
     val shellStatus by phone.shellControl.status.collectAsState()
@@ -213,6 +221,50 @@ fun ProactiveScreen(onBack: () -> Unit) {
         }
         // 值得提醒的入口(胶囊显示不了时从这里进)和两个反馈数
         if (enabled) NoticeHintEntry(runtime.hints.collectAsState().value)
+
+        // ---- 快捷场景与增强能力 ----
+        GroupLabel(stringResource(R.string.proactive_quick_title))
+        GroupCard {
+            val presetReady = enabled && digestOn && level != LearnLevel.Conservative && allowed.isNotEmpty()
+            val presetSub = presetAppliedCount?.let {
+                stringResource(R.string.proactive_quick_preset_done, it)
+            } ?: stringResource(if (presetReady) R.string.proactive_quick_preset_ready else R.string.proactive_quick_preset_sub)
+            ListRow(
+                null, stringResource(R.string.proactive_quick_preset_title),
+                presetSub,
+                first = true,
+                onClick = {
+                    val installed = apps.map { it.first }.toSet()
+                    val t = runtime.triageTarget()
+                    if (!enabled && t != null) {
+                        presetAppliedCount = runtime.applyQuickPreset(installed, null)
+                        confirmEnables = true
+                        confirmModel = t
+                    } else {
+                        presetAppliedCount = runtime.applyQuickPreset(installed, t)
+                    }
+                },
+            ) { RowChevron() }
+            ListRow(
+                null, stringResource(R.string.proactive_keep_locked_title),
+                stringResource(R.string.proactive_keep_locked_sub),
+                onClick = { runtime.setKeepListeningWhileLocked(!keepLocked) },
+            ) {
+                MikaSwitch(keepLocked, runtime::setKeepListeningWhileLocked, Modifier.testTag("proactive-keep-locked"))
+            }
+            ListRow(
+                null, stringResource(R.string.proactive_otp_relay_title),
+                stringResource(R.string.proactive_otp_relay_sub),
+                onClick = { runtime.setOtpRelayEnabled(!otpRelay) },
+            ) {
+                MikaSwitch(otpRelay, runtime::setOtpRelayEnabled, Modifier.testTag("proactive-otp-relay"))
+            }
+            ListRow(
+                null, stringResource(R.string.proactive_rules_title),
+                stringResource(R.string.proactive_rules_sub, rules.size),
+                onClick = { rulesOpen = true },
+            ) { RowChevron() }
+        }
 
         // ---- 归纳出的内容在下一页 ----
         GroupCard {
@@ -454,6 +506,59 @@ fun ProactiveScreen(onBack: () -> Unit) {
                     confirmSensitiveOff = false
                 }) { Text(stringResource(R.string.proactive_learn_sensitive_keep)) }
             },
+        )
+    }
+    if (rulesOpen) {
+        var newKeyword by remember { mutableStateOf("") }
+        var newSpeak by remember { mutableStateOf(false) }
+        MikaDialog(
+            onDismissRequest = { rulesOpen = false },
+            title = { Text(stringResource(R.string.proactive_rules_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.proactive_rules_dialog_help), style = MikaType.Caption)
+                    OutlinedTextField(
+                        value = newKeyword,
+                        onValueChange = { newKeyword = it },
+                        label = { Text(stringResource(R.string.proactive_rules_keyword_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(R.string.proactive_rules_speak), modifier = Modifier.weight(1f))
+                        MikaSwitch(newSpeak, { newSpeak = it })
+                    }
+                    TextButton(
+                        enabled = newKeyword.isNotBlank(),
+                        onClick = {
+                            runtime.addRule(newKeyword, highlight = true, speak = newSpeak)
+                            newKeyword = ""
+                            newSpeak = false
+                        },
+                    ) { Text(stringResource(R.string.proactive_rules_add)) }
+                    if (rules.isEmpty()) {
+                        Text(stringResource(R.string.proactive_rules_empty), style = MikaType.Hint)
+                    } else {
+                        rules.forEach { rule ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    if (rule.speak) "${rule.keyword} · 🔊" else rule.keyword,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton({ runtime.toggleRule(rule.id, !rule.enabled) }) {
+                                    Text(stringResource(if (rule.enabled) R.string.proactive_rules_on else R.string.proactive_rules_off))
+                                }
+                                TextButton({ runtime.removeRule(rule.id) }) {
+                                    Text(stringResource(R.string.proactive_learn_delete))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ rulesOpen = false }) { Text(stringResource(R.string.done)) } },
         )
     }
 }

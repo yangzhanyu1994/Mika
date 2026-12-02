@@ -68,6 +68,12 @@ data class VoiceSettingsState(
     val localTtsSpeed: Float = 1.0f,
     /** 本机离线读出通知总开关（默认关闭）。 */
     val readNotices: Boolean = false,
+    /** 仅在连接蓝牙/有线耳机时离线读出通知（默认关闭）。 */
+    val readNoticesHeadsetOnly: Boolean = false,
+    /** 仅读出主动能力名单内已选 App 的通知（默认关闭）。 */
+    val readNoticesAllowedAppsOnly: Boolean = false,
+    /** 读出可回复消息后，允许语音口述回复并二次确认直发（默认关闭）。 */
+    val readNoticesVoiceReply: Boolean = false,
 ) {
     fun hasModel(doubaoConfigured: Boolean, localTtsReady: Boolean = false): Boolean = when {
         useLocalTts -> localTtsReady
@@ -96,6 +102,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
     fun setLocalTtsSpeakerId(sid: Int) = update { copy(localTtsSpeakerId = sid.coerceAtLeast(0)) }
     fun setLocalTtsSpeed(speed: Float) = update { copy(localTtsSpeed = speed.coerceIn(0.5f, 2.0f)) }
     fun setReadNotices(on: Boolean) = update { copy(readNotices = on) }
+    fun setReadNoticesHeadsetOnly(on: Boolean) = update { copy(readNoticesHeadsetOnly = on) }
+    fun setReadNoticesAllowedAppsOnly(on: Boolean) = update { copy(readNoticesAllowedAppsOnly = on) }
+    fun setReadNoticesVoiceReply(on: Boolean) = update { copy(readNoticesVoiceReply = on) }
 
     fun setChoice(choice: VoiceChoice?) = update {
         copy(useDoubao = false, useLocalTts = false, choice = choice?.copy(speed = choice.speed.coerceIn(0.25f, 4.0f)))
@@ -156,6 +165,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
         put("localTtsSpeakerId", state.localTtsSpeakerId)
         put("localTtsSpeed", state.localTtsSpeed)
         put("readNotices", state.readNotices)
+        put("readNoticesHeadsetOnly", state.readNoticesHeadsetOnly)
+        put("readNoticesAllowedAppsOnly", state.readNoticesAllowedAppsOnly)
+        put("readNoticesVoiceReply", state.readNoticesVoiceReply)
         put("autoRead", state.autoRead)
         put("speakTool", state.speakTool)
         put("saveEnabled", state.saveEnabled)
@@ -191,6 +203,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
             localTtsSpeakerId = ((obj["localTtsSpeakerId"] as? JsonPrimitive)?.intOrNull ?: LocalTtsModels.DEFAULT_KOKORO_SPEAKER_ID).coerceAtLeast(0),
             localTtsSpeed = ((obj["localTtsSpeed"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull() ?: 1.0f).coerceIn(0.5f, 2.0f),
             readNotices = bool("readNotices", false),
+            readNoticesHeadsetOnly = bool("readNoticesHeadsetOnly", false),
+            readNoticesAllowedAppsOnly = bool("readNoticesAllowedAppsOnly", false),
+            readNoticesVoiceReply = bool("readNoticesVoiceReply", false),
             choice = choice,
             autoRead = bool("autoRead", false),
             speakTool = bool("speakTool", false),

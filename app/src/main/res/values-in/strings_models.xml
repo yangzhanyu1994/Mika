@@ -268,4 +268,18 @@
     <string name="voice_pack_installing_tts">Mengunduh sintesis suara: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">Putar contoh</string>
     <string name="voice_pack_or_other">Pilih layanan lain</string>
+    <string name="voice_read_notices_headset">Hanya saat headset terhubung</string>
+    <string name="voice_read_notices_headset_sub">Hanya bacakan notifikasi saat headset kabel atau Bluetooth aktif</string>
+    <string name="voice_read_notices_allowed_only">Hanya aplikasi Proaktif terpilih</string>
+    <string name="voice_read_notices_allowed_only_sub">Lewati aplikasi yang tidak aktif di akses Proaktif</string>
+    <string name="voice_read_notices_reply">Balas suara setelah dibacakan</string>
+    <string name="voice_read_notices_reply_sub">Tanya apakah ingin membalas dengan suara dan konfirmasi sebelum mengirim</string>
+    <string name="voice_reply_ask">Ingin membalas?</string>
+    <string name="voice_reply_confirm">Kirim balasan ke %1$s: %2$s. Konfirmasi?</string>
+    <string name="voice_reply_sent">Balasan terkirim.</string>
+    <string name="voice_reply_failed">Gagal mengirim balasan.</string>
+    <string name="voice_reply_cancelled">Balasan dibatalkan.</string>
+    <string name="voice_hub_notif_headset_reply">Pembacaan aktif · Headset &amp; balas suara</string>
+    <string name="voice_hub_notif_headset">Pembacaan aktif · Khusus headset</string>
+    <string name="voice_hub_notif_readout_on">Pembacaan notifikasi aktif</string>
 </resources>

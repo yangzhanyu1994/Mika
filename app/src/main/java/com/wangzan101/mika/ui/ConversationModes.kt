@@ -225,7 +225,15 @@ internal fun ResearchConversationScreen(
                     }
                     if (stored.isEmpty() && working == null) item {
                         Box(Modifier.fillParentMaxHeight().fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ConversationModeGuidance(true) { draft = it }
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                ConversationModeGuidance(true) { draft = it }
+                                com.wangzan101.mika.proactive.NoticeLifeStrip(
+                                    onSendPrompt = { prompt ->
+                                        draft = prompt
+                                        send()
+                                    },
+                                )
+                            }
                         }
                     }
                     items(stored.asReversed()) { turn ->

@@ -290,4 +290,18 @@
     <string name="voice_pack_installing_tts">جارٍ تنزيل تركيب الكلام: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">تشغيل عيّنة</string>
     <string name="voice_pack_or_other">اختيار خدمة أخرى</string>
+    <string name="voice_read_notices_headset">عند توصيل سماعة فقط</string>
+    <string name="voice_read_notices_headset_sub">اقرأ الإشعارات صوتيًا فقط عند اتصال سماعة سلكية أو بلوتوث</string>
+    <string name="voice_read_notices_allowed_only">تطبيقات الاستباق المحددة فقط</string>
+    <string name="voice_read_notices_allowed_only_sub">تخطي التطبيقات غير المفعلة في قائمة الاستباق</string>
+    <string name="voice_read_notices_reply">الرد الصوتي بعد القراءة</string>
+    <string name="voice_read_notices_reply_sub">يسأل عما إذا كنت تريد الرد صوتيًا ويطلب التأكيد قبل الإرسال</string>
+    <string name="voice_reply_ask">هل تريد الرد؟</string>
+    <string name="voice_reply_confirm">إرسال الرد إلى %1$s: %2$s. هل تؤكد؟</string>
+    <string name="voice_reply_sent">تم إرسال الرد.</string>
+    <string name="voice_reply_failed">تعذر إرسال الرد.</string>
+    <string name="voice_reply_cancelled">تم إلغاء الرد.</string>
+    <string name="voice_hub_notif_headset_reply">القراءة مفعلة · سماعة ورد صوتي</string>
+    <string name="voice_hub_notif_headset">القراءة مفعلة · سماعة فقط</string>
+    <string name="voice_hub_notif_readout_on">قراءة الإشعارات مفعلة</string>
 </resources>

@@ -106,7 +106,13 @@ object NoticeBriefRuntime {
         val app = context.applicationContext as? MikaApp
         val listening = app?.proactive?.authorized() == true
         val canPost = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
-        val result = NoticeBrief.summarize(slot, items, context.packageName, listening, canPost, synthetic)
+        val baseResult = NoticeBrief.summarize(slot, items, context.packageName, listening, canPost, synthetic)
+        val aiBody = if (!baseResult.empty && baseResult.blockedReason == null && items.size >= 3 && app != null) {
+            kotlinx.coroutines.runBlocking {
+                app.proactive.summarizeBriefWithAi(baseResult.title, items)
+            }
+        } else null
+        val result = if (aiBody != null) baseResult.copy(body = "$aiBody\n\n(${items.size})") else baseResult
         if (result.blockedReason != "post") post(context, result)
         else Log.i(TAG, "brief not posted: notification permission missing slot=$slotName")
         rearm(context)
