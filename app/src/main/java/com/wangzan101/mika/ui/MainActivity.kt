@@ -229,7 +229,26 @@ class MainActivity : ComponentActivity() {
             rejectShare()
             return
         }
+        val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         when {
+            uri != null && (intent.clipData?.itemCount ?: 0) <= 1 && !type.startsWith("image/") -> {
+                shareJob = lifecycleScope.launch {
+                    // 分享来的是一份技能(SKILL.md、.skill,或带 SKILL.md 的 zip):直接打开「导入技能」预览,不进对话
+                    val skill = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { com.wangzan101.mika.skills.SkillImportFlow.readUri(this@MainActivity, uri) }.getOrNull()
+                            ?.takeIf { (name, bytes) -> com.wangzan101.mika.skills.SkillImportFlow.looksLikeSkill(name, bytes) }
+                    }
+                    if (skill != null) {
+                        shareHandled = true
+                        setIntent(Intent(this@MainActivity, MainActivity::class.java))
+                        MemoryRuntime.of(this@MainActivity).requestOpen(MemoryOpen(
+                            import = SkillImportRequest(fileName = skill.first, bytes = skill.second)))
+                    } else {
+                        rejectShare()
+                    }
+                }
+            }
             type == "text/plain" -> {
                 if (text.isBlank()) {
                     rejectShare()
@@ -238,8 +257,6 @@ class MainActivity : ComponentActivity() {
                 requestedSharedDraft = SharedDraftRequest(SharedDraft("", text), ++shareSerial, inCurrentConversation)
             }
             type.startsWith("image/") -> {
-                val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                    else @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
                 if (uri == null || (intent.clipData?.itemCount ?: 0) > 1) {
                     rejectShare()
                     return
@@ -1201,7 +1218,8 @@ private fun MikaRoot(
                     onClearRoutes = {
                         vmScope.launch { routeCount = withContext(Dispatchers.IO) { routeStore.clear(); routeStore.count() } }
                     },
-                    onBack = back,
+                    onBack = { memoryRuntime.requestOpen(null); back() },
+                    importRequest = openMemory?.import,
                 )
             }
         }

@@ -124,4 +124,5 @@
     <string name="memory_inline_forget">Olvidar</string>
     <string name="memory_inline_edit_title">Editar recuerdo</string>
     <string name="memory_inline_save">Guardar</string>
+    <string name="skills_edit_full">Editar texto completo</string>
 </resources>

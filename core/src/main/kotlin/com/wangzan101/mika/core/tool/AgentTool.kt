@@ -38,7 +38,7 @@ enum class Verb {
     ReadLocalTime, ReadCalendar, ReadWeather,
     CallState, CallDial, CallResolveContact, CallScheduleDial, CallAnswer, CallHangup, CallTakeover, CallIncomingTask, CallManageTasks,
     Wait, AskUser, RequestConfirmation, HandToUser, HandleObstacle, EndNotDone,
-    KnowledgeSearch, KnowledgeRead, SkillSearch, SkillRead, SkillSave, MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, NoticesRead, WebSearch,
+    KnowledgeSearch, KnowledgeRead, SkillSearch, SkillRead, SkillSave, SkillImport, MemorySearch, MemorySave, MemoryEdit, ProfileEdit, HistoryRead, NoticesRead, WebSearch,
     TaskMemorySearch, TaskMemoryTimeline, TaskMemoryStep,
     ScheduleTask,
     PhoneDataRead, PhoneDataWrite, SmsSend,
