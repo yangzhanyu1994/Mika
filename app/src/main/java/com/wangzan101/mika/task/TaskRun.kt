@@ -884,97 +884,7 @@ class TaskRun(
             ).also { accessGuard = it }
             val privatePhone = com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen(accessedPhone).also { smsPrivacy = it }
             afterTask = phoneScreen.afterTask
-            // 挪回虚拟屏后等窗口出现,Agent 接下来读屏才读得到
-            suspend fun moveTask(taskId: Int, to: Int): Boolean {
-                val p = phone ?: return false
-                val moved = withContext(Dispatchers.IO) { runCatching { p.shell.moveTask(taskId, to) }.getOrDefault(false) }
-                if (moved && to == p.display.current?.displayId) p.screen.awaitContent()
-                return moved
-            }
-            // 挪回去的 App 原本就在虚拟屏上,屏一定已经建好;没有屏就没有可挪回的
-            suspend fun moveBackToAgent(taskId: Int): Boolean {
-                val id = phone?.display?.current?.displayId ?: return false
-                return moveTask(taskId, id)
-            }
-            val app = service.application as MikaApp
-            // 微信只使用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
-            val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer, localUnlockEnabled = { app.deviceAccess.settings.localEnabled }) { peer ->
-                app.wechat.store.canUnlock(peer)
-            }
-            var lastUnlockDetail: String? = null
-            val taskGate = TaskGate(states.locked, shellUp,
-                refreshLocked = states::refresh,
-                unattendedUnlock = unlockAuthorized?.let { authorized ->
-                    {
-                        val local = provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled
-                        // The local path must have accessibility available to restore the lock afterward.
-                        if (local && ScreenAccessibility.instance.value == null) {
-                            states.refresh()
-                            lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("accessibility_unavailable")
-                            "accessibility_unavailable"
-                        } else if (local && !service.startLocalUnlockGuard()) {
-                            states.refresh()
-                            lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("notification_unavailable")
-                            "notification_unavailable"
-                        } else {
-                            val result = try {
-                                if (local) app.deviceAccess.access.unlockLocal(authorized) else app.deviceAccess.access.unlock(authorized)
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                // The system may complete injected input after cancellation.
-                                if (local) service.notifyLocalRelockFailed()
-                                throw e
-                            } catch (e: Exception) {
-                                if (local) service.notifyLocalRelockFailed()
-                                throw e
-                            }
-                            if (local && result.performedUnlock) service.noteLocalUnlock()
-                            states.refresh()
-                            if (local && !result.performedUnlock) {
-                                if (result.status == "unlocked") service.notifyLocalRelockFailed()
-                                else service.clearLocalUnlockGuardIfSafe()
-                            }
-                            lastUnlockDetail = if (result.status != "unlocked") {
-                                com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure(
-                                    result.status,
-                                    result.storedKind,
-                                    result.detectedKind,
-                                    result.keyguardDiagnostics,
-                                )
-                            } else null
-                            if (result.status != "unlocked") {
-                                lastUnlockDetail?.let { detail ->
-                                    record?.event(RunEvent.State(System.currentTimeMillis(), "unlock_failed", "${result.status}: $detail"))
-                                }
-                            }
-                            Log.i(TAG, "${provenance.origin} unlock finished: ${result.status} diag=${result.keyguardDiagnostics.joinToString()}")
-                            result.status
-                        }
-                    }
-                },
-                recoverUnlockFailure = {
-                    provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled
-                },
-                onRecoveryFailure = { status -> service.notifyUnlockRecoveryNeeded(conversationId, status) },
-                unlockFailureMessage = {
-                    tr(when {
-                        provenance.origin == RunOrigin.Channel -> R.string.wechat_unlock_failed
-                        provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled -> R.string.device_local_unlock_failed
-                        else -> R.string.trigger_unlock_failed
-                    })
-                },
-                unlockFailureDetail = { lastUnlockDetail },
-            ) {
-                val s = phone?.screen
-                val t = s?.target?.value
-                val moved = t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
-                if (moved) true
-                else if (s != null && t != null && t.packageName.isNotBlank()) {
-                    val relaunched = if (t.userId >= 0) s.openAppCopy(t.packageName, t.userId, cold = false)
-                        else s.openApp(t.packageName, cold = false)
-                    relaunched is com.wangzan101.mika.core.uistate.ActionResult.Ok &&
-                        relaunched.opened == null && relaunched.chooser == null
-                } else false
-            }
+            val taskGate = createTaskGate(states, shellUp) { record }
             gate = taskGate
             val registeredRecord = openRunRecord(onStore = { runStore = it }, onRecord = { record = it })
             val trace = record?.takeIf { traceTicket != null }?.let { run ->
@@ -987,11 +897,7 @@ class TaskRun(
             val switches = memoryRuntime.settings().switches.value.let { sw ->
                 sw.copy(learnSkills = env.evalHooks.learnSkills ?: sw.learnSkills, autoRemember = env.evalHooks.rememberMemory ?: sw.autoRemember)
             }
-            val memory = if (switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
-            val taskMemory = if (switches.useMemory && switches.rememberTasks) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
-            val profileSnapshot = if (switches.useMemory) withContext(Dispatchers.IO) {
-                runCatching { memoryRuntime.profile().snapshot() }.onFailure { Log.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
-            } else emptyList()
+            val (memory, taskMemory, profileSnapshot) = loadMemoryContext(switches)
             // 用户本次说的话:记忆的引文、按用户要求写下技能的引文都据此核对(只在内存里,任务开始清空)
             val utterances = UserUtterances()
             // 改名前沉淀的个人技能:里面的旧工具名载入时换成现在的
@@ -1003,54 +909,8 @@ class TaskRun(
             // 内置浏览器:每个任务自己的后台网页显示、标签池和脚本引擎,第一次打开网址时才建(只用手机的任务不建);
             // 系统里没有 WebView 时不提供网页工具
             val webInstalled = runCatching { WebViewCompat.getCurrentWebViewPackage(service) != null }.getOrDefault(false)
-            val web = if (!webInstalled) null else LazyWebPort {
-                val stack = resources.acquire(Dispatchers.Main, WebStack::close) { WebStack.create(
-                        service, key, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
-                        // 下载、上传走本对话的工作区:只是 App 私有目录里的文件夹,不要求沙箱已装好
-                        workspace = SandboxDirs(service).let { d -> WebStack.Workspace(d.workspace(conversationId), d.gate, d.tree) },
-                    ) }
-                webStack = stack
-                // 模型用 web_keep_open 标过的那一页,任务结束时留在后台,记在这一轮名下(对话里那一轮下面显示、关了补一句)
-                stack.keepOrigin = { KeptOrigin(conversationId, _runId.value, goal) }
-                side.launch {
-                    // 网页界面时画中画显示网页显示的画面;换界面时先清掉上一边的画面;怎么显示见 WebPreview
-                    var last: String? = null
-                    while (true) {
-                        delay(WEB_FRAME_MS)
-                        val surface = dispatcher?.surface
-                        if (surface == WEB) _phoneFrames.value = null
-                        if (surface != last) {
-                            _frames.value = null
-                            last = surface
-                        }
-                        // 当前标签是借来的那一页时它就在用户眼前,和接管中一样不放画面
-                        val show = WebPreview.of(onWeb = surface == WEB, hasTab = stack.hasVisibleTab, handedOver = stack.handedOver || stack.onBorrowedTab)
-                        when (show) {
-                            WebPreview.Frames -> withContext(Dispatchers.IO) { stack.host.latestFrame() }?.let { _frames.value = it }
-                            WebPreview.Hidden, WebPreview.NoPage -> _frames.value = null
-                            WebPreview.Off -> Unit
-                        }
-                        _webOpen.value = show.open
-                    }
-                }
-                stack.screen
-            }
             if (conditionCheck && !webInstalled) return TaskState.Failed(tr(R.string.fail_no_web), FailKind.Environment)
-            // 借来的页面:开局就建好网页这一套,把它当当前标签借进去;用户摸了它就暂停(此刻正在手机屏上操作时不算)
-            if (pageLoan != null && web != null && web.prepare()) webStack?.let { stack ->
-                withContext(Dispatchers.Main) {
-                    stack.borrowedTouches = { pageLoan.touches }
-                    UserBrowser.existing()?.loans?.bind(pageLoan, object : PageLoans.Borrower<WebTab> {
-                        override fun take(tab: WebTab) = stack.borrow(tab)
-                        override fun giveBack(tab: WebTab) = stack.giveBack(tab)
-                        override fun swap(prev: WebTab, next: WebTab) = stack.swapBorrowed(prev, next)
-                        override fun adopt(tab: WebTab) = stack.adopt(tab)
-                        override fun touched() {
-                            if (stack.onBorrowedTab && !(phoneScreen.acquired && dispatcher?.surface != WEB)) userOnPage()
-                        }
-                    })
-                }
-            }
+            val web = createWebPort(webInstalled, metrics, resources, side, pageLoan, phoneScreen, { webStack = it }, { dispatcher })
             // 这个对话里用户发来的屏幕(跟着对话存在工作区里)
             val userScreens = (service.application as MikaApp).userScreens.source(conversationId)
             // 人格只属于这个对话;条件检查是内部只读 JSON 检查,不继承人格。
@@ -1101,302 +961,41 @@ class TaskRun(
             val promptHook = com.wangzan101.mika.plugin.PluginPromptHook(
                 (service.application as MikaApp).plugins, pluginRunner, { model.name },
                 { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })
-            val miniApps = runCatching {
-                val appsCap = com.wangzan101.mika.miniapp.MiniApps
-                if (appsCap.toolsWanted(conditionCheck)) appsCap.get(service).taskPort(::addMiniApp) else null
-            }.onFailure { Log.w(TAG, "mini apps unavailable for this task", it) }.getOrNull()
-            val childRunner = if (provenance.origin == RunOrigin.Ui && web != null) ChildAgentRunner(
-                create = { childSpec ->
-                    val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
-                        deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
-                        clock = true,
-                        calendar = com.wangzan101.mika.calendar.AndroidCalendarToday(service),
-                        weather = com.wangzan101.mika.weather.AndroidWeather(com.wangzan101.mika.location.AndroidDeviceLocation(service)),
-                        web = web, webPacing = { PagePacing.human() }, webPlacePace = { PlacePace.of(catalog.sitePace(it)) },
-                        webIdleScroll = { IdleScroll(Random.Default) },
-                        appPacing = { pace.appPacing() }, appPace = { PlacePace.of(catalog.appPace(it)) }, appIdleScroll = { IdleScroll(Random.Default) },
-                        sandbox = sandbox, workspace = { conversationId }, runSpec = childSpec,
-                        conversationId = conversationId, inlineScreen = speed.inlineScreen,
-                        adaptiveVision = speed.adaptiveVision,
-                        miniapps = miniApps)
-                    AgentLoop(model, childTools, basePrompt, maxSteps = childSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
-                        // 子任务跟着询问 / 自主;询问时它也过关卡,子任务里花钱的一步一律不做
-                        confirmations = runApproval.gate(), approvals = runApproval, autonomous = runApproval.startedAutonomous,
-                        promptTransform = { promptHook.transform(it) },
-                        reviewFinalAnswer = false, flags = speed, outwardPacing = OutwardPacing.human(), personaLabel = personaLabel)
-                },
-                store = (service.application as MikaApp).childRuns,
-                ownerAlive = { job?.isActive == true },
-            ).also { children = it } else null
+            val miniApps = createMiniAppPort()
+            val childRunner = if (provenance.origin == RunOrigin.Ui && web != null) {
+                createChildRunner(privatePhone, model, web, catalog, pace, sandbox, speed, miniApps, basePrompt, runApproval, promptHook, personaLabel).also { children = it }
+            } else null
             // 自身端口:只给手机上、有用户的 UI 主任务;子任务、条件检查、定时、渠道、MCP 都没有。
             // 状态只读工具一直给;操作类工具等用户打开「允许 Mika 操作自己的界面」。
             val selfPort = if (provenance.origin == RunOrigin.Ui && !conditionCheck) {
                 (service.application as? MikaApp)?.let { app -> com.wangzan101.mika.self.AndroidSelfPort(app, conversationId, key) }
             } else null
-            val tools = toolDispatcher(privatePhone, model.capabilities.vision, catalog, recordFrames = true, vision = vision?.let { VisionService(it, BitmapImageOps) },
-                smsLogin = if (provenance.origin == RunOrigin.Ui && !conditionCheck && !runSpec.readOnly) {
-                    com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin(service, phoneServices.smsLogin, appAccess,
-                        accessedPhone, privatePhone) { phone?.screen }.also { smsLogin = it }
-                } else null,
-                phoneCalls = (service.application as MikaApp).callPort.takeIf {
-                    !conditionCheck && (service.application as MikaApp).calls.settings.state.value.enabled
-                },
-                phoneData = (service.application as MikaApp).phoneData.takeIf { !conditionCheck },
-                deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
-                clock = provenance.origin == RunOrigin.Ui,
-                calendar = if (provenance.origin == RunOrigin.Ui && !conditionCheck)
-                    com.wangzan101.mika.calendar.AndroidCalendarToday(service) else null,
-                weather = if (provenance.origin == RunOrigin.Ui && !conditionCheck)
-                    com.wangzan101.mika.weather.AndroidWeather(com.wangzan101.mika.location.AndroidDeviceLocation(service)) else null,
-                // 设置里允许 Mika 改自己时,才把 settings_list、settings_set 发给模型
-                selfConfig = if (FeatureFlags.get(service).selfConfig()) {
-                    com.wangzan101.mika.settings.SelfConfigImpl(FeatureFlags.get(service))
-                } else null,
-                stableRefs = speed.inlineScreen, inlineScreen = speed.inlineScreen,
-                adaptiveVision = speed.adaptiveVision,
-                deepLinks = speed.deepLinks, memory = memory, profile = if (memory != null) memoryRuntime.profile() else null,
-                taskMemory = taskMemory,
-                utterances = utterances, conversationId = conversationId,
-                web = web,
-                // 同一个网站一页一页看:换页前补足停留,不连着秒开
-                webPacing = { PagePacing.human() },
-                // 停留时像人一样把页面轻轻滚几下
-                webIdleScroll = { IdleScroll(Random.Default) },
-                // 在 App 里一步一步操作:动作之间停一会儿,限制浏览快慢的 App 停得更久、屏数有上限(按设置里的操作节奏)
-                appPacing = { pace.appPacing() },
-                appIdleScroll = { IdleScroll(Random.Default) },
-                // 上传只认本对话工作区里的普通文件(与沙箱同一套路径规则);技能目录、工作区外一律越界
-                workspacePath = web?.let { { p: String -> sandbox.uploadCheck(conversationId, p) } },
-                // 工作区 = 对话:同一对话的追问接着用上一轮的文件,不同对话互不可见
-                sandbox = sandbox, workspace = { conversationId },
-                audio = audioPort,
-                transcribe = transcribePort,
-                audioSaveEnabled = audioSettings.state.value.saveEnabled,
-                audioAskBeforeSave = audioSettings.state.value.askBeforeSave,
-                audioSpeakTool = audioSettings.state.value.speakTool,
-                deviceFiles = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).deviceFiles()) {
-                    AndroidDeviceFiles(phoneServices.hub, com.wangzan101.mika.cap.sandbox.SandboxDirs(service), sandbox,
-                        com.wangzan101.mika.settings.DeviceDirectoryStore.get(service), DeviceImportStore.get(service))
-                } else null,
-                onSandboxCommand = { sandboxNote(StatusCopy.sandboxCommand(it, sandboxOnline())) },
-                onSandboxProgress = { sandboxNote(StatusCopy.sandboxProgress(it, sandboxOnline())) },
-                onSandboxPreparing = { sandboxNote(StatusCopy.RUNTIME_PREPARING) },
-                onSandboxScript = { sandboxNote(StatusCopy.sandboxScript(sandboxOnline())) },
-                imageOps = BitmapImageOps, runSpec = runSpec,
-                userScreens = userScreens,
-                scheduleTrigger = if (provenance.origin == RunOrigin.Ui) { trigger -> TriggerRuntime.schedule(service, trigger) } else null,
-                scheduleAdmin = if (provenance.origin == RunOrigin.Ui) LocalScheduleAdmin(service) else null,
-                childHost = childRunner,
-                // 用户要求时写下或改写个人技能(和自学收下的放在同一处,设置里立刻能看到)
-                personalSkills = memoryRuntime.skills(),
-                // 这个对话之前几轮的运行记录(只读;history_read 只认 runSpec 里这个对话的轮次)
-                runRecords = RunStore(service).reader(),
-                // 这两天的通知原文和存着的各天、各周、各月的归纳(主动能力攒下的):只给用户在手机上发起的任务;主动能力没开时不去碰它
-                notices = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
-                    (service.application as MikaApp).proactive.noticeSource()
-                } else null,
-                // 任务中一次性读取最近短信/应用验证码(仅当用户在主动能力里明确开启时提供,阅后即焚)
-                otpSource = if (provenance.origin == RunOrigin.Ui && !conditionCheck) {
-                    (service.application as MikaApp).proactive.otpSource()
-                } else null,
-                mcpServers = mcpEndpoints(),
-                // 仅用户明确配置并启用时提供通用搜索;否则继续用浏览器搜索。
-                webSearch = com.wangzan101.mika.settings.WebSearchSettings.get(service).service(),
-                // 仅用户明确配置并启用时提供网页抓取;否则用浏览器读页面。
-                webFetch = com.wangzan101.mika.settings.WebFetchSettings.get(service).service(),
-                skillFetch = com.wangzan101.mika.skills.SkillSources.fetch,
-                // 已 root 的手机上用户打开了「允许 Mika 执行 root 命令」才登记 root 工具(子任务、条件检查不给)
-                root = phoneServices.shellManager.root.takeIf { !conditionCheck && it.commandsAllowed() }
-                    ?.let { r -> RootCommands(RootShell::su, r::commandsAllowed) { a -> if (a == null) r.suGone() else r.commandsDenied(a) } },
-                // 看/操作 Mika 自己;开关关着时只给只读状态
-                self = selfPort,
-                selfOperate = selfPort?.takeIf { FeatureFlags.get(service).selfOperate() },
-                pluginTools = pluginTools, pluginScriptRunner = pluginRunner,
-                pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
-                miniapps = miniApps)
+            val tools = createMainTools(MainToolsArgs(
+                privatePhone = privatePhone, model = model, catalog = catalog, vision = vision,
+                accessedPhone = accessedPhone, speed = speed, memory = memory, taskMemory = taskMemory,
+                utterances = utterances, web = web, pace = pace, sandbox = sandbox,
+                runSpec = runSpec, userScreens = userScreens, childRunner = childRunner, selfPort = selfPort,
+                pluginTools = pluginTools, pluginRunner = pluginRunner, miniApps = miniApps,
+                onSmsLogin = { smsLogin = it },
+            ))
             dispatcher = tools
-            // 主动能力从通知里攒下、够格带进任务的那一段:只给用户在手机上发起的任务(不给定时、渠道、电脑交来的,也不给条件检查和子任务);
-            // 主动能力没开时不去碰它(连对象都不建)
-            val observed = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
-                try {
-                    (service.application as MikaApp).proactive.observedForTasks()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "could not read what was gathered from notifications: ${e.javaClass.simpleName}")
-                    null
-                }
-            } else null
-
-            // 开局的小应用索引:用户在场的来源列全部、数据来源的 Run 只列它自己那个;绑定了小应用的对话后面接它的名片
-            val miniAppIndex = if (com.wangzan101.mika.miniapp.MiniApps.indexWanted(provenance.origin, runSpec.miniappScope, conditionCheck)) {
-                withContext(Dispatchers.IO) {
-                    runCatching { com.wangzan101.mika.miniapp.MiniApps.get(service).index(goal, conversationId, runSpec.miniappScope) }
-                        .onFailure { Log.w(TAG, "could not build the mini app index", it) }.getOrNull()
-                }
-            } else null
-
-            // 主模型备援链(项目 3):评测换掉模型来源时不接设置里的备援,免得测到真服务商
-            val chainStore = ProviderStore.get(service)
-            val (chainModels, chainFbTags) = if (env.modelFactory === TaskEnvironment.defaultModelFactory)
-                chainStore.mainFallbackChain(session) else (emptyList<ChatModel>() to emptyList<String?>())
-            val chainTags = listOf(chainStore.mainProviderTag()) + chainFbTags
-            val resultStyle = if (provenance.origin == RunOrigin.Ui && !conditionCheck && workflowAttemptId == null)
-                WORK_RESULT_STYLE else ""
-            val agent = AgentLoop(
-                model, tools,
-                basePrompt + USER_REPLY_STYLE + resultStyle +
-                    (if (mcpEndpoints().isNotEmpty()) MCP_LOOKUP_STYLE else ""),
-                promptTransform = { promptHook.transform(it) },
-                // 助手断开、被挪走只在这一步用的是手机时才查
-                gate = { w ->
-                    if (phoneScreen.acquired && dispatcher?.surface != WEB) phone?.screen?.let { awaitUserPick(it, taskGate, w) }
-                    if (taskGate.pass({ phoneScreen.acquired && dispatcher?.surface != WEB }, w))
-                        throw com.wangzan101.mika.core.gate.ScreenRecoveryRequired()
-                }, knowledge = knowledge, screenMaps = memoryRuntime.screenMaps(), sink = recordSink(registeredRecord), trace = trace, installedApps = { apps },
-                appKinds = com.wangzan101.mika.cap.phone.SystemAppKinds(service),
-                // 选渠道用的事实:装了哪些 App、在 Mika 里登录过哪些网站、有没有内置浏览器
-                channelFacts = {
-                    val registry = WebSites.registry(service)
-                    ChannelFacts(
-                        installed = apps.map { it.first }.toSet(),
-                        loggedInSites = withContext(Dispatchers.IO) { registry.list().filter { it.loggedInByUser }.map { it.host }.toSet() },
-                        webAvailable = web != null,
-                        challengedSites = withContext(Dispatchers.IO) { registry.challengedSites() },
-                    )
-                },
-                maxSteps = env.evalHooks.maxSteps ?: runSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
-                reviewFinalAnswer = false,
-                inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
-                // 询问 / 自主:询问时只有花钱的一步先问(有确认关卡和 request_confirmation);自主时连付款也不问。
-                // 开工时询问、中途换成自主的,下一步起不再问;开工时自主的,换成询问留给下一个任务
-                confirmations = runApproval.gate(),
-                approvals = runApproval,
-                autonomous = runApproval.startedAutonomous,
-                observed = observed,
-                miniapps = miniAppIndex,
-                confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
-                selfPackage = service.packageName,
-                flags = speed,
-                // 只在 lightSteps 打开、轻量模型能调工具且与主模型不是同一份配置时生效
-                modelFallbacks = chainModels, modelChainTags = chainTags,
-                router = routedLight?.let { ModelRouter(model, it) },
-                intentJudge = if (provenance.origin == RunOrigin.Ui) light ?: model else null,
-                // 选路线是辅助判断:用轻量模型,没配用主模型
-                routes = if (speed.replay) RouteMatcher(light ?: model, routeStore, knowledge) else null,
-                skills = catalog,
-                memory = memory,
-                interaction = service.interaction(conversationId, channelPeer),
-                profileSnapshot = profileSnapshot,
-                streamReplies = true,
-                userScreens = userScreens,
-                // 同一网站、App 里连着联系别人、提交:两次之间隔一段随机的时间
-                outwardPacing = OutwardPacing.human(),
-                personaLabel = personaLabel,
-                launchApps = if (conditionCheck) null else ({ loadLaunchAppsCatalog(apps) }),
-                launchPrefs = if (conditionCheck || provenance.origin != RunOrigin.Ui) null else com.wangzan101.mika.core.agent.AppLaunchFiles(service.filesDir),
-            )
+            val observed = loadObserved()
+            val miniAppIndex = loadMiniAppIndex(runSpec.miniappScope)
+            val agent = createAgentLoop(AgentLoopArgs(
+                model = model, light = light, routedLight = routedLight, tools = tools,
+                basePrompt = basePrompt, promptHook = promptHook, phoneScreen = phoneScreen,
+                taskGate = taskGate, dispatcherRef = { dispatcher }, knowledge = knowledge,
+                trace = trace, registeredRecord = registeredRecord, apps = apps, web = web,
+                runSpec = runSpec, runApproval = runApproval, observed = observed,
+                miniAppIndex = miniAppIndex, speed = speed, routeStore = routeStore,
+                catalog = catalog, memory = memory, profileSnapshot = profileSnapshot,
+                userScreens = userScreens, personaLabel = personaLabel,
+            ))
             loop = agent
             liveFeed = agent.events.subscribe(liveEvents)
             mcpExternalId?.let { mcpEvents = (service.application as MikaApp).remoteTasks.attach(it, agent.events) }
             kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
-            suspend fun <T> io(fallback: T, call: () -> T): T =
-                withContext(Dispatchers.IO) { runCatching(call).getOrDefault(fallback) }
-            // 接管期间才订阅主屏的无障碍事件:平时没人订阅,服务不复制事件
-            var counter: HandoverActivityCounter? = null
-            var counting: Job? = null
-            val handover = Takeover(object : TakeoverPort {
-                override suspend fun agentTopTask() = phone?.let { p -> p.display.current?.let { d -> io(-1) { p.shell.topTaskId(d.displayId) } } } ?: -1
-                override suspend fun targetTask() = phone?.screen?.target?.value?.taskId ?: -1
-                override fun targetPackage() = phone?.screen?.target?.value?.packageName
-                override suspend fun packageOf(taskId: Int) = phone?.let { p -> io(null) { p.shell.packageOfTask(taskId) } }
-                override suspend fun displayOf(taskId: Int) = phone?.let { p -> io(-1) { p.shell.displayOfTask(taskId) } } ?: -1
-                override suspend fun moveToMain(taskId: Int) = moveTask(taskId, Display.DEFAULT_DISPLAY)
-                override suspend fun moveBack(taskId: Int) = moveBackToAgent(taskId)
-                override fun setSound(packageName: String, on: Boolean) {
-                    val p = phone ?: return
-                    // 交出去的若是目标 App,按目标所属的那份算;别的按本来那份
-                    val user = p.screen.target.value?.takeIf { it.packageName == packageName }?.let { copyUser(it.userId) }
-                    if (on) {
-                        if (!p.audio.release(packageName, user)) Log.w(TAG, "could not restore sound of $packageName for takeover")
-                    } else {
-                        p.audio.opened(packageName, user)
-                    }
-                }
-                override fun unmute(packageName: String) {
-                    val p = phone ?: return
-                    val user = p.screen.target.value?.takeIf { it.packageName == packageName }?.let { copyUser(it.userId) }
-                    if (!p.audio.unmute(packageName, user)) Log.w(TAG, "could not restore sound of $packageName from pip takeover")
-                }
-                override fun watchInput(packageName: String) {
-                    counting?.cancel()
-                    val c = HandoverActivityCounter(packageName).also { counter = it }
-                    // 立即订阅:接着发生的第一下操作不能漏
-                    val a11y = phone?.a11y ?: return
-                    counting = side.launch(start = CoroutineStart.UNDISPATCHED) {
-                        a11y.eventsFor(Display.DEFAULT_DISPLAY).collect { e ->
-                            c.onEvent(Display.DEFAULT_DISPLAY, e.packageName, e.eventType, e.className, e.eventTime, e.windowId to e.source?.hashCode())
-                        }
-                    }
-                }
-                override suspend fun handoverActivity(): HandoverActivity? {
-                    val c = counter ?: return null
-                    val pm = service.packageManager
-                    val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrNull()
-                    return HandoverActivity(c.inputCount, stoppedAt(phone?.a11y?.let { mainWindowTitle(it, c.packageName) }, label, c.lastActivity))
-                }
-                override fun stopWatching() {
-                    counting?.cancel()
-                    counting = null
-                    counter = null
-                }
-                override suspend fun resume(result: HandBack) { inbox.send(RunInput.HandBack(result)) }
-                override fun cancel() { inbox.cancel() }
-
-                // 网页界面:把当前标签(同一个页面)拿到主屏的接管界面;手机界面返回 null,走挪任务
-                override suspend fun showWeb(reason: String, key: Int): Boolean? {
-                    // 没打开过网页就不会在网页界面上
-                    val w = webStack ?: return null
-                    if (tools.surface != WEB) return null
-                    val message = takeoverMessage(_state.value)
-                    return withContext(Dispatchers.Main) {
-                        w.showForTakeover(reason, message, key, WebHandover.taskActions(service, key, this@TaskRun.key)) { takeover?.waitKey }
-                    }
-                }
-
-                override fun webBusy() = WebHandover.loginOpen
-
-                override suspend fun returnWeb(loggedIn: Boolean): HandoverActivity? =
-                    webStack?.let { w -> withContext(Dispatchers.Main) { w.returnFromTakeover(loggedIn) } }
-            }, side, queue = service.takeoverQueue, remind = { service.refreshNotifications(this@TaskRun) })
-            takeover = handover
-            handoverRef = handover
-
-            side.launch {
-                agent.state.collect {
-                    if (it == TaskState.Idle) return@collect
-                    if (it is TaskState.Running && it.preview != null && (gate?.movedAwayPending == true || gate?.userOnPagePending == true)) return@collect
-                    val previous = _state.value as? TaskState.Running
-                    if (it is TaskState.Running && previous != null && previous.preview != it.preview &&
-                        previous.copy(preview = it.preview) == it) {
-                        // 文字增量只刷新聊天；通知、接管和设备唤醒不需要每个 token 都重跑。
-                        synchronized(publishLock) { if (!ended) setState(it) }
-                        return@collect
-                    }
-                    handover.onState(it)
-                    publish(it)
-                    env.evalHooks.answerFor(it)?.let { answer -> agent.answerInput(answer) }
-                    env.evalHooks.decisionFor(it)?.let { approved -> agent.answerConfirmation(approved) }
-                }
-            }
-            // 别的任务的接管进出队时,本任务的接管通知要跟着换(排到最前、或后面多了一个)
-            side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@TaskRun) } }
-            side.launch {
-                combine(handover.stage, handover.problem) { stage, _ -> stage }.collect {
-                    _takeoverStage.value = it
-                    service.refreshNotifications(this@TaskRun)
-                }
-            }
+            attachTakeover(side, tools, agent) { webStack }
             val end = withContext(tally) { agent.run(runSpec, inbox) }
             resultReadyAtMs = SystemClock.elapsedRealtime()
             usedGroups = agent.usedGroups.toList()
@@ -1429,39 +1028,7 @@ class TaskRun(
             sideScope = null
             // 借来的页面还回浏览器页(在关掉网页这一套之前)
             withContext(Dispatchers.Main + NonCancellable) { runCatching { UserBrowser.existing()?.loans?.end(key) } }
-            withContext(Dispatchers.IO + NonCancellable) {
-                // 前面哪步抛错,屏和网页显示也照放(按建的反序)
-                try {
-                    // 先定 Mika 屏上 App 的去留(留下的挪到主屏后面、正在出声的关掉)并释放屏,再还原静音:留下的不会突然出声
-                    val apps = phone?.takeIf { !shellDied }?.let { p ->
-                        p.display.current?.let { d -> AppsAfterTaskEnd.finish(p.shell, d.displayId, afterTask) }
-                    }
-                    record?.let { r ->
-                        apps?.let { r.event(RunEvent.State(System.currentTimeMillis(), "apps_after_task", it.detail)) }
-                        val cost = tally.deepSeekCost?.let { usage ->
-                            val table = if (usage.hasUsage()) {
-                                withTimeoutOrNull(2_000L) { deepSeekPrices.prices() }.also {
-                                    if (it == null) Log.d(TAG, "DeepSeek 价目表暂不可用")
-                                }
-                            } else null
-                            usage.estimate(table)
-                        }
-                        r.event(tally.event(System.currentTimeMillis(), cost))
-                        r.close()
-                        if (BuildConfig.DEBUG) runStore?.mirrorToExternal(r.runId)
-                    }
-                    // 恢复抛错也要撤掉「在跑」的登记,否则这份记录永远不归恢复处理
-                    try { mute?.restoreAll() } finally { recovery.endRun(key) }
-                    // 没有别的任务在跑了就还原系统动画（本进程能直接写，助手断了也还原得了）
-                    if (connection != null) runCatching { recovery.releaseAnimations(phone?.shell?.takeIf { !shellDied }) }
-                    watcher?.close()
-                } catch (e: Throwable) {
-                    Log.w(TAG, "task teardown failed", e)
-                } finally {
-                    runCatching { resources.close() }.onFailure { Log.w(TAG, "resources close failed", it) }
-                    runCatching { smsLogin?.close() }.onFailure { Log.w(TAG, "smsLogin close failed", it) }
-                }
-            }
+            teardownIo(afterTask, record, runStore, tally, mute, connection, watcher, resources, smsLogin)
             phone = null
             // 屏释放后、对外报结束前清掉:界面看到任务结束时已经没有屏了
             _displayId.value = -1
@@ -1475,6 +1042,574 @@ class TaskRun(
                 withContext(Dispatchers.Main + NonCancellable) {
                     runCatching { service.finishLocalUnlock(this@TaskRun) }.onFailure { Log.w(TAG, "finishLocalUnlock failed", it) }
                 }
+            }
+        }
+    }
+
+    /** 创建解锁与用户接管门控（从 execute() 拆出以降低寄存器占用）。 */
+    private fun createTaskGate(
+        states: DeviceStateWatcher,
+        shellUp: MutableStateFlow<Boolean>,
+        recordRef: () -> RunHandle?,
+    ): TaskGate {
+        val app = service.application as MikaApp
+        // 微信只使用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
+        val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer, localUnlockEnabled = { app.deviceAccess.settings.localEnabled }) { peer ->
+            app.wechat.store.canUnlock(peer)
+        }
+        var lastUnlockDetail: String? = null
+        return TaskGate(states.locked, shellUp,
+            refreshLocked = states::refresh,
+            unattendedUnlock = unlockAuthorized?.let { authorized ->
+                {
+                    val local = provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled
+                    // The local path must have accessibility available to restore the lock afterward.
+                    if (local && ScreenAccessibility.instance.value == null) {
+                        states.refresh()
+                        lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("accessibility_unavailable")
+                        "accessibility_unavailable"
+                    } else if (local && !service.startLocalUnlockGuard()) {
+                        states.refresh()
+                        lastUnlockDetail = com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure("notification_unavailable")
+                        "notification_unavailable"
+                    } else {
+                        val result = try {
+                            if (local) app.deviceAccess.access.unlockLocal(authorized) else app.deviceAccess.access.unlock(authorized)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            // The system may complete injected input after cancellation.
+                            if (local) service.notifyLocalRelockFailed()
+                            throw e
+                        } catch (e: Exception) {
+                            if (local) service.notifyLocalRelockFailed()
+                            throw e
+                        }
+                        if (local && result.performedUnlock) service.noteLocalUnlock()
+                        states.refresh()
+                        if (local && !result.performedUnlock) {
+                            if (result.status == "unlocked") service.notifyLocalRelockFailed()
+                            else service.clearLocalUnlockGuardIfSafe()
+                        }
+                        lastUnlockDetail = if (result.status != "unlocked") {
+                            com.wangzan101.mika.device.KeyguardDiagnostics.explainFailure(
+                                result.status,
+                                result.storedKind,
+                                result.detectedKind,
+                                result.keyguardDiagnostics,
+                            )
+                        } else null
+                        if (result.status != "unlocked") {
+                            lastUnlockDetail?.let { detail ->
+                                recordRef()?.event(RunEvent.State(System.currentTimeMillis(), "unlock_failed", "${result.status}: $detail"))
+                            }
+                        }
+                        Log.i(TAG, "${provenance.origin} unlock finished: ${result.status} diag=${result.keyguardDiagnostics.joinToString()}")
+                        result.status
+                    }
+                }
+            },
+            recoverUnlockFailure = {
+                provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled
+            },
+            onRecoveryFailure = { status -> service.notifyUnlockRecoveryNeeded(conversationId, status) },
+            unlockFailureMessage = {
+                tr(when {
+                    provenance.origin == RunOrigin.Channel -> R.string.wechat_unlock_failed
+                    provenance.origin in setOf(RunOrigin.Ui, RunOrigin.Trigger) && app.deviceAccess.settings.localEnabled -> R.string.device_local_unlock_failed
+                    else -> R.string.trigger_unlock_failed
+                })
+            },
+            unlockFailureDetail = { lastUnlockDetail },
+        ) {
+            val s = phone?.screen
+            val t = s?.target?.value
+            val moved = t != null && t.taskId >= 0 && moveBackToAgent(t.taskId)
+            if (moved) true
+            else if (s != null && t != null && t.packageName.isNotBlank()) {
+                val relaunched = if (t.userId >= 0) s.openAppCopy(t.packageName, t.userId, cold = false)
+                    else s.openApp(t.packageName, cold = false)
+                relaunched is com.wangzan101.mika.core.uistate.ActionResult.Ok &&
+                    relaunched.opened == null && relaunched.chooser == null
+            } else false
+        }
+    }
+
+    /** 创建内置浏览器端口并绑定用户借出标签页（从 execute() 拆出以降低寄存器占用）。 */
+    private suspend fun createWebPort(
+        webInstalled: Boolean,
+        metrics: DisplayMetrics,
+        resources: ResourceScope,
+        side: CoroutineScope,
+        pageLoan: PageLoans.Loan<WebTab>?,
+        phoneScreen: LazyPhoneScreen,
+        onWebStack: (WebStack) -> Unit,
+        dispatcherRef: () -> ToolDispatcher?,
+    ): LazyWebPort? {
+        var localStack: WebStack? = null
+        val web = if (!webInstalled) null else LazyWebPort {
+            val stack = resources.acquire(Dispatchers.Main, WebStack::close) { WebStack.create(
+                service, key, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                // 下载、上传走本对话的工作区:只是 App 私有目录里的文件夹,不要求沙箱已装好
+                workspace = SandboxDirs(service).let { d -> WebStack.Workspace(d.workspace(conversationId), d.gate, d.tree) },
+            ) }
+            localStack = stack
+            onWebStack(stack)
+            // 模型用 web_keep_open 标过的那一页,任务结束时留在后台,记在这一轮名下(对话里那一轮下面显示、关了补一句)
+            stack.keepOrigin = { KeptOrigin(conversationId, _runId.value, goal) }
+            side.launch {
+                // 网页界面时画中画显示网页显示的画面;换界面时先清掉上一边的画面;怎么显示见 WebPreview
+                var last: String? = null
+                while (true) {
+                    delay(WEB_FRAME_MS)
+                    val surface = dispatcherRef()?.surface
+                    if (surface == WEB) _phoneFrames.value = null
+                    if (surface != last) {
+                        _frames.value = null
+                        last = surface
+                    }
+                    // 当前标签是借来的那一页时它就在用户眼前,和接管中一样不放画面
+                    val show = WebPreview.of(onWeb = surface == WEB, hasTab = stack.hasVisibleTab, handedOver = stack.handedOver || stack.onBorrowedTab)
+                    when (show) {
+                        WebPreview.Frames -> withContext(Dispatchers.IO) { stack.host.latestFrame() }?.let { _frames.value = it }
+                        WebPreview.Hidden, WebPreview.NoPage -> _frames.value = null
+                        WebPreview.Off -> Unit
+                    }
+                    _webOpen.value = show.open
+                }
+            }
+            stack.screen
+        }
+        // 借来的页面:开局就建好网页这一套,把它当当前标签借进去;用户摸了它就暂停(此刻正在手机屏上操作时不算)
+        if (pageLoan != null && web != null && web.prepare()) localStack?.let { stack ->
+            withContext(Dispatchers.Main) {
+                stack.borrowedTouches = { pageLoan.touches }
+                UserBrowser.existing()?.loans?.bind(pageLoan, object : PageLoans.Borrower<WebTab> {
+                    override fun take(tab: WebTab) = stack.borrow(tab)
+                    override fun giveBack(tab: WebTab) = stack.giveBack(tab)
+                    override fun swap(prev: WebTab, next: WebTab) = stack.swapBorrowed(prev, next)
+                    override fun adopt(tab: WebTab) = stack.adopt(tab)
+                    override fun touched() {
+                        if (stack.onBorrowedTab && !(phoneScreen.acquired && dispatcherRef()?.surface != WEB)) userOnPage()
+                    }
+                })
+            }
+        }
+        return web
+    }
+
+    /** 创建子智能体运行器（从 execute() 拆出以降低主协程与 lambda 寄存器占用）。 */
+    private fun createChildRunner(
+        privatePhone: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen,
+        model: ChatModel,
+        web: LazyWebPort,
+        catalog: GuideCatalog,
+        pace: com.wangzan101.mika.core.cap.phone.OperatingPace,
+        sandbox: AndroidSandbox,
+        speed: com.wangzan101.mika.core.agent.SpeedFlags,
+        miniApps: com.wangzan101.mika.core.miniapp.MiniAppPort?,
+        basePrompt: String,
+        runApproval: RunApproval,
+        promptHook: com.wangzan101.mika.plugin.PluginPromptHook,
+        personaLabel: String?,
+    ): ChildAgentRunner = ChildAgentRunner(
+        create = { childSpec ->
+            val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
+                deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
+                clock = true,
+                calendar = com.wangzan101.mika.calendar.AndroidCalendarToday(service),
+                weather = com.wangzan101.mika.weather.AndroidWeather(com.wangzan101.mika.location.AndroidDeviceLocation(service)),
+                web = web, webPacing = { PagePacing.human() }, webPlacePace = { PlacePace.of(catalog.sitePace(it)) },
+                webIdleScroll = { IdleScroll(Random.Default) },
+                appPacing = { pace.appPacing() }, appPace = { PlacePace.of(catalog.appPace(it)) }, appIdleScroll = { IdleScroll(Random.Default) },
+                sandbox = sandbox, workspace = { conversationId }, runSpec = childSpec,
+                conversationId = conversationId, inlineScreen = speed.inlineScreen,
+                adaptiveVision = speed.adaptiveVision,
+                miniapps = miniApps)
+            AgentLoop(model, childTools, basePrompt, maxSteps = childSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
+                // 子任务跟着询问 / 自主;询问时它也过关卡,子任务里花钱的一步一律不做
+                confirmations = runApproval.gate(), approvals = runApproval, autonomous = runApproval.startedAutonomous,
+                promptTransform = { promptHook.transform(it) },
+                reviewFinalAnswer = false, flags = speed, outwardPacing = OutwardPacing.human(), personaLabel = personaLabel)
+        },
+        store = (service.application as MikaApp).childRuns,
+        ownerAlive = { job?.isActive == true },
+    )
+
+    /** 读取本轮所需的记忆与画像快照（拆出 execute() 减少协程帧寄存器数量）。 */
+    private suspend fun loadMemoryContext(
+        switches: MemorySwitches,
+    ): Triple<com.wangzan101.mika.core.memory.MemoryStore?, com.wangzan101.mika.core.memory.TaskMemoryStore?, List<com.wangzan101.mika.core.memory.ProfileEntry>> {
+        val memory = if (switches.useMemory) withContext(Dispatchers.IO) { memoryRuntime.store() } else null
+        val taskMemory = if (switches.useMemory && switches.rememberTasks) withContext(Dispatchers.IO) { memoryRuntime.taskMemory() } else null
+        val profileSnapshot = if (switches.useMemory) withContext(Dispatchers.IO) {
+            runCatching { memoryRuntime.profile().snapshot() }.onFailure { Log.w(TAG, "profile unavailable", it) }.getOrDefault(emptyList())
+        } else emptyList()
+        return Triple(memory, taskMemory, profileSnapshot)
+    }
+
+    private class MainToolsArgs(
+        val privatePhone: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen,
+        val model: ChatModel,
+        val catalog: GuideCatalog,
+        val vision: ChatModel?,
+        val accessedPhone: com.wangzan101.mika.core.uistate.AppAccessScreenPort,
+        val speed: com.wangzan101.mika.core.agent.SpeedFlags,
+        val memory: com.wangzan101.mika.core.memory.MemoryStore?,
+        val taskMemory: com.wangzan101.mika.core.memory.TaskMemoryStore?,
+        val utterances: UserUtterances,
+        val web: LazyWebPort?,
+        val pace: com.wangzan101.mika.core.cap.phone.OperatingPace,
+        val sandbox: AndroidSandbox,
+        val runSpec: RunSpec,
+        val userScreens: com.wangzan101.mika.core.userscreen.UserScreenSource,
+        val childRunner: ChildAgentRunner?,
+        val selfPort: com.wangzan101.mika.self.AndroidSelfPort?,
+        val pluginTools: List<com.wangzan101.mika.core.plugin.PluginToolSpec>,
+        val pluginRunner: com.wangzan101.mika.plugin.PluginScriptRunner,
+        val miniApps: com.wangzan101.mika.core.miniapp.MiniAppPort?,
+        val onSmsLogin: (com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin) -> Unit,
+    )
+
+    private fun createMainTools(a: MainToolsArgs): ToolDispatcher = toolDispatcher(
+        a.privatePhone, a.model.capabilities.vision, a.catalog, recordFrames = true,
+        vision = a.vision?.let { VisionService(it, BitmapImageOps) },
+        smsLogin = if (provenance.origin == RunOrigin.Ui && !conditionCheck && !a.runSpec.readOnly) {
+            com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin(
+                service, phoneServices.smsLogin, (service.application as MikaApp).appAccess,
+                a.accessedPhone, a.privatePhone,
+            ) { phone?.screen }.also(a.onSmsLogin)
+        } else null,
+        phoneCalls = (service.application as MikaApp).callPort.takeIf {
+            !conditionCheck && (service.application as MikaApp).calls.settings.state.value.enabled
+        },
+        phoneData = (service.application as MikaApp).phoneData.takeIf { !conditionCheck },
+        deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
+        clock = provenance.origin == RunOrigin.Ui,
+        calendar = if (provenance.origin == RunOrigin.Ui && !conditionCheck)
+            com.wangzan101.mika.calendar.AndroidCalendarToday(service) else null,
+        weather = if (provenance.origin == RunOrigin.Ui && !conditionCheck)
+            com.wangzan101.mika.weather.AndroidWeather(com.wangzan101.mika.location.AndroidDeviceLocation(service)) else null,
+        selfConfig = if (FeatureFlags.get(service).selfConfig()) {
+            com.wangzan101.mika.settings.SelfConfigImpl(FeatureFlags.get(service))
+        } else null,
+        stableRefs = a.speed.inlineScreen, inlineScreen = a.speed.inlineScreen,
+        adaptiveVision = a.speed.adaptiveVision,
+        deepLinks = a.speed.deepLinks, memory = a.memory, profile = if (a.memory != null) memoryRuntime.profile() else null,
+        taskMemory = a.taskMemory,
+        utterances = a.utterances, conversationId = conversationId,
+        web = a.web,
+        webPacing = { PagePacing.human() },
+        webIdleScroll = { IdleScroll(Random.Default) },
+        appPacing = { a.pace.appPacing() },
+        appIdleScroll = { IdleScroll(Random.Default) },
+        workspacePath = a.web?.let { { p: String -> a.sandbox.uploadCheck(conversationId, p) } },
+        sandbox = a.sandbox, workspace = { conversationId },
+        audio = audioPort,
+        transcribe = transcribePort,
+        audioSaveEnabled = audioSettings.state.value.saveEnabled,
+        audioAskBeforeSave = audioSettings.state.value.askBeforeSave,
+        audioSpeakTool = audioSettings.state.value.speakTool,
+        deviceFiles = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).deviceFiles()) {
+            AndroidDeviceFiles(phoneServices.hub, com.wangzan101.mika.cap.sandbox.SandboxDirs(service), a.sandbox,
+                com.wangzan101.mika.settings.DeviceDirectoryStore.get(service), DeviceImportStore.get(service))
+        } else null,
+        onSandboxCommand = { sandboxNote(StatusCopy.sandboxCommand(it, sandboxOnline())) },
+        onSandboxProgress = { sandboxNote(StatusCopy.sandboxProgress(it, sandboxOnline())) },
+        onSandboxPreparing = { sandboxNote(StatusCopy.RUNTIME_PREPARING) },
+        onSandboxScript = { sandboxNote(StatusCopy.sandboxScript(sandboxOnline())) },
+        imageOps = BitmapImageOps, runSpec = a.runSpec,
+        userScreens = a.userScreens,
+        scheduleTrigger = if (provenance.origin == RunOrigin.Ui) { trigger -> TriggerRuntime.schedule(service, trigger) } else null,
+        scheduleAdmin = if (provenance.origin == RunOrigin.Ui) LocalScheduleAdmin(service) else null,
+        childHost = a.childRunner,
+        personalSkills = memoryRuntime.skills(),
+        runRecords = RunStore(service).reader(),
+        notices = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
+            (service.application as MikaApp).proactive.noticeSource()
+        } else null,
+        otpSource = if (provenance.origin == RunOrigin.Ui && !conditionCheck) {
+            (service.application as MikaApp).proactive.otpSource()
+        } else null,
+        mcpServers = mcpEndpoints(),
+        webSearch = com.wangzan101.mika.settings.WebSearchSettings.get(service).service(),
+        webFetch = com.wangzan101.mika.settings.WebFetchSettings.get(service).service(),
+        skillFetch = com.wangzan101.mika.skills.SkillSources.fetch,
+        root = phoneServices.shellManager.root.takeIf { !conditionCheck && it.commandsAllowed() }
+            ?.let { r -> RootCommands(RootShell::su, r::commandsAllowed) { a1 -> if (a1 == null) r.suGone() else r.commandsDenied(a1) } },
+        self = a.selfPort,
+        selfOperate = a.selfPort?.takeIf { FeatureFlags.get(service).selfOperate() },
+        pluginTools = a.pluginTools, pluginScriptRunner = a.pluginRunner,
+        pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
+        miniapps = a.miniApps,
+    )
+
+    private class AgentLoopArgs(
+        val model: ChatModel,
+        val light: ChatModel?,
+        val routedLight: ChatModel?,
+        val tools: ToolDispatcher,
+        val basePrompt: String,
+        val promptHook: com.wangzan101.mika.plugin.PluginPromptHook,
+        val phoneScreen: LazyPhoneScreen,
+        val taskGate: TaskGate,
+        val dispatcherRef: () -> ToolDispatcher?,
+        val knowledge: KnowledgeStore,
+        val trace: com.wangzan101.mika.core.trace.RunTrace?,
+        val registeredRecord: RunHandle?,
+        val apps: List<Pair<String, String>>,
+        val web: LazyWebPort?,
+        val runSpec: RunSpec,
+        val runApproval: RunApproval,
+        val observed: String?,
+        val miniAppIndex: String?,
+        val speed: com.wangzan101.mika.core.agent.SpeedFlags,
+        val routeStore: com.wangzan101.mika.replay.FileRouteStore,
+        val catalog: GuideCatalog,
+        val memory: com.wangzan101.mika.core.memory.MemoryStore?,
+        val profileSnapshot: List<com.wangzan101.mika.core.memory.ProfileEntry>,
+        val userScreens: com.wangzan101.mika.core.userscreen.UserScreenSource,
+        val personaLabel: String?,
+    )
+
+    private fun createAgentLoop(a: AgentLoopArgs): AgentLoop {
+        val chainStore = ProviderStore.get(service)
+        val (chainModels, chainFbTags) = if (env.modelFactory === TaskEnvironment.defaultModelFactory)
+            chainStore.mainFallbackChain(session) else (emptyList<ChatModel>() to emptyList<String?>())
+        val chainTags = listOf(chainStore.mainProviderTag()) + chainFbTags
+        val resultStyle = if (provenance.origin == RunOrigin.Ui && !conditionCheck && workflowAttemptId == null)
+            WORK_RESULT_STYLE else ""
+        return AgentLoop(
+            a.model, a.tools,
+            a.basePrompt + USER_REPLY_STYLE + resultStyle +
+                (if (mcpEndpoints().isNotEmpty()) MCP_LOOKUP_STYLE else ""),
+            promptTransform = { a.promptHook.transform(it) },
+            gate = { w ->
+                if (a.phoneScreen.acquired && a.dispatcherRef()?.surface != WEB) phone?.screen?.let { awaitUserPick(it, a.taskGate, w) }
+                if (a.taskGate.pass({ a.phoneScreen.acquired && a.dispatcherRef()?.surface != WEB }, w))
+                    throw com.wangzan101.mika.core.gate.ScreenRecoveryRequired()
+            },
+            knowledge = a.knowledge,
+            screenMaps = memoryRuntime.screenMaps(),
+            sink = recordSink(a.registeredRecord),
+            trace = a.trace,
+            installedApps = { a.apps },
+            appKinds = com.wangzan101.mika.cap.phone.SystemAppKinds(service),
+            channelFacts = {
+                val registry = WebSites.registry(service)
+                ChannelFacts(
+                    installed = a.apps.map { it.first }.toSet(),
+                    loggedInSites = withContext(Dispatchers.IO) { registry.list().filter { it.loggedInByUser }.map { it.host }.toSet() },
+                    webAvailable = a.web != null,
+                    challengedSites = withContext(Dispatchers.IO) { registry.challengedSites() },
+                )
+            },
+            maxSteps = env.evalHooks.maxSteps ?: a.runSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
+            reviewFinalAnswer = false,
+            inputTimeoutMs = TaskService.INPUT_TIMEOUT_MS,
+            confirmations = a.runApproval.gate(),
+            approvals = a.runApproval,
+            autonomous = a.runApproval.startedAutonomous,
+            observed = a.observed,
+            miniapps = a.miniAppIndex,
+            confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
+            selfPackage = service.packageName,
+            flags = a.speed,
+            modelFallbacks = chainModels, modelChainTags = chainTags,
+            router = a.routedLight?.let { ModelRouter(a.model, it) },
+            intentJudge = if (provenance.origin == RunOrigin.Ui) a.light ?: a.model else null,
+            routes = if (a.speed.replay) RouteMatcher(a.light ?: a.model, a.routeStore, a.knowledge) else null,
+            skills = a.catalog,
+            memory = a.memory,
+            interaction = service.interaction(conversationId, channelPeer),
+            profileSnapshot = a.profileSnapshot,
+            streamReplies = true,
+            userScreens = a.userScreens,
+            outwardPacing = OutwardPacing.human(),
+            personaLabel = a.personaLabel,
+            launchApps = if (conditionCheck) null else ({ loadLaunchAppsCatalog(a.apps) }),
+            launchPrefs = if (conditionCheck || provenance.origin != RunOrigin.Ui) null else com.wangzan101.mika.core.agent.AppLaunchFiles(service.filesDir),
+        )
+    }
+
+    /** 构造本轮小应用端口；条件检查不需要。 */
+    private fun createMiniAppPort(): com.wangzan101.mika.core.miniapp.MiniAppPort? = runCatching {
+        val appsCap = com.wangzan101.mika.miniapp.MiniApps
+        if (appsCap.toolsWanted(conditionCheck)) appsCap.get(service).taskPort(::addMiniApp) else null
+    }.onFailure { Log.w(TAG, "mini apps unavailable for this task", it) }.getOrNull()
+
+    /** 主动能力从通知里攒下、够格带进任务的那一段；仅用户手机发起的任务读取。 */
+    private suspend fun loadObserved(): String? {
+        if (provenance.origin != RunOrigin.Ui || conditionCheck || !FeatureFlags.get(service).proactive()) return null
+        return try {
+            (service.application as MikaApp).proactive.observedForTasks()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "could not read what was gathered from notifications: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** 挪回虚拟屏或主屏后等窗口出现，Agent 接下来读屏才读得到。 */
+    private suspend fun moveTask(taskId: Int, to: Int): Boolean {
+        val p = phone ?: return false
+        val moved = withContext(Dispatchers.IO) { runCatching { p.shell.moveTask(taskId, to) }.getOrDefault(false) }
+        if (moved && to == p.display.current?.displayId) p.screen.awaitContent()
+        return moved
+    }
+
+    /** 挪回去的 App 原本就在虚拟屏上；没有屏就没有可挪回的。 */
+    private suspend fun moveBackToAgent(taskId: Int): Boolean {
+        val id = phone?.display?.current?.displayId ?: return false
+        return moveTask(taskId, id)
+    }
+
+    /** 开局的小应用索引：拆出 execute() 以减少协程状态机跨越 IO 挂起点的寄存器压力。 */
+    private suspend fun loadMiniAppIndex(scope: String?): String? {
+        if (!com.wangzan101.mika.miniapp.MiniApps.indexWanted(provenance.origin, scope, conditionCheck)) return null
+        return withContext(Dispatchers.IO) {
+            runCatching { com.wangzan101.mika.miniapp.MiniApps.get(service).index(goal, conversationId, scope) }
+                .onFailure { Log.w(TAG, "could not build the mini app index", it) }.getOrNull()
+        }
+    }
+
+    /** 绑定接管控制器及界面/无障碍监听旁路协程。 */
+    private fun attachTakeover(
+        side: CoroutineScope,
+        tools: ToolDispatcher,
+        agent: AgentLoop,
+        webStackProvider: () -> WebStack?,
+    ) {
+        suspend fun <T> io(fallback: T, call: () -> T): T =
+            withContext(Dispatchers.IO) { runCatching(call).getOrDefault(fallback) }
+        var counter: HandoverActivityCounter? = null
+        var counting: Job? = null
+        val handover = Takeover(object : TakeoverPort {
+            override suspend fun agentTopTask() = phone?.let { p -> p.display.current?.let { d -> io(-1) { p.shell.topTaskId(d.displayId) } } } ?: -1
+            override suspend fun targetTask() = phone?.screen?.target?.value?.taskId ?: -1
+            override fun targetPackage() = phone?.screen?.target?.value?.packageName
+            override suspend fun packageOf(taskId: Int) = phone?.let { p -> io(null) { p.shell.packageOfTask(taskId) } }
+            override suspend fun displayOf(taskId: Int) = phone?.let { p -> io(-1) { p.shell.displayOfTask(taskId) } } ?: -1
+            override suspend fun moveToMain(taskId: Int) = moveTask(taskId, Display.DEFAULT_DISPLAY)
+            override suspend fun moveBack(taskId: Int) = moveBackToAgent(taskId)
+            override fun setSound(packageName: String, on: Boolean) {
+                val p = phone ?: return
+                val user = p.screen.target.value?.takeIf { it.packageName == packageName }?.let { copyUser(it.userId) }
+                if (on) {
+                    if (!p.audio.release(packageName, user)) Log.w(TAG, "could not restore sound of $packageName for takeover")
+                } else {
+                    p.audio.opened(packageName, user)
+                }
+            }
+            override fun unmute(packageName: String) {
+                val p = phone ?: return
+                val user = p.screen.target.value?.takeIf { it.packageName == packageName }?.let { copyUser(it.userId) }
+                if (!p.audio.unmute(packageName, user)) Log.w(TAG, "could not restore sound of $packageName from pip takeover")
+            }
+            override fun watchInput(packageName: String) {
+                counting?.cancel()
+                val c = HandoverActivityCounter(packageName).also { counter = it }
+                val a11y = phone?.a11y ?: return
+                counting = side.launch(start = CoroutineStart.UNDISPATCHED) {
+                    a11y.eventsFor(Display.DEFAULT_DISPLAY).collect { e ->
+                        c.onEvent(Display.DEFAULT_DISPLAY, e.packageName, e.eventType, e.className, e.eventTime, e.windowId to e.source?.hashCode())
+                    }
+                }
+            }
+            override suspend fun handoverActivity(): HandoverActivity? {
+                val c = counter ?: return null
+                val pm = service.packageManager
+                val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString() }.getOrNull()
+                return HandoverActivity(c.inputCount, stoppedAt(phone?.a11y?.let { mainWindowTitle(it, c.packageName) }, label, c.lastActivity))
+            }
+            override fun stopWatching() {
+                counting?.cancel()
+                counting = null
+                counter = null
+            }
+            override suspend fun resume(result: HandBack) { inbox.send(RunInput.HandBack(result)) }
+            override fun cancel() { inbox.cancel() }
+
+            override suspend fun showWeb(reason: String, key: Int): Boolean? {
+                val w = webStackProvider() ?: return null
+                if (tools.surface != WEB) return null
+                val message = takeoverMessage(_state.value)
+                return withContext(Dispatchers.Main) {
+                    w.showForTakeover(reason, message, key, WebHandover.taskActions(service, key, this@TaskRun.key)) { takeover?.waitKey }
+                }
+            }
+
+            override fun webBusy() = WebHandover.loginOpen
+
+            override suspend fun returnWeb(loggedIn: Boolean): HandoverActivity? =
+                webStackProvider()?.let { w -> withContext(Dispatchers.Main) { w.returnFromTakeover(loggedIn) } }
+        }, side, queue = service.takeoverQueue, remind = { service.refreshNotifications(this@TaskRun) })
+        takeover = handover
+        handoverRef = handover
+
+        side.launch {
+            agent.state.collect {
+                if (it == TaskState.Idle) return@collect
+                if (it is TaskState.Running && it.preview != null && (gate?.movedAwayPending == true || gate?.userOnPagePending == true)) return@collect
+                val previous = _state.value as? TaskState.Running
+                if (it is TaskState.Running && previous != null && previous.preview != it.preview &&
+                    previous.copy(preview = it.preview) == it) {
+                    synchronized(publishLock) { if (!ended) setState(it) }
+                    return@collect
+                }
+                handover.onState(it)
+                publish(it)
+                env.evalHooks.answerFor(it)?.let { answer -> agent.answerInput(answer) }
+                env.evalHooks.decisionFor(it)?.let { approved -> agent.answerConfirmation(approved) }
+            }
+        }
+        side.launch { service.takeoverQueue.changes.collect { service.refreshNotifications(this@TaskRun) } }
+        side.launch {
+            combine(handover.stage, handover.problem) { stage, _ -> stage }.collect {
+                _takeoverStage.value = it
+                service.refreshNotifications(this@TaskRun)
+            }
+        }
+    }
+
+    /** 结束后的 IO 清理、费用统计、记录收口与资源释放。 */
+    private suspend fun teardownIo(
+        afterTask: com.wangzan101.mika.core.uistate.AfterTaskMarks?,
+        record: RunHandle?,
+        runStore: RunStore?,
+        tally: RunUsageTally,
+        mute: AudioMute?,
+        connection: com.wangzan101.mika.cap.phone.shell.ShellBinding?,
+        watcher: DeviceStateWatcher?,
+        resources: ResourceScope,
+        smsLogin: com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin?,
+    ) {
+        withContext(Dispatchers.IO + NonCancellable) {
+            try {
+                val apps = phone?.takeIf { !shellDied }?.let { p ->
+                    p.display.current?.let { d -> AppsAfterTaskEnd.finish(p.shell, d.displayId, afterTask) }
+                }
+                record?.let { r ->
+                    apps?.let { r.event(RunEvent.State(System.currentTimeMillis(), "apps_after_task", it.detail)) }
+                    val cost = tally.deepSeekCost?.let { usage ->
+                        val table = if (usage.hasUsage()) {
+                            withTimeoutOrNull(2_000L) { deepSeekPrices.prices() }.also {
+                                if (it == null) Log.d(TAG, "DeepSeek 价目表暂不可用")
+                            }
+                        } else null
+                        usage.estimate(table)
+                    }
+                    r.event(tally.event(System.currentTimeMillis(), cost))
+                    r.close()
+                    if (BuildConfig.DEBUG) runStore?.mirrorToExternal(r.runId)
+                }
+                try { mute?.restoreAll() } finally { recovery.endRun(key) }
+                if (connection != null) runCatching { recovery.releaseAnimations(phone?.shell?.takeIf { !shellDied }) }
+                watcher?.close()
+            } catch (e: Throwable) {
+                Log.w(TAG, "task teardown failed", e)
+            } finally {
+                runCatching { resources.close() }.onFailure { Log.w(TAG, "resources close failed", it) }
+                runCatching { smsLogin?.close() }.onFailure { Log.w(TAG, "smsLogin close failed", it) }
             }
         }
     }
