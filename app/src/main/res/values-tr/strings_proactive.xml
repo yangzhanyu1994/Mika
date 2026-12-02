@@ -67,7 +67,7 @@
     <string name="proactive_consent_body">Seçtiğiniz uygulamaların bildirim metni (başlık, metin ve son mesajlar), hangilerinin işaretlenmeye değer olduğuna karar vermek ve kısa konular ile sohbet ettiğiniz kişi ve grupların adlarını ve tahmin edilen ilişkilerini toplamak için %1$s, model %2$s\'e gönderilecek. Toplananlar bu telefonda şifrelenmiş saklanır.\n\nSağlayıcı veya model daha sonra değişirse, siz tekrar onaylayana kadar duraklar. Ana anahtarı kapatmak tüm gönderimi durdurur.</string>
     <string name="notice_home_pending_hints">%1$d önemli bildirim bekliyor ›</string>
     <string name="notice_home_summarize_today">Bugünün bildirimlerini özetle</string>
-    <string name="notice_home_summarize_prompt">Bugün gelen önemli bildirimleri yanıt bekleyen mesajlar, teslimatlar ve yaklaşan tarihler olarak özetle.</string>
+    <string name="notice_home_summarize_prompt">Bugün yalnızca kaydedilmiş bildirimlere dayanarak önemli bildirimleri özetle (sistem takvimini okumadan veya daha erken saatler kaydedilmedi diye görevi eksik işaretlemeden mevcut aralığı kapsa); acil uyarıları, yanıt bekleyen mesajları, teslimatları ve bildirimlerdeki zamanlamaları öne çıkar.</string>
     <string name="notice_life_copied">Kopyalandı: %1$s</string>
     <string name="notice_life_pickup_title">Teslim alma %1$s · %2$s</string>
     <string name="notice_life_copy">Kopyala</string>
@@ -117,4 +117,9 @@
     <string name="notice_home_life_cards_collapse">Kartları gizle ▴</string>
     <string name="brief_preview_now">Bugünün özetini şimdi gör</string>
     <string name="brief_preview_now_sub">Planlı saati beklemeden bugün alınan bildirimleri hemen özetler</string>
+    <string name="proactive_alert_channel">Önemli bildirim uyarıları</string>
+    <string name="proactive_alert_urgent_title">Acil uyarı · %1$s</string>
+    <string name="proactive_alert_important_title">Önemli uyarı · %1$s</string>
+    <string name="proactive_alerts_title">Önemli olaylar için proaktif uyarılar</string>
+    <string name="proactive_alerts_sub">Acil olaylar, öncelikli kurallar veya modelin önemli bulduğu bildirimler için anında sistem uyarısı gösterir</string>
 </resources>

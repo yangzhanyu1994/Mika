@@ -98,6 +98,7 @@ fun ProactiveScreen(onBack: () -> Unit) {
     val limit by runtime.triageLimit.collectAsState()
     val keepLocked by runtime.keepListeningWhileLocked.collectAsState()
     val otpRelay by runtime.otpRelayEnabled.collectAsState()
+    val proactiveAlerts by runtime.proactiveAlertsEnabled.collectAsState()
     val rules by runtime.rules.collectAsState()
     val accessKnown by runtime.accessKnown.collectAsState(runtime.accessKnownNow())
     // 判定和归纳实际会用的服务商和模型:功能开着时才去取(关着不碰模型配置;打开开关那一下另取);回到本页时重读
@@ -245,6 +246,13 @@ fun ProactiveScreen(onBack: () -> Unit) {
                     }
                 },
             ) { RowChevron() }
+            ListRow(
+                null, stringResource(R.string.proactive_alerts_title),
+                stringResource(R.string.proactive_alerts_sub),
+                onClick = { runtime.setProactiveAlertsEnabled(!proactiveAlerts) },
+            ) {
+                MikaSwitch(proactiveAlerts, runtime::setProactiveAlertsEnabled, Modifier.testTag("proactive-alerts"))
+            }
             ListRow(
                 null, stringResource(R.string.proactive_keep_locked_title),
                 stringResource(R.string.proactive_keep_locked_sub),

@@ -139,6 +139,11 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
         get() = prefs.getBoolean(OTP_RELAY_ENABLED, false)
         set(v) { prefs.edit().putBoolean(OTP_RELAY_ENABLED, v).commit() }
 
+    /** 重要事情主动弹窗提醒开关（默认开启，随主动能力总开关生效）。 */
+    var proactiveAlertsEnabled: Boolean
+        get() = prefs.getBoolean(PROACTIVE_ALERTS_ENABLED, true)
+        set(v) { prefs.edit().putBoolean(PROACTIVE_ALERTS_ENABLED, v).commit() }
+
     companion object {
         const val FILE = "proactive"
         private const val ENABLED_AT = "enabled_at_ms"
@@ -163,5 +168,6 @@ class ProactivePrefs(private val prefs: SharedPreferences) : LearnPurges, AllowR
         private const val ALLOW_REVOKED = "allow_revoked"
         private const val KEEP_LISTENING_LOCKED = "keep_listening_locked"
         private const val OTP_RELAY_ENABLED = "otp_relay_enabled"
+        private const val PROACTIVE_ALERTS_ENABLED = "proactive_alerts_enabled"
     }
 }

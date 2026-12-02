@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">선택한 앱의 알림 텍스트(제목, 본문, 최근 메시지)를 %1$s의 모델 %2$s(으)로 보내 알릴 만한 것을 판정하고, 짧은 주제와 대화하는 사람과 그룹의 이름·추정한 관계를 모읍니다. 모은 내용은 이 기기에 암호화되어 저장됩니다.\n\n나중에 제공업체나 모델이 바뀌면 다시 확인할 때까지 일시 중지됩니다. 메인 스위치를 끄면 전송이 멈춥니다.</string>
     <string name="notice_home_pending_hints">중요한 알림 %1$d건 보기 ›</string>
     <string name="notice_home_summarize_today">오늘 알림 요약하기</string>
-    <string name="notice_home_summarize_prompt">오늘 받은 중요한 알림을 답장 대기, 택배 수령, 임박한 일정 중심으로 요약해 주세요.</string>
+    <string name="notice_home_summarize_prompt">오늘 기록된 알림만 바탕으로 핵심을 요약해 주세요(기록된 시간대만 정리하면 되며, 시스템 캘린더를 읽거나 이전 시간대 미기록을 이유로 미완료로 표시하지 마세요). 긴급 알림, 답장 대기, 택배 수령, 알림 속 일정을 우선 정리해 주세요.</string>
     <string name="notice_life_copied">수령 코드 %1$s 복사됨</string>
     <string name="notice_life_pickup_title">수령 %1$s · %2$s</string>
     <string name="notice_life_copy">복사</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">카드 접기 ▴</string>
     <string name="brief_preview_now">오늘의 브리핑 지금 보기</string>
     <string name="brief_preview_now_sub">예약 시간을 기다리지 않고 오늘 받은 알림을 바로 요약합니다</string>
+    <string name="proactive_alert_channel">중요 알림 즉시 안내</string>
+    <string name="proactive_alert_urgent_title">긴급 알림 · %1$s</string>
+    <string name="proactive_alert_important_title">중요 알림 · %1$s</string>
+    <string name="proactive_alerts_title">중요 알림 즉시 팝업</string>
+    <string name="proactive_alerts_sub">긴급 알림, 우선 규칙, 모델이 중요하다고 판단한 알림을 즉시 시스템 알림으로 띄워 Mika가 바로 처리할 수 있습니다</string>
 </resources>

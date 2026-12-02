@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">Teks notifikasi dari aplikasi yang Anda pilih (judul, isi, dan pesan terbaru) akan dikirim ke %1$s, model %2$s, untuk menentukan mana yang layak diingatkan dan untuk mengumpulkan topik singkat serta nama dan perkiraan hubungan orang dan grup yang mengobrol dengan Anda. Yang dikumpulkan disimpan terenkripsi di ponsel ini.\n\nJika penyedia atau model berubah nanti, semuanya dijeda sampai Anda mengonfirmasi lagi. Mematikan sakelar utama menghentikan pengiriman.</string>
     <string name="notice_home_pending_hints">%1$d notifikasi penting menunggu ›</string>
     <string name="notice_home_summarize_today">Ringkas notifikasi hari ini</string>
-    <string name="notice_home_summarize_prompt">Ringkas notifikasi penting hari ini dengan menyoroti pesan yang menunggu balasan, paket, dan tenggat terdekat.</string>
+    <string name="notice_home_summarize_prompt">Ringkas notifikasi penting hari ini hanya berdasarkan notifikasi yang tercatat (cukup cakup rentang waktu yang tersedia tanpa membaca kalender sistem atau menandai tugas belum selesai karena jam sebelumnya tidak tercatat), prioritaskan peringatan mendesak, pesan menunggu balasan, pengambilan paket, dan jadwal yang disebut.</string>
     <string name="notice_life_copied">Kode disalin: %1$s</string>
     <string name="notice_life_pickup_title">Ambil %1$s · %2$s</string>
     <string name="notice_life_copy">Salin</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">Tutup kartu ▴</string>
     <string name="brief_preview_now">Lihat ringkasan hari ini</string>
     <string name="brief_preview_now_sub">Ringkas notifikasi hari ini langsung tanpa menunggu jadwal</string>
+    <string name="proactive_alert_channel">Peringatan notifikasi penting</string>
+    <string name="proactive_alert_urgent_title">Peringatan mendesak · %1$s</string>
+    <string name="proactive_alert_important_title">Peringatan penting · %1$s</string>
+    <string name="proactive_alerts_title">Pop-up proaktif untuk hal penting</string>
+    <string name="proactive_alerts_sub">Munculkan peringatan sistem seketika untuk kejadian mendesak, aturan prioritas, atau notifikasi penting dari model</string>
 </resources>

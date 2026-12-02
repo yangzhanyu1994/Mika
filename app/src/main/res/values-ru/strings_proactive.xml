@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">Текст уведомлений выбранных приложений (заголовок, текст и недавние сообщения) будет отправляться %1$s, модель %2$s, чтобы решать, о чём стоит напомнить, и собирать короткие темы, а также имена и предполагаемые отношения людей и групп, с которыми вы переписываетесь. Собранное хранится на этом телефоне в зашифрованном виде.\n\nЕсли позже изменится провайдер или модель, всё приостановится до повторного подтверждения. Выключение главного переключателя прекращает отправку.</string>
     <string name="notice_home_pending_hints">%1$d важных уведомлений ›</string>
     <string name="notice_home_summarize_today">Сводка уведомлений за сегодня</string>
-    <string name="notice_home_summarize_prompt">Подведи итоги важных уведомлений за сегодня: сообщения без ответа, посылки и ближайшие сроки.</string>
+    <string name="notice_home_summarize_prompt">Подведи итоги важных уведомлений за сегодня только по записанным уведомлениям (охвати доступный интервал без чтения системного календаря и не отмечай задачу незавершённой из-за более ранних незаписанных часов), выделив срочные оповещения, сообщения без ответа, посылки и указанные в уведомлениях сроки.</string>
     <string name="notice_life_copied">Код скопирован: %1$s</string>
     <string name="notice_life_pickup_title">Получение %1$s · %2$s</string>
     <string name="notice_life_copy">Копировать</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">Скрыть ▴</string>
     <string name="brief_preview_now">Открыть сводку за сегодня</string>
     <string name="brief_preview_now_sub">Сводка полученных сегодня уведомлений без ожидания расписания</string>
+    <string name="proactive_alert_channel">Срочные проактивные уведомления</string>
+    <string name="proactive_alert_urgent_title">Срочно · %1$s</string>
+    <string name="proactive_alert_important_title">Важно · %1$s</string>
+    <string name="proactive_alerts_title">Проактивные системные оповещения</string>
+    <string name="proactive_alerts_sub">Мгновенно показывать системное оповещение при срочных событиях, срабатывании правил или важных сообщениях от модели</string>
 </resources>

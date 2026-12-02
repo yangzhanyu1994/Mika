@@ -68,7 +68,7 @@
     <string name="proactive_consent_body">O texto das notificações dos apps que você escolheu (título, texto e mensagens recentes) será enviado a %1$s, modelo %2$s, para decidir quais merecem um aviso e para reunir temas curtos e os nomes e a relação presumida das pessoas e grupos com quem você conversa. O que for reunido fica guardado neste telefone, criptografado.\n\nSe o provedor ou o modelo mudar depois, tudo pausa até você confirmar de novo. Desativar a chave principal interrompe o envio.</string>
     <string name="notice_home_pending_hints">%1$d alertas importantes para ver ›</string>
     <string name="notice_home_summarize_today">Resumir avisos de hoje</string>
-    <string name="notice_home_summarize_prompt">Resuma as notificações importantes recebidas hoje, destacando mensagens aguardando resposta, entregas e prazos próximos.</string>
+    <string name="notice_home_summarize_prompt">Resuma os avisos importantes capturados hoje usando apenas as notificações registradas (cubra apenas o período disponível, sem ler o calendário do sistema nem marcar a tarefa como incompleta por horas anteriores sem registro), priorizando alertas urgentes, mensagens pendentes, retiradas e prazos citados.</string>
     <string name="notice_life_copied">Código copiado: %1$s</string>
     <string name="notice_life_pickup_title">Retirada %1$s · %2$s</string>
     <string name="notice_life_copy">Copiar</string>
@@ -118,4 +118,9 @@
     <string name="notice_home_life_cards_collapse">Ocultar ▴</string>
     <string name="brief_preview_now">Ver resumo de hoje agora</string>
     <string name="brief_preview_now_sub">Resume os avisos recebidos hoje sem esperar o horário agendado</string>
+    <string name="proactive_alert_channel">Alertas de avisos importantes</string>
+    <string name="proactive_alert_urgent_title">Alerta urgente · %1$s</string>
+    <string name="proactive_alert_important_title">Alerta importante · %1$s</string>
+    <string name="proactive_alerts_title">Alertas proativos para eventos importantes</string>
+    <string name="proactive_alerts_sub">Exiba um alerta do sistema imediatamente para avisos urgentes, regras prioritárias ou notificações destacadas pelo modelo</string>
 </resources>

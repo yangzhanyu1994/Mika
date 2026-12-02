@@ -20,11 +20,13 @@ import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.observation.Untrusted
+import com.wangzan101.mika.core.proactive.AlertUrgency
 import com.wangzan101.mika.core.proactive.CatchUp
 import com.wangzan101.mika.core.proactive.GrantResult
 import com.wangzan101.mika.core.proactive.GraphEntityHint
 import com.wangzan101.mika.core.proactive.ListenerGrant
 import com.wangzan101.mika.core.proactive.LiveUpdates
+import com.wangzan101.mika.core.proactive.NoticeAlertGate
 import com.wangzan101.mika.core.proactive.NoticeDedup
 import com.wangzan101.mika.core.proactive.NoticeFilter
 import com.wangzan101.mika.core.proactive.NoticeGraphScorer
@@ -35,6 +37,7 @@ import com.wangzan101.mika.core.proactive.NoticeLifeTracker
 import com.wangzan101.mika.core.proactive.LearnLevel
 import com.wangzan101.mika.core.proactive.NoticeRule
 import com.wangzan101.mika.core.proactive.NoticeRuleMatcher
+import com.wangzan101.mika.core.proactive.NoticeUrgentDetector
 import com.wangzan101.mika.core.proactive.OtpSource
 import com.wangzan101.mika.core.proactive.ProactiveCall
 import com.wangzan101.mika.core.proactive.SourceTier
@@ -68,6 +71,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * 主动能力(入口在设置首页,默认关着):读用户选定的 App 的通知,筛选、去重后放进内存里的收件箱。
@@ -200,8 +204,11 @@ class ProactiveRuntime(
     val keepListeningWhileLocked: StateFlow<Boolean> = _keepListeningWhileLocked.asStateFlow()
     private val _otpRelayEnabled = MutableStateFlow(prefs.otpRelayEnabled)
     val otpRelayEnabled: StateFlow<Boolean> = _otpRelayEnabled.asStateFlow()
+    private val _proactiveAlertsEnabled = MutableStateFlow(prefs.proactiveAlertsEnabled)
+    val proactiveAlertsEnabled: StateFlow<Boolean> = _proactiveAlertsEnabled.asStateFlow()
 
     private val otpRelay = NoticeOtpRelay()
+    private val alertGate = NoticeAlertGate()
     private val ruleStore = NoticeRuleStore(app.getSharedPreferences(NoticeRuleStore::class.java.simpleName, Context.MODE_PRIVATE))
     val rules: StateFlow<List<NoticeRule>> = ruleStore.state
 
@@ -211,7 +218,8 @@ class ProactiveRuntime(
 
     private fun readoutWanted(): Boolean = NoticeReadoutRuntime.isEnabled(app)
 
-    private fun lockListeningKept(): Boolean = readoutWanted() || _keepListeningWhileLocked.value || _otpRelayEnabled.value
+    private fun lockListeningKept(): Boolean =
+        readoutWanted() || _keepListeningWhileLocked.value || _otpRelayEnabled.value || (_enabled.value && _proactiveAlertsEnabled.value)
 
     /**
      * 功能开着时,进程起来、或用户从「完全退出」回来时调一次(MikaApp 只在开关开着时调)。
@@ -269,6 +277,8 @@ class ProactiveRuntime(
                 dedup.clear()
                 live.clear()
                 NoticeRemoteReply.clear()
+                NoticeAlertNotifier.cancelAll(app)
+                alertGate.reset()
                 _lifeState.value = lifeTracker.clear()
                 prefs.clearDedup()
                 if (NoticeBriefRuntime.anyEnabled(app) || readoutWanted() || _otpRelayEnabled.value) begin() else unbind()
@@ -437,6 +447,17 @@ class ProactiveRuntime(
     }
 
     fun otpSource(): OtpSource? = otpRelay.takeIf { _otpRelayEnabled.value && !flags.quitRequested() }
+
+    /** 重要事情主动弹窗提醒开关：开启后命中紧急告警、重点规则或模型判为值得提醒的通知立即发系统通知。 */
+    fun setProactiveAlertsEnabled(on: Boolean) {
+        prefs.proactiveAlertsEnabled = on
+        _proactiveAlertsEnabled.value = on
+        if (!on) {
+            NoticeAlertNotifier.cancelAll(app)
+            alertGate.reset()
+        }
+        syncWatch()
+    }
 
     /** 对话首页「一键总结今日通知」是否已就绪。 */
     fun canReadNoticesNow(): Boolean =
@@ -616,11 +637,20 @@ class ProactiveRuntime(
             val graphMatch = runCatching { NoticeGraphScorer.score(graphEntities(), cleaned.title, cleaned.said) }.getOrNull()
             val ruleBoost = (if (ruleMatch.highlight) 25 else 0) + (if (ruleMatch.speak) 15 else 0)
             _lifeState.value = lifeTracker.observe(cleaned, label, canQuickReply = canReply, ruleBoost = ruleBoost, graphMatch = graphMatch)
+            if (_enabled.value && _proactiveAlertsEnabled.value && !NoticeFilter.isSelf(cleaned.packageName) && cleaned.postedAtMs > prefs.enabledAtMs) {
+                val hit = NoticeUrgentDetector.detect(cleaned.title, cleaned.said, ruleMatch)
+                if (hit != null && alertGate.shouldNotify(cleaned.key, cleaned.packageName, cleaned.postedAtMs, cleaned.title, cleaned.said, hit.urgency, System.currentTimeMillis())) {
+                    NoticeAlertNotifier.post(app, cleaned.key, label, cleaned.title, cleaned.said, hit.reason, hit.urgency, cleaned.postedAtMs)
+                }
+            }
         }
         if (!wanted() && !NoticeBriefRuntime.anyEnabled(app)) return@launch
         if (readLocked()) {
             if (_keepListeningWhileLocked.value && cleaned != null && BlockedApps.admits(cleaned, allowed.current(), access())) {
                 NoticeBriefRuntime.capture(app, cleaned, force = wanted())
+                return@launch
+            }
+            if (_enabled.value && _proactiveAlertsEnabled.value) {
                 return@launch
             }
             run(policy.ignoredWhileLocked(sbn.postTime, connected.value))
@@ -633,6 +663,8 @@ class ProactiveRuntime(
         hintBoard.dismissed(key)
         inbox.remove(key)
         NoticeRemoteReply.remove(key)
+        NoticeAlertNotifier.cancel(app, key)
+        alertGate.clearKey(key)
         _lifeState.value = lifeTracker.onSeen(key)
         learn.removed(key, reason)
         // 用户处理掉了这一条:同一个键的下一条从头数,不接着算成「同一条在重发」(见 [LiveUpdates.ended])
@@ -829,11 +861,41 @@ class ProactiveRuntime(
                         shown = it.shown,
                     )
                 }
-            }
+            }?.also { NoticeAlertNotifier.cancelAll(app) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "could not open the notice talk: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** 用户点击 Mika 发出的主动弹窗提醒后：若已在模型提醒列表中则复用 [openHintTalk]，否则直写入今日提醒对话并返回对话 id。 */
+    suspend fun openAlertTalk(
+        key: String,
+        appLabel: String,
+        title: String,
+        text: String,
+        reason: String,
+        postedAtMs: Long,
+    ): String? {
+        NoticeAlertNotifier.cancel(app, key)
+        if (hintBoard.state.value.list.any { it.key == key && !it.seen }) {
+            openHintTalk()?.let { return it }
+        }
+        val now = System.currentTimeMillis()
+        val timeText = DateUtils.formatSameDayTime(postedAtMs, now, java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString()
+        val item = NoticeTalk.Item(app = appLabel, time = timeText, title = title, text = text, reason = reason)
+        val composed = NoticeTalk.compose(listOf(item), talkCopy()) ?: return null
+        val talkTitle = tr(R.string.notice_talk_title, DateUtils.formatDateTime(app, now, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR))
+        return try {
+            withContext(Dispatchers.IO) {
+                talks.post(composed.text, talkTitle, now)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "could not open alert talk: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -856,7 +918,19 @@ class ProactiveRuntime(
         // 收件箱、判定结果、总开关变了才对一遍;不计时
         scope.launch {
             combine(inbox.state, triage.state, _enabled) { box, t, on -> Triple(box.records, t.marks, on) }
-                .collect { (records, marks, on) -> hintBoard.sync(records, marks, on) }
+                .collect { (records, marks, on) ->
+                    hintBoard.sync(records, marks, on)
+                    if (on && _proactiveAlertsEnabled.value) {
+                        val now = System.currentTimeMillis()
+                        for (h in hintBoard.state.value.list) {
+                            if (h.seen) continue
+                            if (alertGate.shouldNotify(h.key, h.packageName, h.postedAtMs, h.title, h.text, AlertUrgency.Important, now)) {
+                                val label = com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, h.packageName)
+                                NoticeAlertNotifier.post(app, h.key, label, h.title, h.text, h.reason, AlertUrgency.Important, h.postedAtMs)
+                            }
+                        }
+                    }
+                }
         }
     }
 

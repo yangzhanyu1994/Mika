@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
         requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
         briefBody = intent.getStringExtra(EXTRA_OPEN_BRIEF)
         takeTeach(intent)
+        handleProactiveAlert(intent)
         shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
         shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
         // 已处理完的分享在旋转/重建时不重复触发;真正的冷启动分享或尚未完成的后台分享继续收下。
@@ -198,6 +199,7 @@ class MainActivity : ComponentActivity() {
             app.chat.cancelPendingSharedDraft()
         }
         takeTeach(intent)
+        handleProactiveAlert(intent)
         requestedSharedDraft?.let { app.sharedDrafts.discard(it.draft.image) }
         requestedSharedDraft = null
         // 界面已在后台存活时收到分享:放入当前打开的会话,而不是新建会话。
@@ -404,6 +406,25 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_OPEN_TEACH)
     }
 
+    private fun handleProactiveAlert(intent: Intent) {
+        val key = intent.getStringExtra(EXTRA_OPEN_PROACTIVE_ALERT_KEY) ?: return
+        val appLabel = intent.getStringExtra(EXTRA_OPEN_PROACTIVE_ALERT_APP).orEmpty()
+        val title = intent.getStringExtra(EXTRA_OPEN_PROACTIVE_ALERT_TITLE).orEmpty()
+        val text = intent.getStringExtra(EXTRA_OPEN_PROACTIVE_ALERT_TEXT).orEmpty()
+        val reason = intent.getStringExtra(EXTRA_OPEN_PROACTIVE_ALERT_REASON).orEmpty()
+        val postedAtMs = intent.getLongExtra(EXTRA_OPEN_PROACTIVE_ALERT_AT, System.currentTimeMillis())
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_KEY)
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_APP)
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_TITLE)
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_TEXT)
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_REASON)
+        intent.removeExtra(EXTRA_OPEN_PROACTIVE_ALERT_AT)
+        lifecycleScope.launch {
+            val id = (application as MikaApp).proactive.openAlertTalk(key, appLabel, title, text, reason, postedAtMs) ?: return@launch
+            requestedConversation = id
+        }
+    }
+
     companion object {
         const val EXTRA_OPEN_CONVERSATION = "open_conversation"
         const val EXTRA_OPEN_VOICE_CALL = "open_voice_call"
@@ -412,6 +433,12 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TEACH = "open_teach"
         const val EXTRA_OPEN_BRIEF = "open_brief"
         const val EXTRA_TEACH_GOAL = "teach_goal"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_KEY = "open_proactive_alert_key"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_APP = "open_proactive_alert_app"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_TITLE = "open_proactive_alert_title"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_TEXT = "open_proactive_alert_text"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_REASON = "open_proactive_alert_reason"
+        const val EXTRA_OPEN_PROACTIVE_ALERT_AT = "open_proactive_alert_at"
         private const val STATE_SHARE_IN_CURRENT = "share_in_current"
         private const val STATE_SHARE_HANDLED = "share_handled"
         private const val TAG = "MikaMain"
