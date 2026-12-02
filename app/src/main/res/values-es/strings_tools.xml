@@ -84,4 +84,6 @@
     <string name="tool_phone_data_read">Leer datos del teléfono</string>
     <string name="tool_phone_data_write">Cambiar datos del teléfono</string>
     <string name="tool_sms_send">Enviar SMS</string>
+    <string name="tool_take_user_app">Tomar la app de tu pantalla</string>
+    <string name="tool_present_to_user">Devolver la app a tu pantalla</string>
 </resources>

@@ -104,12 +104,13 @@ private const val QUIET_GROUP = "com.wangzan101.mika.quiet"
 class TaskService : Service() {
     internal val taskState: TaskCenterState get() = (application as com.wangzan101.mika.MikaApp).taskState
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    /** 最近一次 start 时读到的开关;关着时登记处上限恒为 1。 */
-    @Volatile private var parallel = false
-    private val center by lazy {
+    /** 低内存设备:任务总数和手机座位都放得更紧;只查一次,座位数在锁里现读时不再碰系统服务。 */
+    internal val lowRam by lazy { getSystemService(ActivityManager::class.java).isLowRamDevice }
+    internal val center by lazy {
         TaskCenter<TaskRun>(::limit, { it.conversationId }, { it.key }, (application as com.wangzan101.mika.MikaApp).runStore,
-            (application as com.wangzan101.mika.MikaApp).resources, (application as com.wangzan101.mika.MikaApp).followUpQueue) { c, g ->
-            TaskRun(c, g, this, scope, freeSlot(), parallel)
+            (application as com.wangzan101.mika.MikaApp).resources, (application as com.wangzan101.mika.MikaApp).followUpQueue,
+            seatCount = { seatLimit().max }) { c, g ->
+            TaskRun(c, g, this, scope, freeSlot())
         }
     }
     private val outbox get() = (application as com.wangzan101.mika.MikaApp).outbox
@@ -121,9 +122,7 @@ class TaskService : Service() {
             center.byConversation(delivery.threadId)?.let(::refreshNotifications)
             SendOutcome.Delivered
         } else {
-            val resultId = if (delivery is Delivery.Result && center.byConversation(delivery.threadId)?.parallel == false) ID_RESULT
-                else nextResultId()
-            notifyDelivery(this, delivery, resultId, scheduled)
+            notifyDelivery(this, delivery, nextResultId(), scheduled)
         }
     }
     /** 前台常驻通知属于哪个任务;收尾后留着,直到换成别的任务。 */
@@ -138,12 +137,16 @@ class TaskService : Service() {
     /** 几个任务共用的屏幕常亮锁。 */
     internal val wakeLock by lazy { SharedWakeLock(ScreenWakeLock(this)) }
 
-    private fun limit(): ParallelLimit {
-        if (!parallel) return ParallelLimit(1, null)
-        val lowRam = getSystemService(ActivityManager::class.java).isLowRamDevice
-        return ParallelCapability.detect(Build.VERSION.SDK_INT, lowRam, FeatureFlags.get(this).parallelMax(), taskState.secondDisplayFailed)
-            .also { taskState._parallelLimit.value = it }
-    }
+    /** 任务总数上限:宽的常量(见 [TaskCapacity]),同时操作手机的任务数由 [seatLimit] 管。 */
+    private fun limit(): ParallelLimit =
+        ParallelLimit(TaskCapacity.max(lowRam), null).also { taskState._parallelLimit.value = it }
+
+    /** 手机座位数。在座位和登记处的锁里调用:只读内存里的设置和开服务时记下的 [lowRam],不做阻塞读写。 */
+    internal fun seatLimit(): ParallelLimit =
+        ParallelCapability.detect(Build.VERSION.SDK_INT, lowRam, FeatureFlags.get(this).parallelMax())
+
+    internal val seats get() = center.seats
+    internal fun seatHolders(ignore: TaskRun? = null): List<TaskRun> = center.phoneUsers(ignore)
 
     /** 登记处里没人用的最小槽位;只在登记处的锁内调用。 */
     private fun freeSlot(): Int {
@@ -233,7 +236,7 @@ class TaskService : Service() {
     internal suspend fun finishLocalUnlock(ignore: TaskRun? = null) = relockMutex.withLock {
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
         fun count() = com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility.mainInteractionCount()
-        fun runsRemain() = center.runs().any { it !== ignore }
+        fun runsRemain() = center.phoneUsers(ignore).isNotEmpty()
         fun accessibility() = com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility.instance.value
         fun decision() = localRelock.decide(
             runsRemain = runsRemain(), locked = systemLockConfirmed(keyguard), interactions = count(),
@@ -470,7 +473,6 @@ class TaskService : Service() {
             }
             return
         }
-        parallel = FeatureFlags.get(this).speedFlags().parallelTasks
         // 同一对话里正在执行或排队的任务收到新原话时，交给它的 Inbox。
         requestedConversation?.let(center::byConversation)?.let { existing ->
             if (provenance.origin == RunOrigin.Ui) {
@@ -514,9 +516,7 @@ class TaskService : Service() {
             }
             return
         }
-        parallel = FeatureFlags.get(this).speedFlags().parallelTasks
-        // 别的对话的任务正在跑、并行关着(或已到上限)时不丢:登记处让它排在后面,那个任务收尾时放出来。
-        // 对话页先等服务空下来再交过来,但查完到交到之间别处(定时、电脑)可能先开始了一个,这里同样排上
+        // 任务总数到了上限时不丢:登记处让它排在后面,有任务收尾时放出来。
         val store = ConversationStore.shared(this)
         val conversationId = requestedConversation ?: store.newConversation()
         // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
@@ -958,7 +958,7 @@ class TaskService : Service() {
             .setStyle(Notification.BigTextStyle().bigText(text + warning))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(openApp(run.conversationId))
+            .setContentIntent(openApp(state.jumpTarget(run.conversationId)))
         if (Build.VERSION.SDK_INT >= 36 && run.provenance.origin == RunOrigin.Ui) {
             liveProgressLabel(state)?.let { label ->
                 b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -995,7 +995,7 @@ class TaskService : Service() {
         is TaskState.WaitingConfirmation, is TaskState.WaitingInput, is TaskState.WaitingTakeover ->
             tr(R.string.screens_needs_you)
         is TaskState.Held -> when {
-            state.reason.queued -> null
+            state.reason.queued || state.reason.waitingSeat -> null
             state.reason.needsYou -> tr(R.string.screens_needs_you)
             else -> tr(R.string.chat_paused)
         }
@@ -1507,6 +1507,7 @@ class TaskService : Service() {
             is TaskState.Held -> when {
                 state.reason == TaskGate.LOCKED -> tr(R.string.task_wait_unlock) to tr(R.string.task_wait_unlock_body)
                 state.reason.queued -> tr(R.string.chat_queued) to state.reason.why
+                state.reason.waitingSeat -> tr(R.string.task_running) to state.reason.why
                 state.reason.resumable -> tr(R.string.chat_paused) to state.reason.why
                 else -> tr(R.string.chat_waiting_for_you) to state.reason.why
             }

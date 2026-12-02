@@ -84,4 +84,6 @@
     <string name="tool_phone_data_read">讀取手機資料</string>
     <string name="tool_phone_data_write">修改手機資料</string>
     <string name="tool_sms_send">傳送簡訊</string>
+    <string name="tool_take_user_app">接手你螢幕上的 App</string>
+    <string name="tool_present_to_user">把 App 放回你的螢幕</string>
 </resources>

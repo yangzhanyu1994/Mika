@@ -428,7 +428,7 @@ class ChatViewModel(
     private val liveRunId: (conversationId: String) -> String? = { null },
     /** 每个对话最近结束的任务的运行记录编号;给了就按卡片所在的对话取,不用上面那个(它只跟显示中的任务)。 */
     private val endedRunIds: StateFlow<Map<String, String?>>? = null,
-    /** 开关 parallelTasks:打开时不同对话的任务可以同时跑,界面只跟着屏上这个对话的任务。界面没在跟任务时重读。 */
+    /** 并行隔离开关:不同对话的任务同时跑时,界面只跟着屏上这个对话的任务。界面没在跟任务时重读。 */
     private val parallelFlag: () -> Boolean = { false },
     /** 服务显示中的任务:(对话, 状态),两者一起写;并行时用它代替 [taskState],别的对话的状态不进来。 */
     private val shownTask: StateFlow<Pair<String, TaskState>?> = MutableStateFlow(null),
@@ -2285,7 +2285,7 @@ class ChatViewModel(
             is TaskState.Held -> ex.copy(
                 status = when {
                     s.reason == TaskGate.LOCKED -> ExchangeStatus.WaitingUnlock
-                    s.reason.queued -> ExchangeStatus.Queued(s.reason.why)
+                    s.reason.queued || s.reason.waitingSeat -> ExchangeStatus.Queued(s.reason.why)
                     else -> ExchangeStatus.Paused(s.reason.why, s.reason.resumable)
                 },
                 waitingForModel = false, draft = null,
@@ -2455,6 +2455,8 @@ class ToolLabels(private val tools: ToolIndex, private val legacy: LegacyNames =
             "短信验证码登录" to R.string.sms_login_tool,
             "查看已装的 App" to R.string.tool_list_apps,
             "打开 App" to R.string.tool_open_app,
+            "接手你屏幕上的 App" to R.string.tool_take_user_app,
+            "把 App 放回你的屏幕" to R.string.tool_present_to_user,
             "分享文字到 App" to R.string.tool_share_text,
             "分享音频到 App" to R.string.tool_share_audio,
             "生成语音" to R.string.tool_audio_generate,

@@ -84,4 +84,6 @@
     <string name="tool_phone_data_read">خواندن داده‌های گوشی</string>
     <string name="tool_phone_data_write">تغییر داده‌های گوشی</string>
     <string name="tool_sms_send">ارسال پیامک</string>
+    <string name="tool_take_user_app">در دست گرفتن برنامهٔ روی صفحه‌ات</string>
+    <string name="tool_present_to_user">برگرداندن برنامه به صفحه‌ات</string>
 </resources>
