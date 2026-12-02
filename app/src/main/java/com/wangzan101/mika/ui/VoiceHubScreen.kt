@@ -103,7 +103,16 @@ fun VoiceHubScreen(
         voiceState?.choice != null -> voiceState!!.choice!!.model
         else -> stringResource(R.string.settings_not_set)
     }
-    val (notifText, notifTone) = StatusCopy.notificationSummary(status.notificationOverview().summary)
+    val (baseNotifText, notifTone) = StatusCopy.notificationSummary(status.notificationOverview().summary)
+    val notifText = when {
+        voiceState?.readNotices == true && voiceState?.readNoticesHeadsetOnly == true && voiceState?.readNoticesVoiceReply == true ->
+            stringResource(R.string.voice_hub_notif_headset_reply)
+        voiceState?.readNotices == true && voiceState?.readNoticesHeadsetOnly == true ->
+            stringResource(R.string.voice_hub_notif_headset)
+        voiceState?.readNotices == true ->
+            stringResource(R.string.voice_hub_notif_readout_on)
+        else -> baseNotifText
+    }
 
     VoiceHubContent(
         tier = tier,

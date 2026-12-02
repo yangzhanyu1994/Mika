@@ -294,6 +294,26 @@ internal fun VoiceModelScreen(app: MikaApp, onBack: () -> Unit, onCallModel: () 
                     },
                 ) { RowChevron() }
             }
+            if (state.readNotices) {
+                ListRow(
+                    null,
+                    tr(R.string.voice_read_notices_headset),
+                    tr(R.string.voice_read_notices_headset_sub),
+                    trailing = { MikaSwitch(state.readNoticesHeadsetOnly, settings::setReadNoticesHeadsetOnly) },
+                )
+                ListRow(
+                    null,
+                    tr(R.string.voice_read_notices_allowed_only),
+                    tr(R.string.voice_read_notices_allowed_only_sub),
+                    trailing = { MikaSwitch(state.readNoticesAllowedAppsOnly, settings::setReadNoticesAllowedAppsOnly) },
+                )
+                ListRow(
+                    null,
+                    tr(R.string.voice_read_notices_reply),
+                    tr(R.string.voice_read_notices_reply_sub),
+                    trailing = { MikaSwitch(state.readNoticesVoiceReply, settings::setReadNoticesVoiceReply) },
+                )
+            }
         }
         FooterNote(tr(R.string.voice_hint))
 

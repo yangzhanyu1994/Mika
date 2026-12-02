@@ -268,4 +268,18 @@
     <string name="voice_pack_installing_tts">음성 합성 다운로드 중: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">샘플 재생</string>
     <string name="voice_pack_or_other">다른 서비스 선택</string>
+    <string name="voice_read_notices_headset">이어폰 연결 시에만 읽기</string>
+    <string name="voice_read_notices_headset_sub">유선 또는 블루투스 이어폰이 연결된 경우에만 자동으로 읽어줍니다</string>
+    <string name="voice_read_notices_allowed_only">프로액티브 선택 앱만 읽기</string>
+    <string name="voice_read_notices_allowed_only_sub">프로액티브 알림 허용 목록에 없는 앱은 건너뜁니다</string>
+    <string name="voice_read_notices_reply">읽기 후 음성 빠른 답장</string>
+    <string name="voice_read_notices_reply_sub">답장 내용을 음성으로 받아 적은 뒤 재확인을 거쳐 바로 전송합니다</string>
+    <string name="voice_reply_ask">답장할까요?</string>
+    <string name="voice_reply_confirm">%1$s님에게 답장: %2$s. 전송할까요?</string>
+    <string name="voice_reply_sent">답장을 보냈습니다.</string>
+    <string name="voice_reply_failed">전송하지 못했습니다.</string>
+    <string name="voice_reply_cancelled">답장을 취소했습니다.</string>
+    <string name="voice_hub_notif_headset_reply">읽기 켜짐 · 이어폰 및 음성 답장</string>
+    <string name="voice_hub_notif_headset">읽기 켜짐 · 이어폰 전용</string>
+    <string name="voice_hub_notif_readout_on">음성 읽기 켜짐</string>
 </resources>

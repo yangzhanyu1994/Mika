@@ -270,4 +270,18 @@
     <string name="voice_pack_installing_tts">正在下載離線朗讀：%1$s（%2$d%%）</string>
     <string name="voice_pack_preview_play">試聽一句</string>
     <string name="voice_pack_or_other">選擇其他服務</string>
+    <string name="voice_read_notices_headset">僅連接耳機時播報</string>
+    <string name="voice_read_notices_headset_sub">只在有線或藍牙耳機連線時自動離線朗讀，外放不打擾</string>
+    <string name="voice_read_notices_allowed_only">僅播報主動能力已選應用程式</string>
+    <string name="voice_read_notices_allowed_only_sub">略過未在主動能力白名單中開啟的應用程式通知</string>
+    <string name="voice_read_notices_reply">播報後語音快捷回覆</string>
+    <string name="voice_read_notices_reply_sub">播完可回覆訊息後詢問回覆內容，二次語音確認後透過通知欄直發</string>
+    <string name="voice_reply_ask">要回覆嗎？</string>
+    <string name="voice_reply_confirm">準備回覆給%1$s：%2$s，確認傳送嗎？</string>
+    <string name="voice_reply_sent">已傳送。</string>
+    <string name="voice_reply_failed">傳送失敗。</string>
+    <string name="voice_reply_cancelled">已取消回覆。</string>
+    <string name="voice_hub_notif_headset_reply">朗讀已開 · 僅耳機與語音回覆</string>
+    <string name="voice_hub_notif_headset">朗讀已開 · 僅耳機</string>
+    <string name="voice_hub_notif_readout_on">離線朗讀已開</string>
 </resources>

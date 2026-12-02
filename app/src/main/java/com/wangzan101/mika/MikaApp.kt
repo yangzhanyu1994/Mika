@@ -297,6 +297,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         com.wangzan101.mika.settings.AppAccessStore(java.io.File(filesDir, "app-access.json"))
     }
 
+    private val graphMemoryItems by lazy { memory.items() }
+
     /** 主动能力(实验):通知白名单、监听与本机收件箱。 */
     val proactive by lazy {
         com.wangzan101.mika.proactive.ProactiveRuntime.create(this,
@@ -306,7 +308,17 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
             target = { providers.proactiveTarget() }, model = { call -> providers.proactiveTargeted(call) },
             tokensToday = { usage.proactiveTokensToday() }, callsToday = { usage.proactiveCallsToday() },
             usageVersion = { usage.version }, busy = taskState.busy,
-        )) { phone.shellManager.commandRunner }
+        ), graphEntities = {
+            graphMemoryItems.value.flatMap { item ->
+                val tag = item.kind.name
+                item.relations.flatMap { rel ->
+                    listOf(
+                        com.wangzan101.mika.core.proactive.GraphEntityHint(rel.subject, tag),
+                        com.wangzan101.mika.core.proactive.GraphEntityHint(rel.target, tag),
+                    )
+                }
+            }
+        }) { phone.shellManager.commandRunner }
     }
 
     /** 首页推荐任务。文件还不存在时,由界面用当前语言的内置示例初始化一次。 */

@@ -1158,6 +1158,10 @@ class TaskRun(
                 notices = if (provenance.origin == RunOrigin.Ui && !conditionCheck && FeatureFlags.get(service).proactive()) {
                     (service.application as MikaApp).proactive.noticeSource()
                 } else null,
+                // 任务中一次性读取最近短信/应用验证码(仅当用户在主动能力里明确开启时提供,阅后即焚)
+                otpSource = if (provenance.origin == RunOrigin.Ui && !conditionCheck) {
+                    (service.application as MikaApp).proactive.otpSource()
+                } else null,
                 mcpServers = mcpEndpoints(),
                 // 仅用户明确配置并启用时提供通用搜索;否则继续用浏览器搜索。
                 webSearch = com.wangzan101.mika.settings.WebSearchSettings.get(service).service(),

@@ -274,4 +274,18 @@
     <string name="voice_pack_installing_tts">در حال دانلود تولید گفتار: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">پخش نمونه</string>
     <string name="voice_pack_or_other">انتخاب سرویس دیگر</string>
+    <string name="voice_read_notices_headset">فقط هنگام اتصال هدفون</string>
+    <string name="voice_read_notices_headset_sub">اعلان‌ها را فقط هنگام اتصال هدفون سیمی یا بلوتوث بخوان</string>
+    <string name="voice_read_notices_allowed_only">فقط برنامه‌های منتخب پیش‌فعال</string>
+    <string name="voice_read_notices_allowed_only_sub">برنامه‌های خارج از فهرست پیش‌فعال را نادیده بگیر</string>
+    <string name="voice_read_notices_reply">پاسخ صوتی پس از خواندن</string>
+    <string name="voice_read_notices_reply_sub">پاسخ را با صدا می‌پرسد و پس از تأیید دوم ارسال می‌کند</string>
+    <string name="voice_reply_ask">آیا پاسخ می‌دهید؟</string>
+    <string name="voice_reply_confirm">ارسال پاسخ به %1$s: %2$s. تأیید می‌کنید؟</string>
+    <string name="voice_reply_sent">پاسخ ارسال شد.</string>
+    <string name="voice_reply_failed">ارسال پاسخ ناموفق بود.</string>
+    <string name="voice_reply_cancelled">پاسخ لغو شد.</string>
+    <string name="voice_hub_notif_headset_reply">خواندن روشن · هدفون و پاسخ صوتی</string>
+    <string name="voice_hub_notif_headset">خواندن روشن · فقط هدفون</string>
+    <string name="voice_hub_notif_readout_on">خواندن اعلان‌ها روشن</string>
 </resources>

@@ -264,4 +264,18 @@
     <string name="voice_pack_installing_tts">Ses sentezi indiriliyor: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">Örneği çal</string>
     <string name="voice_pack_or_other">Diğer hizmeti seç</string>
+    <string name="voice_read_notices_headset">Yalnızca kulaklık bağlıyken oku</string>
+    <string name="voice_read_notices_headset_sub">Bildirimleri yalnızca kablolu veya Bluetooth kulaklık aktifken sesli okur</string>
+    <string name="voice_read_notices_allowed_only">Yalnızca seçili Proaktif uygulamalar</string>
+    <string name="voice_read_notices_allowed_only_sub">Proaktif erişim listesinde olmayan uygulamaları atlar</string>
+    <string name="voice_read_notices_reply">Okuma sonrası sesli yanıt</string>
+    <string name="voice_read_notices_reply_sub">Yanıtlamak isteyip istemediğinizi sorar ve sesli onay ile gönderir</string>
+    <string name="voice_reply_ask">Yanıtlamak ister misiniz?</string>
+    <string name="voice_reply_confirm">%1$s kişisine gönder: %2$s. Onaylıyor musunuz?</string>
+    <string name="voice_reply_sent">Yanıt gönderildi.</string>
+    <string name="voice_reply_failed">Yanıt gönderilemedi.</string>
+    <string name="voice_reply_cancelled">Yanıt iptal edildi.</string>
+    <string name="voice_hub_notif_headset_reply">Sesli okuma açık · Kulaklık ve yanıt</string>
+    <string name="voice_hub_notif_headset">Sesli okuma açık · Yalnızca kulaklık</string>
+    <string name="voice_hub_notif_readout_on">Bildirim okuma açık</string>
 </resources>

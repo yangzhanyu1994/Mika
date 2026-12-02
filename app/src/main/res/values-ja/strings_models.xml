@@ -270,4 +270,18 @@
     <string name="voice_pack_installing_tts">音声合成をダウンロード中: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">サンプルを再生</string>
     <string name="voice_pack_or_other">他のサービスを選択</string>
+    <string name="voice_read_notices_headset">イヤホン接続時のみ読み上げ</string>
+    <string name="voice_read_notices_headset_sub">有線または Bluetooth イヤホン接続時のみ自動で読み上げます</string>
+    <string name="voice_read_notices_allowed_only">プロアクティブ許可アプリのみ</string>
+    <string name="voice_read_notices_allowed_only_sub">プロアクティブ通知リスト外のアプリは読み上げません</string>
+    <string name="voice_read_notices_reply">読み上げ後の音声クイック返信</string>
+    <string name="voice_read_notices_reply_sub">返信内容を音声で聞き取り、再確認のうえ通知返信で送信します</string>
+    <string name="voice_reply_ask">返信しますか？</string>
+    <string name="voice_reply_confirm">%1$s への返信：%2$s。送信しますか？</string>
+    <string name="voice_reply_sent">送信しました。</string>
+    <string name="voice_reply_failed">送信できませんでした。</string>
+    <string name="voice_reply_cancelled">返信をキャンセルしました。</string>
+    <string name="voice_hub_notif_headset_reply">読み上げオン · イヤホン・音声返信</string>
+    <string name="voice_hub_notif_headset">読み上げオン · イヤホン限定</string>
+    <string name="voice_hub_notif_readout_on">読み上げオン</string>
 </resources>

@@ -282,4 +282,18 @@
     <string name="voice_pack_installing_tts">Загрузка синтеза речи: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">Прослушать образец</string>
     <string name="voice_pack_or_other">Выбрать другой сервис</string>
+    <string name="voice_read_notices_headset">Только при подключённой гарнитуре</string>
+    <string name="voice_read_notices_headset_sub">Озвучивать уведомления только через проводные или Bluetooth-наушники</string>
+    <string name="voice_read_notices_allowed_only">Только выбранные приложения</string>
+    <string name="voice_read_notices_allowed_only_sub">Пропускать приложения, не включённые в проактивном списке</string>
+    <string name="voice_read_notices_reply">Голосовой ответ после озвучки</string>
+    <string name="voice_read_notices_reply_sub">Спрашивает текст ответа и запрашивает подтверждение перед отправкой</string>
+    <string name="voice_reply_ask">Ответить?</string>
+    <string name="voice_reply_confirm">Отправить для %1$s: %2$s. Подтверждаете?</string>
+    <string name="voice_reply_sent">Отправлено.</string>
+    <string name="voice_reply_failed">Не удалось отправить.</string>
+    <string name="voice_reply_cancelled">Отправка отменена.</string>
+    <string name="voice_hub_notif_headset_reply">Озвучка вкл · Наушники и голос</string>
+    <string name="voice_hub_notif_headset">Озвучка вкл · Только наушники</string>
+    <string name="voice_hub_notif_readout_on">Озвучка уведомлений вкл</string>
 </resources>

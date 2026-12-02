@@ -278,4 +278,18 @@
     <string name="voice_pack_installing_tts">Descargando síntesis de voz: %1$s (%2$d%%)</string>
     <string name="voice_pack_preview_play">Reproducir muestra</string>
     <string name="voice_pack_or_other">Elegir otro servicio</string>
+    <string name="voice_read_notices_headset">Solo con auriculares conectados</string>
+    <string name="voice_read_notices_headset_sub">Lee avisos en voz alta solo cuando haya auriculares por cable o Bluetooth</string>
+    <string name="voice_read_notices_allowed_only">Solo apps proactivas elegidas</string>
+    <string name="voice_read_notices_allowed_only_sub">Omite avisos de apps no activadas en acceso proactivo</string>
+    <string name="voice_read_notices_reply">Respuesta por voz tras leer</string>
+    <string name="voice_read_notices_reply_sub">Pregunta si quieres responder por voz y confirma antes de enviar</string>
+    <string name="voice_reply_ask">¿Quieres responder?</string>
+    <string name="voice_reply_confirm">Enviar respuesta a %1$s: %2$s. ¿Confirmas?</string>
+    <string name="voice_reply_sent">Respuesta enviada.</string>
+    <string name="voice_reply_failed">No se pudo enviar la respuesta.</string>
+    <string name="voice_reply_cancelled">Respuesta cancelada.</string>
+    <string name="voice_hub_notif_headset_reply">Lectura activa · Auriculares y voz</string>
+    <string name="voice_hub_notif_headset">Lectura activa · Solo auriculares</string>
+    <string name="voice_hub_notif_readout_on">Lectura de avisos activa</string>
 </resources>

@@ -86,6 +86,9 @@ object Redactor {
                 (item as? JsonObject)?.let { o -> JsonObject(o.mapValues { (f, x) -> if (f in NOTICE_TEXT_FIELDS) JsonPrimitive(MASK) else x }) } ?: JsonPrimitive(MASK)
             }) else v
         })
+        Verb.ReadLatestOtp -> JsonObject(content.mapValues { (k, v) ->
+            if (k == "code" || k == "source") JsonPrimitive(MASK) else v
+        })
         // 通知提醒那一轮(history_read 标着 notice)的内容是别的 App 的通知原文:和 notices_read 读到的一样不进运行记录
         // (第几轮、状态、时间照记)。不遮的话,任务里回头查一下那一轮,通知原文就留在可以导出的记录里了
         Verb.HistoryRead -> noticeOutcomeMasked(content).let { top ->

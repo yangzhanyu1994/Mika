@@ -271,4 +271,18 @@
     <string name="voice_pack_installing_tts">正在下载离线朗读：%1$s（%2$d%%）</string>
     <string name="voice_pack_preview_play">试听一句</string>
     <string name="voice_pack_or_other">去选其他服务</string>
+    <string name="voice_read_notices_headset">仅连接耳机时播报</string>
+    <string name="voice_read_notices_headset_sub">只在有线或蓝牙耳机连接时自动离线朗读，外放不打扰</string>
+    <string name="voice_read_notices_allowed_only">仅播报主动能力已选应用</string>
+    <string name="voice_read_notices_allowed_only_sub">跳过未在主动能力白名单中开启的应用通知</string>
+    <string name="voice_read_notices_reply">播报后语音快捷回复</string>
+    <string name="voice_read_notices_reply_sub">播完可回复消息后询问回复内容，二次语音确认后通过通知栏直发</string>
+    <string name="voice_reply_ask">要回复吗？</string>
+    <string name="voice_reply_confirm">准备回复给%1$s：%2$s，确认发送吗？</string>
+    <string name="voice_reply_sent">已发送。</string>
+    <string name="voice_reply_failed">发送失败。</string>
+    <string name="voice_reply_cancelled">已取消回复。</string>
+    <string name="voice_hub_notif_headset_reply">朗读已开 · 仅耳机与语音回复</string>
+    <string name="voice_hub_notif_headset">朗读已开 · 仅耳机</string>
+    <string name="voice_hub_notif_readout_on">离线朗读已开</string>
 </resources>
