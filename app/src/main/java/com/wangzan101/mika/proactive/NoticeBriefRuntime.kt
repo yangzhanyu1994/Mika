@@ -61,13 +61,36 @@ object NoticeBriefRuntime {
         (context.applicationContext as? com.wangzan101.mika.MikaApp)?.proactive?.syncWatch()
     }
 
+    private val logLock = Any()
+
     fun anyEnabled(context: Context): Boolean = BriefSlot.entries.any { spec(context, it).enabled }
 
-    fun capture(context: Context, record: NoticeRecord) {
-        if (!anyEnabled(context)) return
+    fun capture(context: Context, record: NoticeRecord, force: Boolean = false) {
+        if (!force && !anyEnabled(context)) return
         val item = NoticeBrief.accept(context.packageName, record.packageName, record.title, record.said, record.postedAtMs) ?: return
-        val log = load(context)
-        if (log.add(item)) saveLog(context, log)
+        synchronized(logLock) {
+            val log = load(context)
+            if (log.add(item)) saveLog(context, log)
+        }
+    }
+
+    /** 随时汇总今天（00:00 至当前时刻）本地收到的通知；通知数 >= 3 且模型可用时尝试轻量 AI 提炼，失败静默回退本地列表。 */
+    suspend fun previewToday(context: Context, nowMs: Long = System.currentTimeMillis()): BriefResult {
+        val app = context.applicationContext as? MikaApp
+        val zone = ZoneId.systemDefault()
+        val start = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        val items = synchronized(logLock) { load(context).between(start, nowMs + 1L) }
+        val listening = app?.proactive?.authorized() == true
+        val labelOf: (String) -> String = { pkg ->
+            com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(context.applicationContext, pkg)
+        }
+        val base = NoticeBrief.summarize(BriefSlot.AllDay, items, context.packageName, listening, canPost = true, synthetic = false, labelOf = labelOf)
+        val aiBody = if (!base.empty && items.size >= 3 && app != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                app.proactive.summarizeBriefWithAi(base.title, items)
+            }
+        } else null
+        return if (aiBody != null) base.copy(body = "$aiBody\n\n(${items.size})") else base
     }
 
     fun rearm(context: Context) {
@@ -102,11 +125,14 @@ object NoticeBriefRuntime {
         val zone = ZoneId.systemDefault()
         val fire = Instant.ofEpochMilli(nowMs).atZone(zone)
         val (start, end) = NoticeBrief.window(fire, spec)
-        val items = load(context).between(start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli())
+        val items = synchronized(logLock) { load(context).between(start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli()) }
         val app = context.applicationContext as? MikaApp
         val listening = app?.proactive?.authorized() == true
         val canPost = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
-        val baseResult = NoticeBrief.summarize(slot, items, context.packageName, listening, canPost, synthetic)
+        val labelOf: (String) -> String = { pkg ->
+            com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(context.applicationContext, pkg)
+        }
+        val baseResult = NoticeBrief.summarize(slot, items, context.packageName, listening, canPost, synthetic, labelOf = labelOf)
         val aiBody = if (!baseResult.empty && baseResult.blockedReason == null && items.size >= 3 && app != null) {
             kotlinx.coroutines.runBlocking {
                 app.proactive.summarizeBriefWithAi(baseResult.title, items)

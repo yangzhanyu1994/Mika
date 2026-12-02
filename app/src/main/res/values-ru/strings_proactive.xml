@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">Правил пока нет</string>
     <string name="proactive_rules_on">Вкл</string>
     <string name="proactive_rules_off">Выкл</string>
+    <string name="notice_home_brief_now">Сводка сейчас</string>
+    <string name="notice_home_brief_loading">Сбор сводки…</string>
+    <string name="notice_home_brief_ask_mika">Разобрать с Mika</string>
+    <string name="notice_home_life_cards_toggle">Карточки (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">Скрыть ▴</string>
+    <string name="brief_preview_now">Открыть сводку за сегодня</string>
+    <string name="brief_preview_now_sub">Сводка полученных сегодня уведомлений без ожидания расписания</string>
 </resources>

@@ -214,6 +214,14 @@ internal fun ResearchConversationScreen(
                     title = id?.let(app.conversations::title), conversationId = id, reasoning = {
                         ConversationReasoning(app.providers, com.wangzan101.mika.core.model.ModelRole.Chat)
                     })
+                com.wangzan101.mika.proactive.NoticeLifeStrip(
+                    onSendPrompt = { prompt ->
+                        draft = prompt
+                        send()
+                    },
+                    compact = stored.isNotEmpty(),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
                     state = scroll,
@@ -225,15 +233,7 @@ internal fun ResearchConversationScreen(
                     }
                     if (stored.isEmpty() && working == null) item {
                         Box(Modifier.fillParentMaxHeight().fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                ConversationModeGuidance(true) { draft = it }
-                                com.wangzan101.mika.proactive.NoticeLifeStrip(
-                                    onSendPrompt = { prompt ->
-                                        draft = prompt
-                                        send()
-                                    },
-                                )
-                            }
+                            ConversationModeGuidance(true) { draft = it }
                         }
                     }
                     items(stored.asReversed()) { turn ->

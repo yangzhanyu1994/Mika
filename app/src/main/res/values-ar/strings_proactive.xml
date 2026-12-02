@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">لا توجد قواعد بعد</string>
     <string name="proactive_rules_on">مفعّل</string>
     <string name="proactive_rules_off">متوقف</string>
+    <string name="notice_home_brief_now">موجز اليوم</string>
+    <string name="notice_home_brief_loading">جارٍ إعداد موجز اليوم…</string>
+    <string name="notice_home_brief_ask_mika">لخّص عبر Mika</string>
+    <string name="notice_home_life_cards_toggle">بطاقات الحياة (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">إخفاء البطاقات ▴</string>
+    <string name="brief_preview_now">عرض موجز اليوم الآن</string>
+    <string name="brief_preview_now_sub">لخّص الإشعارات الملتقطة اليوم فورًا دون انتظار الموعد المحدد</string>
 </resources>

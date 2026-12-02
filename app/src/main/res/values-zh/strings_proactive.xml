@@ -111,4 +111,11 @@
     <string name="proactive_rules_empty">暂未添加规则</string>
     <string name="proactive_rules_on">已开启</string>
     <string name="proactive_rules_off">已停用</string>
+    <string name="notice_home_brief_now">今日简报</string>
+    <string name="notice_home_brief_loading">正在整理今日简报…</string>
+    <string name="notice_home_brief_ask_mika">让 Mika 深入总结</string>
+    <string name="notice_home_life_cards_toggle">生活卡片 (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">收起卡片 ▴</string>
+    <string name="brief_preview_now">立即查看今日简报</string>
+    <string name="brief_preview_now_sub">立刻汇总今天已收到的通知，无需等到定时点</string>
 </resources>

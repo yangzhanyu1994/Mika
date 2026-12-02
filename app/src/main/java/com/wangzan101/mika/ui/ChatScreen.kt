@@ -499,11 +499,6 @@ fun ChatScreen(
                     if (modeHeader == null) item("home-guides") {
                         HomeGuides(onCreatePlan, onCreateCall, onExploreSkills, onOpenDrawer)
                     }
-                    if (modeHeader == null) item("notice-life-strip") {
-                        com.wangzan101.mika.proactive.NoticeLifeStrip(
-                            onSendPrompt = { prompt -> vm.send(prompt, check) },
-                        )
-                    }
                     if (modeHeader == null && habits.isNotEmpty()) item("home-habits") {
                         MikaCard(Modifier.padding(top = 12.dp).testTag("home-habits")) {
                             habits.forEachIndexed { index, prompt ->
@@ -582,6 +577,11 @@ fun ChatScreen(
                     },
                 )
             }
+            com.wangzan101.mika.proactive.NoticeLifeStrip(
+                onSendPrompt = { prompt -> vm.send(prompt, check) },
+                compact = ui.exchanges.isNotEmpty(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         Column(

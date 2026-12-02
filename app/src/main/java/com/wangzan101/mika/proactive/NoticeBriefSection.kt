@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,20 +22,52 @@ import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
+import com.wangzan101.mika.ui.components.RowChevron
+import kotlinx.coroutines.launch
 
 /** Three independent local summaries. Times are editable. Nothing is sent off the device. */
 @Composable
 fun NoticeBriefSection() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var preview by remember { mutableStateOf<BriefResult?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
     GroupLabel(stringResource(R.string.brief_title))
     Text(
         stringResource(R.string.brief_note),
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
     GroupCard {
-        BriefSlot.entries.forEachIndexed { index, slot ->
-            BriefRow(slot, index == 0) { spec -> NoticeBriefRuntime.save(context, slot, spec) }
+        ListRow(
+            null,
+            stringResource(if (loading) R.string.notice_home_brief_loading else R.string.brief_preview_now),
+            stringResource(R.string.brief_preview_now_sub),
+            first = true,
+            onClick = {
+                if (!loading) {
+                    loading = true
+                    scope.launch {
+                        try {
+                            preview = NoticeBriefRuntime.previewToday(context)
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
+            },
+        ) { RowChevron() }
+        BriefSlot.entries.forEach { slot ->
+            BriefRow(slot, false) { spec -> NoticeBriefRuntime.save(context, slot, spec) }
         }
+    }
+    preview?.let { result ->
+        MikaDialog(
+            onDismissRequest = { preview = null },
+            title = { Text(result.title) },
+            text = { Text(result.body) },
+            confirmButton = { TextButton({ preview = null }) { Text(stringResource(R.string.done)) } },
+        )
     }
 }
 

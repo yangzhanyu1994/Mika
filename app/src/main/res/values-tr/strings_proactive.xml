@@ -110,4 +110,11 @@
     <string name="proactive_rules_empty">Henüz kural yok</string>
     <string name="proactive_rules_on">Açık</string>
     <string name="proactive_rules_off">Kapalı</string>
+    <string name="notice_home_brief_now">Bugünün özeti</string>
+    <string name="notice_home_brief_loading">Bugünün özeti hazırlanıyor…</string>
+    <string name="notice_home_brief_ask_mika">Mika ile özetle</string>
+    <string name="notice_home_life_cards_toggle">Yaşam kartları (%1$d) ▾</string>
+    <string name="notice_home_life_cards_collapse">Kartları gizle ▴</string>
+    <string name="brief_preview_now">Bugünün özetini şimdi gör</string>
+    <string name="brief_preview_now_sub">Planlı saati beklemeden bugün alınan bildirimleri hemen özetler</string>
 </resources>
