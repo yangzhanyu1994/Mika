@@ -8,12 +8,19 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.wangzan101.mika.settings.ProviderConnection
 import android.app.ActivityManager
+import android.app.AlarmManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
+import com.wangzan101.mika.ui.components.EmptyNote
 import com.wangzan101.mika.ui.components.MikaDialog
-import androidx.compose.material3.AlertDialog
+import com.wangzan101.mika.ui.components.SearchField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,7 +83,7 @@ import kotlinx.coroutines.withContext
 private const val SHIZUKU_SETUP_GUIDE_URL = "https://shizuku.rikka.app/guide/setup/"
 
 /** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 集中放置连接、维护和工程能力。 */
-private enum class SettingsPage { Home, Advanced, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, DuringWork, Capsule, Language, AssistantAppearance, Notifications, Location, Recommendations, AppLaunch, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
+private enum class SettingsPage { Home, Advanced, VoiceHub, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, DuringWork, Capsule, Language, AssistantAppearance, Notifications, Location, Recommendations, AppLaunch, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
 
 /**
  * 设置页:总状态卡 + 常用 / 我的数据 / 其他。高级与其他只增加一层,各子页返回来时的页面。
@@ -101,6 +108,7 @@ fun SettingsScreen(
     /** 外部 MCP server 设置(outbound);为空时不显示入口。 */
     mcpServers: com.wangzan101.mika.settings.McpServerStore? = null,
     onOpenSpeech: () -> Unit = {},
+    onOpenVoice: () -> Unit = {},
     /** 人格设置;为空时不显示入口。 */
     onOpenPersonas: (() -> Unit)? = null,
     onOpenBrowser: (() -> Unit)? = null,
@@ -123,6 +131,7 @@ fun SettingsScreen(
         openWechat -> SettingsPage.Wechat
         else -> SettingsPage.Home
     }) }
+    var voiceHubChild by rememberSaveable { mutableStateOf(false) }
     var explaining by remember { mutableStateOf<Problem?>(null) }
     // 「完全退出」先问一句:任务、胶囊和通知都会停
     var confirmingQuit by remember { mutableStateOf(false) }
@@ -220,14 +229,86 @@ fun SettingsScreen(
             secondDisplayFailed = runtimeLimit.reason == ParallelCapability.SECOND_DISPLAY_FAILED,
         ),
     )
+    val mikaApp = context.applicationContext as com.wangzan101.mika.MikaApp
+    val deviceAccessConfig by mikaApp.deviceAccess.settings.config.collectAsState()
+    val localSpeechReady = com.wangzan101.mika.voice.LocalSpeechModels.isReady(context)
+    val localTtsReady = com.wangzan101.mika.voice.LocalTtsModels.isReady(context)
+    val exactAlarmAllowed = remember(status) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true }.getOrDefault(true)
+        } else true
+    }
+    val ignoringBattery = remember(status) {
+        runCatching { context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true }.getOrDefault(true)
+    }
+    val scenarios = remember(
+        status, roles.main, deviceAccessConfig, exactAlarmAllowed, ignoringBattery, localSpeechReady, localTtsReady, mcpOn,
+    ) {
+        evaluateScenarioHealth(
+            HealthCheckInput(
+                sdkInt = status.sdkInt,
+                hasMainModel = roles.main != null,
+                builtinShell = status.builtinShell,
+                accessibility = status.accessibility,
+                notificationsAllowed = status.notificationsAllowed,
+                lockScreenLocalEnabled = deviceAccessConfig.localEnabled,
+                lockScreenCredentialConfigured = deviceAccessConfig.kind != null,
+                lockScreenAttemptBlocked = deviceAccessConfig.blocked,
+                exactAlarmAllowed = exactAlarmAllowed,
+                ignoringBatteryOptimizations = ignoringBattery,
+                localSpeechReady = localSpeechReady,
+                localTtsReady = localTtsReady,
+                mcpEnabled = mcpOn,
+            ),
+        )
+    }
+    val handleHealthAction: (HealthFixAction) -> Unit = { action ->
+        when (action) {
+            HealthFixAction.OpenModels -> onOpenModels()
+            HealthFixAction.OpenPhoneOps -> page = SettingsPage.PhoneOps
+            HealthFixAction.OpenDuringWork -> page = SettingsPage.DuringWork
+            HealthFixAction.OpenExactAlarm -> {
+                val pkgUri = Uri.fromParts("package", context.packageName, null)
+                val target = if (Build.VERSION.SDK_INT >= 31) {
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+                }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(target) }.onFailure {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
+            HealthFixAction.OpenBatterySettings -> {
+                val pkgUri = Uri.fromParts("package", context.packageName, null)
+                val target = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(target) }.onFailure {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
+            }
+            HealthFixAction.OpenNotifications -> fix(Fix.AllowNotifications)
+            HealthFixAction.OpenVoiceHub -> page = SettingsPage.VoiceHub
+            HealthFixAction.OpenComputerMcp -> page = SettingsPage.ComputerAccess
+        }
+    }
+
     // 开发者选项只在调试版和性能测试版里列出:发布版的各开关按评测结果统一定默认值
-    val toHome = { page = SettingsPage.Home }
+    val toHome = { voiceHubChild = false; page = SettingsPage.Home }
     val toAdvanced = { page = SettingsPage.Advanced }
     val back = {
         page = when (page) {
             SettingsPage.RunStats, SettingsPage.DeviceDirectories -> SettingsPage.Developer
             SettingsPage.Proactive -> SettingsPage.Home
             SettingsPage.SelfCheck -> SettingsPage.Recovery
+            SettingsPage.Calls, SettingsPage.Notifications -> if (voiceHubChild) {
+                voiceHubChild = false
+                SettingsPage.VoiceHub
+            } else {
+                SettingsPage.Home
+            }
             SettingsPage.Sandbox, SettingsPage.Recovery, SettingsPage.ComputerAccess,
             SettingsPage.McpServers, SettingsPage.Root, SettingsPage.Developer, SettingsPage.EnvVars -> SettingsPage.Advanced
             else -> SettingsPage.Home
@@ -235,6 +316,60 @@ fun SettingsScreen(
     }
 
     if (page != SettingsPage.Home) BackHandler { back() }
+
+    val basicGroup = stringResource(R.string.settings_basic)
+    val privacyGroup = stringResource(R.string.settings_privacy)
+    val prefsGroup = stringResource(R.string.settings_group_preferences)
+    val otherGroup = stringResource(R.string.settings_other)
+    val advancedGroup = stringResource(R.string.settings_advanced)
+    val searchEntries = buildList {
+        add(SettingsSearchEntry("models", stringResource(R.string.settings_model), stringResource(R.string.settings_model_sub), basicGroup, listOf("model", "provider", "token", "usage", "api", "key", "模型", "用量", "服务商"), MikaIcons.Spark, TileTone.Accent, onOpenModels))
+        add(SettingsSearchEntry("voice-hub", stringResource(R.string.voice_hub_title), stringResource(R.string.voice_hub_sub), basicGroup, listOf("voice", "speech", "asr", "tts", "offline", "sensevoice", "kokoro", "melotts", "语音", "播报", "离线", "朗读"), MikaIcons.Sound, TileTone.Accent) { page = SettingsPage.VoiceHub })
+        add(SettingsSearchEntry("speech-asr", stringResource(R.string.voice_hub_asr_title), stringResource(R.string.role_speech_what), basicGroup, listOf("asr", "speech", "sensevoice", "mic", "离线识别", "语音转文字", "转写"), MikaIcons.Mic, TileTone.Accent, onOpenSpeech))
+        add(SettingsSearchEntry("voice-tts", stringResource(R.string.voice_hub_tts_title), stringResource(R.string.role_voice_what), basicGroup, listOf("tts", "kokoro", "melo", "read", "朗读", "声音", "离线朗读", "试听"), MikaIcons.Sound, TileTone.Accent, onOpenVoice))
+        add(SettingsSearchEntry("calls", stringResource(R.string.calls_title), stringResource(R.string.calls_entry_sub), basicGroup, listOf("call", "phone", "doubao", "来电", "通话", "电话"), MikaIcons.Phone, TileTone.Ok) { voiceHubChild = false; page = SettingsPage.Calls })
+        add(SettingsSearchEntry("wechat", stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), basicGroup, listOf("wechat", "微信"), MikaIcons.Chats, TileTone.Ok) { page = SettingsPage.Wechat })
+        add(SettingsSearchEntry("phone-ops", stringResource(R.string.settings_row_a11y), stringResource(R.string.settings_a11y_sub), privacyGroup, listOf("a11y", "accessibility", "shizuku", "adb", "wireless", "无障碍", "无线调试", "手机操作", "助手"), MikaIcons.Hand, TileTone.Ok) { page = SettingsPage.PhoneOps })
+        onOpenBrowser?.let { open ->
+            add(SettingsSearchEntry("browser", stringResource(R.string.drawer_browser), "", privacyGroup, listOf("browser", "web", "login", "浏览器", "网页"), MikaIcons.Globe, TileTone.Neutral, open))
+        }
+        onOpenFiles?.let { open ->
+            add(SettingsSearchEntry("files", stringResource(R.string.file_library_title), "", privacyGroup, listOf("file", "workspace", "文件"), MikaIcons.Paperclip, TileTone.Neutral, open))
+        }
+        add(SettingsSearchEntry("location", stringResource(R.string.location_title), stringResource(R.string.location_row_sub), privacyGroup, listOf("location", "gps", "位置", "定位"), MikaIcons.Location, TileTone.Ok) { page = SettingsPage.Location })
+        add(SettingsSearchEntry("notifications", StatusCopy.NOTIFICATIONS, stringResource(R.string.settings_notif_sub), privacyGroup, listOf("notification", "quiet", "alarm", "通知", "免打扰", "频道", "闹钟"), MikaIcons.Bell, TileTone.Warn) { voiceHubChild = false; page = SettingsPage.Notifications })
+        add(SettingsSearchEntry("app-access", stringResource(R.string.appaccess_title), stringResource(R.string.appaccess_row_sub), privacyGroup, listOf("app", "permission", "应用权限", "隐私"), MikaIcons.Shield, TileTone.Warn) { page = SettingsPage.AppAccess })
+        add(SettingsSearchEntry("capsule", stringResource(R.string.settings_row_overlay), CapsuleSettingsCopy.SUBTITLE, privacyGroup, listOf("capsule", "overlay", "floating", "悬浮胶囊", "悬浮窗口"), MikaIcons.Screens, TileTone.Accent) { page = SettingsPage.Capsule })
+        add(SettingsSearchEntry("proactive", stringResource(R.string.proactive_title), stringResource(R.string.proactive_entry_sub), prefsGroup, listOf("proactive", "scene", "主动", "场景"), MikaIcons.Bolt, TileTone.Accent) { page = SettingsPage.Proactive })
+        onOpenPersonas?.let { open ->
+            add(SettingsSearchEntry("persona", stringResource(R.string.persona_title), stringResource(R.string.persona_sub), prefsGroup, listOf("persona", "人格", "人设"), MikaIcons.User, TileTone.Accent, open))
+        }
+        add(SettingsSearchEntry("during-work", stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), prefsGroup, listOf("lock", "keyguard", "pin", "autonomous", "pace", "budget", "锁屏", "息屏", "解锁", "凭据", "自主", "节奏", "执行方式", "任务运行"), MikaIcons.Sliders, TileTone.Warn) { page = SettingsPage.DuringWork })
+        add(SettingsSearchEntry("language", stringResource(R.string.settings_language_appearance), "", prefsGroup, listOf("language", "theme", "dark", "aurora", "语言", "主题", "深色", "浅色", "外观"), MikaIcons.Moon, TileTone.Neutral) { page = SettingsPage.Language })
+        add(SettingsSearchEntry("assistant-appearance", stringResource(R.string.assistant_appearance), "", prefsGroup, listOf("assistant", "overlay", "avatar", "助手外观"), MikaIcons.Eye, TileTone.Accent) { page = SettingsPage.AssistantAppearance })
+        add(SettingsSearchEntry("recommendations", stringResource(R.string.recommendations_title), stringResource(R.string.recommendations_sub), prefsGroup, listOf("recommend", "推荐"), MikaIcons.Bookmark, TileTone.Neutral) { page = SettingsPage.Recommendations })
+        add(SettingsSearchEntry("app-launch", stringResource(R.string.app_launch_title), stringResource(R.string.app_launch_sub), prefsGroup, listOf("launch", "startup", "应用启动"), MikaIcons.Apps, TileTone.Neutral) { page = SettingsPage.AppLaunch })
+        add(SettingsSearchEntry("sms-login", stringResource(R.string.sms_login_title), stringResource(R.string.sms_login_default_off), prefsGroup, listOf("sms", "otp", "短信", "验证码"), MikaIcons.Lock, TileTone.Warn) { page = SettingsPage.SmsLogin })
+        onOpenMemory?.let { open ->
+            add(SettingsSearchEntry("memory", stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), otherGroup, listOf("memory", "graph", "skill", "记忆", "知识图谱", "技能"), MikaIcons.Heart, TileTone.Accent, open))
+        }
+        add(SettingsSearchEntry("backup", stringResource(R.string.backup_title), stringResource(R.string.backup_sub), otherGroup, listOf("backup", "export", "import", "备份", "导出", "恢复"), MikaIcons.Download, TileTone.Neutral) { page = SettingsPage.Backup })
+        add(SettingsSearchEntry("about", stringResource(R.string.settings_about), "", otherGroup, listOf("about", "version", "update", "关于", "版本", "更新"), MikaIcons.Info, TileTone.Neutral, onOpenAbout))
+        add(SettingsSearchEntry("proxy", NetProxyCopy.TITLE, stringResource(R.string.net_proxy_row_sub), advancedGroup, listOf("proxy", "http", "socks", "代理", "网络代理"), MikaIcons.Link, TileTone.Neutral) { editingProxy = true })
+        add(SettingsSearchEntry("web-search", stringResource(R.string.web_search_title), stringResource(R.string.web_search_row_sub), advancedGroup, listOf("search", "联网搜索"), MikaIcons.Globe, TileTone.Neutral) { editingSearch = true })
+        add(SettingsSearchEntry("web-fetch", stringResource(R.string.web_fetch_title), stringResource(R.string.web_fetch_row_sub), advancedGroup, listOf("fetch", "网页读取"), MikaIcons.Doc, TileTone.Neutral) { editingFetch = true })
+        add(SettingsSearchEntry("sandbox", stringResource(R.string.settings_sandbox), "", advancedGroup, listOf("sandbox", "linux", "alpine", "沙箱", "计算环境"), MikaIcons.Terminal, TileTone.Neutral) { page = SettingsPage.Sandbox })
+        add(SettingsSearchEntry("plugins", stringResource(R.string.plugins_title), "", advancedGroup, listOf("plugin", "插件"), MikaIcons.Spark, TileTone.Accent) { page = SettingsPage.Plugins })
+        add(SettingsSearchEntry("env-vars", stringResource(R.string.env_vars_title), "", advancedGroup, listOf("env", "环境变量"), MikaIcons.Code, TileTone.Neutral) { page = SettingsPage.EnvVars })
+        add(SettingsSearchEntry("computer-mcp", stringResource(R.string.mcp_title), "", advancedGroup, listOf("mcp", "port", "usb", "computer", "端口", "电脑", "连接电脑"), MikaIcons.Desktop, TileTone.Ok) { page = SettingsPage.ComputerAccess })
+        if (mcpServers != null) {
+            add(SettingsSearchEntry("mcp-servers", stringResource(R.string.mcp_servers_title), "", advancedGroup, listOf("mcp", "server", "服务器"), MikaIcons.Link, TileTone.Neutral) { page = SettingsPage.McpServers })
+        }
+        if (status.sdkInt >= Prerequisites.MIN_SDK) {
+            add(SettingsSearchEntry("recovery", stringResource(R.string.settings_recovery), "", advancedGroup, listOf("recovery", "battery", "repair", "自检", "恢复", "修复", "电池"), MikaIcons.Wrench, TileTone.Warn) { page = SettingsPage.Recovery })
+        }
+        add(SettingsSearchEntry("developer", stringResource(R.string.settings_developer), "", advancedGroup, listOf("developer", "eval", "grounding", "开发者"), MikaIcons.Code, TileTone.Neutral) { page = SettingsPage.Developer })
+    }
 
     val visiblePage = when {
         page == SettingsPage.Root && !rootState.suPresent -> SettingsPage.Advanced
@@ -246,7 +381,11 @@ fun SettingsScreen(
             mainModel = roles.main?.let { id -> configs.firstOrNull { it.id == id } }?.let(ProviderConnection::displayName),
             onBack = onBack, onProblem = onProblem, onOpenModels = onOpenModels,
             onOpenPhoneOps = { page = SettingsPage.PhoneOps },
-            onOpenCalls = { page = SettingsPage.Calls },
+            onOpenCalls = { voiceHubChild = false; page = SettingsPage.Calls },
+            onOpenVoiceHub = { page = SettingsPage.VoiceHub },
+            scenarios = scenarios,
+            onHealthAction = handleHealthAction,
+            searchEntries = searchEntries,
             wechatState = wechatState, wechatBound = wechat.store.account() != null,
             onOpenWechat = { page = SettingsPage.Wechat },
             onOpenAppAccess = { page = SettingsPage.AppAccess },
@@ -255,7 +394,7 @@ fun SettingsScreen(
             onOpenSmsLogin = { page = SettingsPage.SmsLogin },
             onOpenDuringWork = { page = SettingsPage.DuringWork },
             capsuleMode = capsuleMode, onOpenCapsule = { page = SettingsPage.Capsule },
-            onOpenNotifications = { page = SettingsPage.Notifications },
+            onOpenNotifications = { voiceHubChild = false; page = SettingsPage.Notifications },
             onOpenLocation = { page = SettingsPage.Location },
             language = language, onOpenLanguage = { page = SettingsPage.Language },
             onOpenAssistantAppearance = { page = SettingsPage.AssistantAppearance },
@@ -271,6 +410,14 @@ fun SettingsScreen(
             onOpenAdvanced = { page = SettingsPage.Advanced },
             versionName = BuildConfig.VERSION_NAME, updateVersion = updateVersion, onOpenAbout = onOpenAbout,
             onQuit = { confirmingQuit = true },
+        )
+        SettingsPage.VoiceHub -> VoiceHubScreen(
+            status = status,
+            onBack = toHome,
+            onOpenSpeech = onOpenSpeech,
+            onOpenVoice = onOpenVoice,
+            onOpenCalls = { voiceHubChild = true; page = SettingsPage.Calls },
+            onOpenNotifications = { voiceHubChild = true; page = SettingsPage.Notifications },
         )
         SettingsPage.Advanced -> AdvancedSettingsContent(
             scrollState = advancedScroll,
@@ -305,7 +452,7 @@ fun SettingsScreen(
         )
         SettingsPage.Calls -> {
             val app = context.applicationContext as com.wangzan101.mika.MikaApp
-            CallSettingsScreen(app.calls, onBack = toHome, voice = app.voice, onPickSpeech = onOpenSpeech)
+            CallSettingsScreen(app.calls, onBack = back, voice = app.voice, onPickSpeech = onOpenSpeech)
         }
         SettingsPage.Notifications -> NotificationsScreen(status, onFix = ::fix, onBack = back)
         SettingsPage.Location -> com.wangzan101.mika.ui.LocationSettingsScreen(onBack = back)
@@ -437,7 +584,7 @@ fun SettingsScreen(
     }
 
     if (confirmingQuit) {
-        AlertDialog(
+        MikaDialog(
             onDismissRequest = { confirmingQuit = false },
             title = { Text(stringResource(R.string.quit_title)) },
             text = { Text(stringResource(R.string.quit_confirm_body)) },
@@ -493,21 +640,59 @@ fun SettingsContent(
     onPersonalStart: ((Boolean) -> Unit)? = null,
     onQuit: () -> Unit = {},
     onOpenAssistantAppearance: (() -> Unit)? = null,
+    onOpenVoiceHub: () -> Unit = onOpenCalls,
+    scenarios: List<ScenarioHealth> = emptyList(),
+    onHealthAction: (HealthFixAction) -> Unit = {},
+    searchEntries: List<SettingsSearchEntry> = emptyList(),
     scrollState: ScrollState = rememberScrollState(),
 ) {
     var pickingHome by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val check = Prerequisites.check(status, hasMainModel = mainModel != null)
     PageScaffold(stringResource(R.string.settings_title), onBack, scrollState = scrollState) {
+        if (searchEntries.isNotEmpty()) {
+            SearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = stringResource(R.string.settings_search_hint),
+                modifier = Modifier.testTag("settings-search"),
+            )
+        }
+        if (searchEntries.isNotEmpty() && searchQuery.isNotBlank()) {
+            val hits = remember(searchEntries, searchQuery) { filterSettingsEntries(searchEntries, searchQuery) }
+            if (hits.isEmpty()) {
+                EmptyNote(stringResource(R.string.settings_search_empty), Modifier.testTag("settings-search-empty"))
+            } else {
+                GroupCard(Modifier.testTag("settings-search-results")) {
+                    hits.forEachIndexed { index, entry ->
+                        ListRow(
+                            icon = entry.icon,
+                            title = entry.title,
+                            subtitle = entry.subtitle.ifBlank { entry.group },
+                            first = index == 0,
+                            tone = entry.tone,
+                            onClick = {
+                                searchQuery = ""
+                                entry.onClick()
+                            },
+                        ) { RowChevron() }
+                    }
+                }
+            }
+            return@PageScaffold
+        }
+
         StatusSummary(check, onProblem)
+        ScenarioHealthGrid(scenarios, onHealthAction)
 
         GroupLabel(stringResource(R.string.settings_basic))
         GroupCard {
-            ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), stringResource(R.string.settings_model_sub), first = true, onClick = onOpenModels) {
+            ListRow(MikaIcons.Spark, stringResource(R.string.settings_model), stringResource(R.string.settings_model_sub), first = true, tone = TileTone.Accent, onClick = onOpenModels) {
                 RowValue(mainModel ?: stringResource(R.string.settings_not_set))
                 RowChevron()
             }
-            ListRow(MikaIcons.Phone, stringResource(R.string.calls_title), stringResource(R.string.calls_entry_sub), onClick = onOpenCalls) { RowChevron() }
-            ListRow(MikaIcons.Chats, stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), onClick = onOpenWechat) {
+            ListRow(MikaIcons.Sound, stringResource(R.string.voice_hub_title), stringResource(R.string.voice_hub_sub), tone = TileTone.Accent, onClick = onOpenVoiceHub) { RowChevron() }
+            ListRow(MikaIcons.Chats, stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), tone = TileTone.Ok, onClick = onOpenWechat) {
                 WechatEntryStatus(wechatState, wechatBound)
                 RowChevron()
             }
@@ -515,24 +700,24 @@ fun SettingsContent(
 
         GroupLabel(stringResource(R.string.settings_privacy))
         GroupCard {
-            ListRow(MikaIcons.Hand, stringResource(R.string.settings_row_a11y), first = true, onClick = onOpenPhoneOps) {
+            ListRow(MikaIcons.Hand, stringResource(R.string.settings_row_a11y), first = true, tone = TileTone.Ok, onClick = onOpenPhoneOps) {
                 PhoneOpsPill(status)
                 RowChevron()
             }
             onOpenBrowser?.let { open ->
-                ListRow(MikaIcons.Globe, stringResource(R.string.drawer_browser), onClick = open) { RowChevron() }
+                ListRow(MikaIcons.Globe, stringResource(R.string.drawer_browser), tone = TileTone.Neutral, onClick = open) { RowChevron() }
             }
             onOpenFiles?.let { open ->
-                ListRow(MikaIcons.Paperclip, stringResource(R.string.file_library_title), onClick = open) { RowChevron() }
+                ListRow(MikaIcons.Paperclip, stringResource(R.string.file_library_title), tone = TileTone.Neutral, onClick = open) { RowChevron() }
             }
             val (notifText, notifTone) = StatusCopy.notificationSummary(status.notificationOverview().summary)
-            ListRow(MikaIcons.Globe, stringResource(R.string.location_title), stringResource(R.string.location_row_sub), onClick = onOpenLocation) { RowChevron() }
-            ListRow(MikaIcons.Bell, StatusCopy.NOTIFICATIONS, stringResource(R.string.settings_notif_sub), onClick = onOpenNotifications) {
+            ListRow(MikaIcons.Location, stringResource(R.string.location_title), stringResource(R.string.location_row_sub), tone = TileTone.Ok, onClick = onOpenLocation) { RowChevron() }
+            ListRow(MikaIcons.Bell, StatusCopy.NOTIFICATIONS, stringResource(R.string.settings_notif_sub), tone = TileTone.Warn, onClick = onOpenNotifications) {
                 RowValue(notifText, notifTone)
                 RowChevron()
             }
-            ListRow(MikaIcons.Shield, stringResource(R.string.appaccess_title), stringResource(R.string.appaccess_row_sub), onClick = onOpenAppAccess) { RowChevron() }
-            ListRow(MikaIcons.Message, stringResource(R.string.settings_row_overlay), CapsuleSettingsCopy.SUBTITLE, onClick = onOpenCapsule) {
+            ListRow(MikaIcons.Shield, stringResource(R.string.appaccess_title), stringResource(R.string.appaccess_row_sub), tone = TileTone.Warn, onClick = onOpenAppAccess) { RowChevron() }
+            ListRow(MikaIcons.Screens, stringResource(R.string.settings_row_overlay), CapsuleSettingsCopy.SUBTITLE, tone = TileTone.Accent, onClick = onOpenCapsule) {
                 RowValue(CapsuleSettingsCopy.label(capsuleMode))
                 RowChevron()
             }
@@ -541,60 +726,62 @@ fun SettingsContent(
         GroupLabel(stringResource(R.string.settings_group_preferences))
         GroupCard {
             onOpenProactive?.let { open ->
-                ListRow(MikaIcons.Spark, stringResource(R.string.proactive_title),
-                    stringResource(R.string.proactive_entry_sub), first = true, onClick = open) { RowChevron() }
+                ListRow(MikaIcons.Bolt, stringResource(R.string.proactive_title),
+                    stringResource(R.string.proactive_entry_sub), first = true, tone = TileTone.Accent, onClick = open) { RowChevron() }
             }
             onOpenPersonas?.let {
-                ListRow(MikaIcons.Spark, stringResource(R.string.persona_title), stringResource(R.string.persona_sub), first = onOpenProactive == null, onClick = it) { RowChevron() }
+                ListRow(MikaIcons.User, stringResource(R.string.persona_title), stringResource(R.string.persona_sub), first = onOpenProactive == null, tone = TileTone.Accent, onClick = it) { RowChevron() }
             }
-            ListRow(MikaIcons.Moon, stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), first = onOpenProactive == null && onOpenPersonas == null, onClick = onOpenDuringWork) { RowChevron() }
-            ListRow(MikaIcons.Globe, stringResource(R.string.settings_language_appearance), onClick = onOpenLanguage) {
+            ListRow(MikaIcons.Sliders, stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), first = onOpenProactive == null && onOpenPersonas == null, tone = TileTone.Warn, onClick = onOpenDuringWork) { RowChevron() }
+            ListRow(MikaIcons.Moon, stringResource(R.string.settings_language_appearance), tone = TileTone.Neutral, onClick = onOpenLanguage) {
                 RowValue(languageLabel(language))
                 RowChevron()
             }
             onOpenAssistantAppearance?.let {
-                ListRow(MikaIcons.Spark, stringResource(R.string.assistant_appearance), onClick = it) { RowChevron() }
+                ListRow(MikaIcons.Eye, stringResource(R.string.assistant_appearance), tone = TileTone.Accent, onClick = it) { RowChevron() }
             }
             val homeLabel = stringResource(R.string.settings_home_title)
-            ListRow(MikaIcons.Spark, homeLabel, stringResource(R.string.settings_personal_start_sub), onClick = onPersonalStart?.let { { pickingHome = true } }) {
+            ListRow(MikaIcons.Home, homeLabel, stringResource(R.string.settings_personal_start_sub), tone = TileTone.Neutral, onClick = onPersonalStart?.let { { pickingHome = true } }) {
                 RowValue(stringResource(if (personalStart) R.string.settings_home_personal else R.string.settings_home_chat))
                 if (onPersonalStart != null) RowChevron()
             }
             ListRow(
-                MikaIcons.Message,
+                MikaIcons.Bookmark,
                 stringResource(R.string.recommendations_title),
                 stringResource(R.string.recommendations_sub),
+                tone = TileTone.Neutral,
                 onClick = onOpenRecommendations,
             ) { RowChevron() }
             ListRow(
-                MikaIcons.Phone,
+                MikaIcons.Apps,
                 stringResource(R.string.app_launch_title),
                 stringResource(R.string.app_launch_sub),
+                tone = TileTone.Neutral,
                 onClick = onOpenAppLaunch,
             ) { RowChevron() }
-            ListRow(MikaIcons.Shield, stringResource(R.string.sms_login_title), stringResource(R.string.sms_login_default_off), onClick = onOpenSmsLogin) { RowChevron() }
+            ListRow(MikaIcons.Lock, stringResource(R.string.sms_login_title), stringResource(R.string.sms_login_default_off), tone = TileTone.Warn, onClick = onOpenSmsLogin) { RowChevron() }
         }
 
         GroupLabel(stringResource(R.string.settings_other))
         GroupCard {
             onOpenMemory?.let {
-                ListRow(MikaIcons.Heart, stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), first = true, onClick = it) { RowChevron() }
+                ListRow(MikaIcons.Heart, stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), first = true, tone = TileTone.Accent, onClick = it) { RowChevron() }
             }
             onOpenBackup?.let {
                 ListRow(MikaIcons.Download, stringResource(R.string.backup_title), stringResource(R.string.backup_sub),
-                    first = onOpenMemory == null, onClick = it) { RowChevron() }
+                    first = onOpenMemory == null, tone = TileTone.Neutral, onClick = it) { RowChevron() }
             }
             ListRow(
                 MikaIcons.Wrench, stringResource(R.string.settings_network_diagnostics), stringResource(R.string.settings_advanced_sub),
-                first = onOpenMemory == null && onOpenBackup == null, onClick = onOpenAdvanced,
+                first = onOpenMemory == null && onOpenBackup == null, tone = TileTone.Neutral, onClick = onOpenAdvanced,
             ) { RowChevron() }
-            ListRow(MikaIcons.Info, stringResource(R.string.settings_about), onClick = onOpenAbout) {
+            ListRow(MikaIcons.Info, stringResource(R.string.settings_about), tone = TileTone.Neutral, onClick = onOpenAbout) {
                 TrailingValue(AboutCopy.settingsValue(updateVersion, versionName))
                 RowChevron()
             }
             ListRow(
                 MikaIcons.Power, stringResource(R.string.settings_quit_row), stringResource(R.string.quit_row_sub),
-                titleColor = MikaTheme.colors.bad, onClick = onQuit,
+                titleColor = MikaTheme.colors.bad, tone = TileTone.Bad, onClick = onQuit,
             ) { RowChevron() }
         }
     }

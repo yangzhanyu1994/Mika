@@ -258,4 +258,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">Voz y lectura</string>
+    <string name="voice_hub_sub">Paquete sin conexión, reconocimiento, lectura, llamadas y alertas</string>
+    <string name="voice_hub_asr_title">Reconocimiento de voz (ASR)</string>
+    <string name="voice_hub_tts_title">Lectura en voz alta (TTS)</string>
+    <string name="voice_hub_calls_title">Asistente de llamadas y voz</string>
+    <string name="voice_hub_notif_title">Notificaciones y horas de silencio</string>
+    <string name="voice_hub_notif_sub">Prioridad emergente y horario de silencio</string>
+    <string name="voice_pack_title">Paquete de voz sin conexión</string>
+    <string name="voice_pack_sub">SenseVoice en el dispositivo + TTS sin conexión (~%1$d MB)</string>
+    <string name="voice_pack_ready">Voz sin conexión lista</string>
+    <string name="voice_pack_ready_sub">SenseVoice y %1$s TTS están activos y funcionan sin internet</string>
+    <string name="voice_pack_tier_standard">Estándar · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">Compacto · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Se recomienda Wi-Fi · reanudación en segundo plano</string>
+    <string name="voice_pack_cellular_warn">Sin Wi-Fi · consumirá unos %1$d MB de datos móviles</string>
+    <string name="voice_pack_install">Instalar en un toque (~%1$d MB)</string>
+    <string name="voice_pack_installing_asr">Descargando reconocimiento: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">Descargando síntesis de voz: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">Reproducir muestra</string>
+    <string name="voice_pack_or_other">Elegir otro servicio</string>
 </resources>

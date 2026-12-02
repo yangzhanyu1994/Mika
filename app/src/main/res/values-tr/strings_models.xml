@@ -244,4 +244,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">Ses ve sesli okuma</string>
+    <string name="voice_hub_sub">Çevrimdışı ses paketi, konuşma tanıma, okuma, aramalar ve uyarılar</string>
+    <string name="voice_hub_asr_title">Konuşma tanıma (ASR)</string>
+    <string name="voice_hub_tts_title">Sesli okuma ve TTS</string>
+    <string name="voice_hub_calls_title">Arama asistanı ve sesli görüşme</string>
+    <string name="voice_hub_notif_title">Bildirimler ve sessiz saatler</string>
+    <string name="voice_hub_notif_sub">Açılır bildirim önemi ve zamanlanmış sessiz saatler</string>
+    <string name="voice_pack_title">Ayar gerektirmeyen çevrimdışı ses paketi</string>
+    <string name="voice_pack_sub">Cihaz içi SenseVoice + çevrimdışı TTS (~%1$d MB)</string>
+    <string name="voice_pack_ready">Çevrimdışı ses hazır</string>
+    <string name="voice_pack_ready_sub">SenseVoice ve %1$s TTS etkin ve çevrimdışı çalışıyor</string>
+    <string name="voice_pack_tier_standard">Standart · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">Hafif · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Wi-Fi önerilir · arka planda devam etmeyi destekler</string>
+    <string name="voice_pack_cellular_warn">Wi-Fi yok · başlatılırsa yaklaşık %1$d MB mobil veri kullanır</string>
+    <string name="voice_pack_install">Tek dokunuşla kur (~%1$d MB)</string>
+    <string name="voice_pack_installing_asr">Konuşma tanıma indiriliyor: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">Ses sentezi indiriliyor: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">Örneği çal</string>
+    <string name="voice_pack_or_other">Diğer hizmeti seç</string>
 </resources>

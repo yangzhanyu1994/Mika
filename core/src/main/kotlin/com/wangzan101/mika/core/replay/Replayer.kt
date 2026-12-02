@@ -7,11 +7,14 @@ import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.record.Redactor
 import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunSink
+import com.wangzan101.mika.core.screenmap.ScreenMapStore
+import com.wangzan101.mika.core.screenmap.ScreenRecognizer
 import com.wangzan101.mika.core.uistate.ScreenSnapshot
 import com.wangzan101.mika.core.uistate.UiElement
 import com.wangzan101.mika.core.uistate.interfaces
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +50,7 @@ class Replayer(
     private val gate: suspend () -> Unit,
     private val sink: RunSink,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val screenMaps: ScreenMapStore? = null,
 ) {
     private var seq = 0
 
@@ -72,7 +76,16 @@ class Replayer(
             step.before.packageName?.let { if (snap.packageName != it) return diverged("the foreground app is not $it", seen) }
             val names = snap.elements.map { it.name.trim() }.toSet()
             val need = minOf(2, step.before.texts.size)
-            if (step.before.texts.count { it in names } < need) return diverged("the page before the action does not match", seen)
+            val anchorMatched = step.before.texts.count { it in names } >= need
+            val beforeGraph = if (!anchorMatched && screenMaps != null && snap.packageName != null) {
+                runCatching { screenMaps?.load(snap.packageName) }.getOrNull()
+            } else null
+            val graphMatched = beforeGraph != null && run {
+                val curId = ScreenRecognizer.identify(RouteAnchors.texts(snap).toSet(), beforeGraph.nodes())?.id
+                val expId = ScreenRecognizer.identify(step.before.texts.toSet(), beforeGraph.nodes())?.id
+                curId != null && curId == expId
+            }
+            if (!anchorMatched && !graphMatched) return diverged("the page before the action does not match", seen)
 
             val args = build(step, choice.slots) ?: return diverged("the slots in the arguments cannot be filled", seen)
             val target = step.target?.let { sel ->
@@ -117,10 +130,37 @@ class Replayer(
                 return diverged("the action failed" + error?.let { ": $it" }.orEmpty(), now, executed = exec.outcome != null || error !in NOT_EXECUTED, error = error)
             }
             val shown = fresh?.elements?.map { it.name.trim() }?.toSet().orEmpty()
-            val landed = exec.content["changed"] == JsonPrimitive(true) || exec.content["verification"] == JsonPrimitive("match") ||
+            var landed = exec.content["changed"] == JsonPrimitive(true) || exec.content["verification"] == JsonPrimitive("match") ||
                 (effective && verb in OPENS) ||
                 step.after.texts.any { it in shown }
-            if (!landed) return diverged("no expected change after the action", now, executed = true)
+            val afterGraph = if (screenMaps != null && fresh?.packageName != null && step.after.texts.isNotEmpty()) {
+                runCatching { screenMaps?.load(fresh.packageName) }.getOrNull()
+            } else null
+            val expectedAfterId = afterGraph?.let { ScreenRecognizer.identify(step.after.texts.toSet(), it.nodes())?.id }
+            var wrongScreen = if (expectedAfterId != null && fresh != null) {
+                val actualAfterId = ScreenRecognizer.identify(RouteAnchors.texts(fresh).toSet(), afterGraph.nodes())?.id
+                actualAfterId != null && actualAfterId != expectedAfterId
+            } else false
+
+            var finalNow = now
+            if (afterGraph != null && (!landed || wrongScreen)) {
+                // 页面过渡可能未完成：等待短暂沉降后重读校验一次（只读不重放动作）
+                delay(250)
+                val retrySnap = read()
+                if (retrySnap != null) {
+                    finalNow = if (retrySnap.protected) PROTECTED_SEEN else summary(retrySnap)
+                    val retryShown = retrySnap.elements.map { it.name.trim() }.toSet()
+                    landed = exec.content["changed"] == JsonPrimitive(true) || exec.content["verification"] == JsonPrimitive("match") ||
+                        (effective && verb in OPENS) ||
+                        step.after.texts.any { it in retryShown }
+                    if (expectedAfterId != null) {
+                        val retryActualId = ScreenRecognizer.identify(RouteAnchors.texts(retrySnap).toSet(), afterGraph.nodes())?.id
+                        wrongScreen = retryActualId != null && retryActualId != expectedAfterId
+                    }
+                }
+            }
+            if (wrongScreen) return diverged("landed on unexpected screen", finalNow, executed = true)
+            if (!landed) return diverged("no expected change after the action", finalNow, executed = true)
             event(i, true, describe(step, choice.slots))
         }
         return ReplayOutcome.Completed(total)

@@ -246,4 +246,38 @@
     </plurals>
     <string name="settings_show_task_cost">عرض تكلفة المهمة</string>
     <string name="settings_show_task_cost_sub">تقدير رسوم DeepSeek API للمهام الجديدة باليوان الصيني.</string>
+    <string name="settings_search_hint">ابحث في الإعدادات (مثل القفل، دون اتصال، الوكيل، المنفذ)</string>
+    <string name="settings_search_empty">لم يتم العثور على إعدادات مطابقة</string>
+    <string name="health_section_title">فحص جاهزية السيناريوهات</string>
+    <string name="health_ready">جاهز</string>
+    <string name="health_off">متوقف</string>
+    <string name="health_app_ops">تشغيل التطبيقات بالخلفية</string>
+    <string name="health_app_ops_ok">النموذج وإمكانية الوصول والمساعد جاهزون</string>
+    <string name="health_lock_schedule">الجدولة أثناء قفل الشاشة</string>
+    <string name="health_lock_schedule_ok">بيانات الفتح والمنبه الدقيق والبطارية جاهزة</string>
+    <string name="health_offline_voice">الصوت دون اتصال</string>
+    <string name="health_offline_voice_ok">SenseVoice وTTS المحلي جاهزان</string>
+    <string name="health_computer_mcp">اتصال MCP بالكمبيوتر</string>
+    <string name="health_computer_mcp_ok">خدمة MCP عبر الشبكة أو USB مفعلة</string>
+    <string name="health_computer_mcp_off">انقر لتفعيل MCP عبر الشبكة أو USB</string>
+    <string name="health_missing_model">إعداد النموذج الرئيسي</string>
+    <string name="health_missing_helper">تشغيل مساعد الهاتف</string>
+    <string name="health_missing_a11y">تشغيل إمكانية الوصول</string>
+    <string name="health_missing_android">يتطلب Android 12+</string>
+    <string name="health_missing_lock_switch">تفعيل الفتح أثناء القفل</string>
+    <string name="health_missing_lock_cred">حفظ رمز PIN أو كلمة المرور</string>
+    <string name="health_missing_lock_blocked">تم إيقاف الفتح · أعد حفظ الرمز</string>
+    <string name="health_missing_alarm">السماح بالمنبهات الدقيقة</string>
+    <string name="health_missing_battery">تعطيل قيود البطارية</string>
+    <string name="health_missing_notif">السماح بالإشعارات</string>
+    <string name="health_missing_asr">تنزيل التعرف دون اتصال</string>
+    <string name="health_missing_tts">تنزيل النطق دون اتصال</string>
+    <plurals name="health_missing_n">
+        <item quantity="zero">ناقص %1$d</item>
+        <item quantity="one">ناقص %1$d</item>
+        <item quantity="two">ناقص %1$d</item>
+        <item quantity="few">ناقص %1$d</item>
+        <item quantity="many">ناقص %1$d</item>
+        <item quantity="other">ناقص %1$d</item>
+    </plurals>
 </resources>

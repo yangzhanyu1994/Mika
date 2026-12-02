@@ -238,4 +238,34 @@
     </plurals>
     <string name="settings_show_task_cost">Show task cost</string>
     <string name="settings_show_task_cost_sub">Estimate DeepSeek API charges in Chinese yuan for new tasks.</string>
+    <string name="settings_search_hint">Search settings (e.g. lock screen, offline, proxy, port)</string>
+    <string name="settings_search_empty">No matching settings found</string>
+    <string name="health_section_title">Scenario health check</string>
+    <string name="health_ready">Ready</string>
+    <string name="health_off">Not on</string>
+    <plurals name="health_missing_n">
+        <item quantity="one">Missing %1$d</item>
+        <item quantity="other">Missing %1$d</item>
+    </plurals>
+    <string name="health_app_ops">Background App Ops</string>
+    <string name="health_app_ops_ok">Model, accessibility &amp; helper ready</string>
+    <string name="health_lock_schedule">Lock-screen schedule</string>
+    <string name="health_lock_schedule_ok">Unlock credential, alarm &amp; battery ready</string>
+    <string name="health_offline_voice">Offline voice</string>
+    <string name="health_offline_voice_ok">SenseVoice &amp; local TTS ready</string>
+    <string name="health_computer_mcp">Computer MCP</string>
+    <string name="health_computer_mcp_ok">Remote/USB MCP service enabled</string>
+    <string name="health_computer_mcp_off">Tap to enable network or USB MCP</string>
+    <string name="health_missing_model">Configure main model</string>
+    <string name="health_missing_helper">Start phone helper</string>
+    <string name="health_missing_a11y">Turn on accessibility</string>
+    <string name="health_missing_android">Requires Android 12+</string>
+    <string name="health_missing_lock_switch">Enable lock-screen unlock</string>
+    <string name="health_missing_lock_cred">Save PIN/password credential</string>
+    <string name="health_missing_lock_blocked">Unlock paused; re-save credential</string>
+    <string name="health_missing_alarm">Allow exact alarms</string>
+    <string name="health_missing_battery">Disable battery restrictions</string>
+    <string name="health_missing_notif">Allow notifications</string>
+    <string name="health_missing_asr">Download offline ASR</string>
+    <string name="health_missing_tts">Download offline TTS</string>
 </resources>

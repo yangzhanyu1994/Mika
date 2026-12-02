@@ -248,4 +248,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">Suara &amp; pembacaan</string>
+    <string name="voice_hub_sub">Paket suara offline, pengenalan suara, baca lantang, panggilan &amp; notifikasi</string>
+    <string name="voice_hub_asr_title">Pengenalan suara (ASR)</string>
+    <string name="voice_hub_tts_title">Baca lantang &amp; TTS</string>
+    <string name="voice_hub_calls_title">Asisten panggilan &amp; suara</string>
+    <string name="voice_hub_notif_title">Notifikasi &amp; jam hening</string>
+    <string name="voice_hub_notif_sub">Prioritas pop-up &amp; jam hening terjadwal</string>
+    <string name="voice_pack_title">Paket suara offline tanpa atur</string>
+    <string name="voice_pack_sub">SenseVoice di perangkat + TTS offline (~%1$d MB)</string>
+    <string name="voice_pack_ready">Suara offline siap</string>
+    <string name="voice_pack_ready_sub">SenseVoice dan %1$s TTS aktif dan berjalan tanpa internet</string>
+    <string name="voice_pack_tier_standard">Standar · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">Ringkas · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Disarankan Wi-Fi · dukung lanjut di latar belakang</string>
+    <string name="voice_pack_cellular_warn">Bukan Wi-Fi · akan memakai sekitar %1$d MB data seluler</string>
+    <string name="voice_pack_install">Pasang sekali ketuk (~%1$d MB)</string>
+    <string name="voice_pack_installing_asr">Mengunduh pengenalan suara: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">Mengunduh sintesis suara: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">Putar contoh</string>
+    <string name="voice_pack_or_other">Pilih layanan lain</string>
 </resources>

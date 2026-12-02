@@ -81,4 +81,16 @@ class ChatRowsTest {
         val done = Exchange("问", emptyList(), ExchangeStatus.Done("答", null), live = false, steers = listOf(withdrawn))
         assertEquals("u0", chatTargetKey(listOf(done), ChatTarget.Message(0, 0)))
     }
+
+    @Test
+    fun usedMemoryAlsoEmitsInlineMemoryRowKey() {
+        val done = Exchange(
+            "问", emptyList(), ExchangeStatus.Done("答", null), live = false, runId = "run",
+            usedMemory = listOf("mem-1", "mem-2"),
+        )
+        assertEquals(
+            listOf("u0", "s0", "r0", "m0"),
+            chatItemKeys(listOf(done), kept = null, phoneSetupNeeded = false, hasBlocked = false),
+        )
+    }
 }

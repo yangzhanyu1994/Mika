@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">拡大</string>
     <string name="memory_graph_zoom_out">縮小</string>
     <string name="memory_kind_all">すべて</string>
+    <string name="memory_inline_used_n">%1$d 件の記憶を参照</string>
+    <string name="memory_inline_pending_n">%1$d 件の確認待ち</string>
+    <string name="memory_inline_new_n">%1$d 件を更新</string>
+    <string name="memory_inline_skills_n">スキル %1$d 件</string>
+    <string name="memory_inline_used_header">この応答で参照した記憶</string>
+    <string name="memory_inline_forget">忘れる</string>
+    <string name="memory_inline_edit_title">記憶を編集</string>
+    <string name="memory_inline_save">保存</string>
 </resources>

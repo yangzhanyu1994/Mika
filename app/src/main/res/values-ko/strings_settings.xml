@@ -221,4 +221,33 @@
     </plurals>
     <string name="settings_show_task_cost">작업 비용 표시</string>
     <string name="settings_show_task_cost_sub">새 작업의 DeepSeek API 비용을 위안화로 추정합니다.</string>
+    <string name="settings_search_hint">설정 검색 (예: 잠금화면, 오프라인, 프록시, 포트)</string>
+    <string name="settings_search_empty">일치하는 설정이 없습니다</string>
+    <string name="health_section_title">시나리오 상태 점검</string>
+    <string name="health_ready">사용 가능</string>
+    <string name="health_off">꺼짐</string>
+    <string name="health_app_ops">백그라운드 앱 제어</string>
+    <string name="health_app_ops_ok">모델, 접근성 및 도우미 준비됨</string>
+    <string name="health_lock_schedule">잠금 화면 예약 실행</string>
+    <string name="health_lock_schedule_ok">잠금 해제 자격 증명, 정확한 알람 및 배터리 준비됨</string>
+    <string name="health_offline_voice">오프라인 음성</string>
+    <string name="health_offline_voice_ok">SenseVoice 및 로컬 TTS 준비됨</string>
+    <string name="health_computer_mcp">컴퓨터 MCP 연결</string>
+    <string name="health_computer_mcp_ok">원격/USB MCP 서비스 사용 중</string>
+    <string name="health_computer_mcp_off">탭하여 네트워크 또는 USB MCP 활성화</string>
+    <string name="health_missing_model">기본 모델 구성</string>
+    <string name="health_missing_helper">휴대폰 도우미 시작</string>
+    <string name="health_missing_a11y">접근성 켜기</string>
+    <string name="health_missing_android">Android 12 이상 필요</string>
+    <string name="health_missing_lock_switch">잠금 화면 해제 켜기</string>
+    <string name="health_missing_lock_cred">PIN/비밀번호 자격 증명 저장</string>
+    <string name="health_missing_lock_blocked">잠금 해제 일시 중지 · 다시 저장</string>
+    <string name="health_missing_alarm">정확한 알람 허용</string>
+    <string name="health_missing_battery">배터리 최적화 제외 허용</string>
+    <string name="health_missing_notif">알림 허용</string>
+    <string name="health_missing_asr">오프라인 음성 인식 다운로드</string>
+    <string name="health_missing_tts">오프라인 TTS 다운로드</string>
+    <plurals name="health_missing_n">
+        <item quantity="other">%1$d개 누락</item>
+    </plurals>
 </resources>

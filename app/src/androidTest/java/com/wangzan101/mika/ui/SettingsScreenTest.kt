@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wangzan101.mika.capsule.CapsuleMode
 import com.wangzan101.mika.core.agent.SpeedFlags
@@ -50,6 +51,8 @@ class SettingsScreenTest {
         mainModel: String? = "DeepSeek",
         onProblem: (Problem) -> Unit = {},
         opened: MutableList<String> = mutableListOf(),
+        scenarios: List<ScenarioHealth> = emptyList(),
+        searchEntries: List<SettingsSearchEntry> = emptyList(),
     ) {
         compose.setContent {
             SettingsContent(
@@ -59,7 +62,9 @@ class SettingsScreenTest {
                 capsuleMode = CapsuleMode.DuringTasks, onOpenCapsule = { opened += "capsule" }, onOpenNotifications = { opened += "notifications" },
                 onOpenLanguage = { opened += "language" }, onOpenAppAccess = { opened += "access" },
                 onOpenMemory = { opened += "memory" }, onOpenAdvanced = { opened += "advanced" },
-                onOpenCalls = { opened += "calls" }, onOpenRecommendations = { opened += "recommendations" },
+                onOpenCalls = { opened += "calls" }, onOpenVoiceHub = { opened += "voiceHub" },
+                onOpenRecommendations = { opened += "recommendations" },
+                scenarios = scenarios, searchEntries = searchEntries,
                 versionName = "0.1.0", onOpenAbout = { opened += "about" },
             )
         }
@@ -87,11 +92,54 @@ class SettingsScreenTest {
     fun homeRowsOpenTheirPages() {
         val opened = mutableListOf<String>()
         home(opened = opened)
-        for (t in listOf("模型用量", "来电助理", "应用连接", "辅助功能", "通知设置", "应用权限", "悬浮窗口", "执行方式", "语言外观", "首页推荐", "记忆管理与知识图谱", "网络诊断", "关于应用")) {
+        for (t in listOf("模型用量", "语音与播报", "应用连接", "辅助功能", "通知设置", "应用权限", "悬浮窗口", "执行方式", "语言外观", "首页推荐", "记忆管理与知识图谱", "网络诊断", "关于应用")) {
             scrollTo(t)
             compose.onNodeWithText(t).performClick()
         }
-        assertEquals(listOf("models", "calls", "wechat", "phone", "notifications", "access", "capsule", "work", "language", "recommendations", "memory", "advanced", "about"), opened)
+        assertEquals(listOf("models", "voiceHub", "wechat", "phone", "notifications", "access", "capsule", "work", "language", "recommendations", "memory", "advanced", "about"), opened)
+    }
+
+    @Test
+    fun searchFiltersAndNavigatesToTarget() {
+        val opened = mutableListOf<String>()
+        val entries = listOf(
+            SettingsSearchEntry("work", "执行方式", "自主模式与锁屏", "使用偏好", listOf("锁屏"), com.wangzan101.mika.ui.theme.MikaIcons.Sliders) {
+                opened += "work"
+            },
+            SettingsSearchEntry("proxy", "网络代理", "代理地址", "高级", listOf("代理"), com.wangzan101.mika.ui.theme.MikaIcons.Link) {
+                opened += "proxy"
+            },
+        )
+        home(opened = opened, searchEntries = entries)
+        compose.onNodeWithTag("settings-search").performTextInput("锁屏")
+        compose.onNodeWithTag("settings-search-results").assertIsDisplayed()
+        compose.onNodeWithText("执行方式").performClick()
+        assertEquals(listOf("work"), opened)
+    }
+
+    @Test
+    fun scenarioHealthGridShowsCards() {
+        val scenarios = evaluateScenarioHealth(
+            HealthCheckInput(
+                sdkInt = 35,
+                hasMainModel = true,
+                builtinShell = BuiltinShellStatus.Running,
+                accessibility = AccessibilityState.On,
+                notificationsAllowed = true,
+                lockScreenLocalEnabled = false,
+                lockScreenCredentialConfigured = false,
+                lockScreenAttemptBlocked = false,
+                exactAlarmAllowed = true,
+                ignoringBatteryOptimizations = true,
+                localSpeechReady = false,
+                localTtsReady = false,
+                mcpEnabled = false,
+            ),
+        )
+        home(scenarios = scenarios)
+        compose.onNodeWithTag("settings-health-grid").assertIsDisplayed()
+        compose.onNodeWithText("后台代操作 App").assertIsDisplayed()
+        compose.onNodeWithText("锁屏定时执行").assertIsDisplayed()
     }
 
     /** 高级与其他集中放连接、维护和工程入口,各行仍打开原来的子页。 */

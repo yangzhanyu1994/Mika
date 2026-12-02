@@ -248,4 +248,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">음성 및 읽기</string>
+    <string name="voice_hub_sub">오프라인 음성 팩, 음성 인식, 읽어주기, 통화 및 알림</string>
+    <string name="voice_hub_asr_title">음성 인식 (ASR)</string>
+    <string name="voice_hub_tts_title">읽어주기 및 TTS</string>
+    <string name="voice_hub_calls_title">통화 도우미 및 음성 통화</string>
+    <string name="voice_hub_notif_title">알림 및 방해 금지 시간</string>
+    <string name="voice_hub_notif_sub">팝업 중요도 및 예약 방해 금지 시간</string>
+    <string name="voice_pack_title">무설정 오프라인 음성 팩</string>
+    <string name="voice_pack_sub">온디바이스 SenseVoice 인식 + 오프라인 TTS (약 %1$d MB)</string>
+    <string name="voice_pack_ready">오프라인 음성 준비 완료</string>
+    <string name="voice_pack_ready_sub">SenseVoice 인식과 %1$s TTS가 활성화되어 오프라인에서 작동합니다</string>
+    <string name="voice_pack_tier_standard">표준 · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">경량 · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Wi-Fi 권장 · 백그라운드 이어받기 지원</string>
+    <string name="voice_pack_cellular_warn">Wi-Fi 미연결 · 시작 시 모바일 데이터 약 %1$d MB 사용</string>
+    <string name="voice_pack_install">원탭 설치 (약 %1$d MB)</string>
+    <string name="voice_pack_installing_asr">음성 인식 다운로드 중: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">음성 합성 다운로드 중: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">샘플 재생</string>
+    <string name="voice_pack_or_other">다른 서비스 선택</string>
 </resources>

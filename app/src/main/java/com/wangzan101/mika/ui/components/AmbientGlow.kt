@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.wangzan101.mika.ui.theme.rememberMotionPaused
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -25,23 +26,25 @@ enum class AmbientMode { Idle, Thinking, Executing }
 
 /** Move the artwork itself so the existing glass contours drift as well as the overlay. */
 @Composable
-internal fun Modifier.liquidBackgroundMotion(reduceMotion: Boolean): Modifier {
-    val phase = if (reduceMotion) null else rememberInfiniteTransition(label = "glass-artwork").animateFloat(
+internal fun Modifier.liquidBackgroundMotion(reduceMotion: Boolean, active: Boolean = true): Modifier {
+    val paused = rememberMotionPaused(reduceMotion, visible = active)
+    val phase = if (paused) null else rememberInfiniteTransition(label = "glass-artwork").animateFloat(
         0f, 6.2831855f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "artwork-phase"
     )
     return graphicsLayer {
         val t = phase?.value ?: 0f
         scaleX = if (reduceMotion) 1f else 1.06f
         scaleY = if (reduceMotion) 1f else 1.06f
-        translationX = if (reduceMotion) 0f else sin(t) * size.width * 0.012f
-        translationY = if (reduceMotion) 0f else (cos(t) - 1f) * size.height * 0.012f
+        translationX = if (paused) 0f else sin(t) * size.width * 0.012f
+        translationY = if (paused) 0f else (cos(t) - 1f) * size.height * 0.012f
     }
 }
 
 /** Gentle motion pauses when reduced motion is enabled. */
 @Composable
-internal fun Modifier.ambientGlow(mode: AmbientMode, reduceMotion: Boolean): Modifier {
-    val phaseState = if (reduceMotion) null else
+internal fun Modifier.ambientGlow(mode: AmbientMode, reduceMotion: Boolean, active: Boolean = true): Modifier {
+    val paused = rememberMotionPaused(reduceMotion, visible = active)
+    val phaseState = if (paused) null else
         rememberInfiniteTransition(label = "ambient-glow").animateFloat(
             0f, 6.2831855f, infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart), label = "ambient-phase"
         )

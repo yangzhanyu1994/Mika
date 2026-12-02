@@ -230,8 +230,21 @@
 
 ---
 
+- [x] **1.1** ~ **1.5** 已实现 `ScreenNode`、`ScreenId`、`ScreenNodeCodec` 与 `ScreenNodeTest`
+- [x] **2.1** ~ **2.5** 已实现 `ScreenRecognizer` 与 `ScreenRecognizerTest`
+- [x] **3.1** ~ **3.5** 已实现 `ScreenMapBuilder`、`ScreenGraph` 与测试
+- [x] **4.1** ~ **4.5** 已实现 `ScreenGraph.path`、`commonPrefix` 与测试
+- [x] **5.1** ~ **5.5** 已实现 `ScreenMapRender` 与 `ScreenMapRenderTest`
+- [x] **6.1** ~ **6.5** 已实现 `ScreenMapStore`、`FileScreenMapStore`（含内存缓存）与 `FileScreenMapStoreTest`
+- [x] **7.1** ~ **7.5** 已实现 `Replayer` / `RouteReplay` / `AgentLoop` 屏图接入与 `ReplayerScreenMapTest`
+- [x] **8.1** ~ **8.5** 已实现进入 App 时随 `APP.md` 注入屏图与测试
+- [x] **9.1** ~ **9.5** 已实现 `RunLearning` 收尾重放长图与 `RunLearningScreenMapTest`
+- [x] **10.1** ~ **10.5** 已实现 `ScreenMapMergeGate` 与 `ScreenMapMergeGateTest`
+
+---
+
 ## 收尾
 
-- [ ] 全量回归：`./gradlew :core:test :app:testDebugUnitTest`（必要时 `:core:cliTest`）绿。
+- [x] 全量回归：`./gradlew :core:test :app:testDebugUnitTest`（必要时 `:core:cliTest`）绿。
 - [ ] 真机冒烟（发版前）：装一个带图的任务跑一遍，回看确认「进入 App 注入屏图 / 回放走图 / 收尾长图」三处生效；取证进 `evidence/`。
-- [ ] 中文提交历史已按任务分好；`openspec/changes/feat-screen-map/` 下 proposal/design/tasks 三份齐备。
+- [x] 中文提交历史已按任务分好；`openspec/changes/feat-screen-map/` 下 proposal/design/tasks 三份齐备。

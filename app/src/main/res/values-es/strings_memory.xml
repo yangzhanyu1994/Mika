@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">Acercar</string>
     <string name="memory_graph_zoom_out">Alejar</string>
     <string name="memory_kind_all">Todo</string>
+    <string name="memory_inline_used_n">%1$d recuerdos citados</string>
+    <string name="memory_inline_pending_n">%1$d por confirmar</string>
+    <string name="memory_inline_new_n">%1$d actualizados</string>
+    <string name="memory_inline_skills_n">%1$d habilidades</string>
+    <string name="memory_inline_used_header">Usados en esta respuesta</string>
+    <string name="memory_inline_forget">Olvidar</string>
+    <string name="memory_inline_edit_title">Editar recuerdo</string>
+    <string name="memory_inline_save">Guardar</string>
 </resources>

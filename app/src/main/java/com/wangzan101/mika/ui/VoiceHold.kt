@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -101,9 +102,16 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
 import com.wangzan101.mika.voice.HoldToTalk
+import com.wangzan101.mika.voice.LocalSpeechModels
+import com.wangzan101.mika.voice.LocalTtsModels
+import com.wangzan101.mika.voice.OfflineVoicePackManager
+import com.wangzan101.mika.voice.OfflineVoicePackState
+import com.wangzan101.mika.voice.OfflineVoicePackTier
 import com.wangzan101.mika.voice.SpeechEngineSpec
 import com.wangzan101.mika.voice.SpeechFailure
 import com.wangzan101.mika.voice.VoiceSource
+import com.wangzan101.mika.voice.isOnWifi
+import com.wangzan101.mika.voice.totalApproxSizeMb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -737,6 +745,12 @@ internal fun VoiceSheetHost(vh: VoiceHold, onPickSpeech: () -> Unit) {
             }
         }
     }
+    val app = context.applicationContext as? com.wangzan101.mika.MikaApp
+    val showQuickOfflinePack = sheet is VoiceSheet.Unavailable &&
+        sheet.why != SpeechEngineSpec.Why.Off &&
+        app != null
+    val packState by OfflineVoicePackManager.state.collectAsState()
+    val sampleText = stringResource(R.string.voice_sample_text)
     ModalBottomSheet(
         onDismissRequest = { vh.sheet = null },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -746,9 +760,78 @@ internal fun VoiceSheetHost(vh: VoiceHold, onPickSpeech: () -> Unit) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 18.dp).testTag("voice-sheet")) {
             Text(title, style = MikaType.Title, color = c.ink)
             Text(body, Modifier.padding(top = 8.dp), style = SheetBody, color = c.ink2)
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MikaButton(stringResource(R.string.ok_got_it), { vh.sheet = null }, Modifier.weight(1f), kind = ButtonKind.Tonal, size = ButtonSize.Medium)
-                MikaButton(action, { vh.sheet = null; go() }, Modifier.weight(1f), size = ButtonSize.Medium)
+            if (showQuickOfflinePack && app != null) {
+                val tier = OfflineVoicePackTier.Standard
+                val speechReady = LocalSpeechModels.isReady(app)
+                val ttsReady = LocalTtsModels.isReady(app, tier.ttsModel)
+                val pendingMb = totalApproxSizeMb(tier, speechReady, ttsReady)
+                val onWifi = remember(app, packState) { isOnWifi(app) }
+                val downloading = packState as? OfflineVoicePackState.Downloading
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (pendingMb > 0) {
+                        Text(
+                            if (onWifi) stringResource(R.string.voice_pack_wifi_hint)
+                            else stringResource(R.string.voice_pack_cellular_warn, pendingMb),
+                            style = HintText,
+                            color = if (onWifi) c.ink3 else c.warn,
+                        )
+                    }
+                    if (downloading != null) {
+                        val d = downloading.detail
+                        val pct = if (d.totalBytes > 0L) ((d.downloadedBytes * 100L) / d.totalBytes).toInt().coerceIn(0, 100) else 0
+                        val progress = if (d.totalBytes > 0L) (d.downloadedBytes.toFloat() / d.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                        Text(
+                            stringResource(
+                                if (downloading.stage == OfflineVoicePackState.Stage.Asr) R.string.voice_pack_installing_asr
+                                else R.string.voice_pack_installing_tts,
+                                d.fileName,
+                                pct,
+                            ),
+                            style = HintText,
+                            color = c.ink2,
+                        )
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    } else if (packState is OfflineVoicePackState.Error) {
+                        Text((packState as OfflineVoicePackState.Error).message, style = HintText, color = c.bad)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (downloading != null) {
+                            MikaButton(
+                                stringResource(R.string.cancel),
+                                { OfflineVoicePackManager.cancel() },
+                                Modifier.weight(1f),
+                                kind = ButtonKind.Tonal,
+                                size = ButtonSize.Medium,
+                            )
+                        } else {
+                            MikaButton(
+                                stringResource(R.string.voice_pack_or_other),
+                                { vh.sheet = null; go() },
+                                Modifier.weight(1f),
+                                kind = ButtonKind.Tonal,
+                                size = ButtonSize.Medium,
+                            )
+                            MikaButton(
+                                stringResource(R.string.voice_pack_install, pendingMb.coerceAtLeast(1)),
+                                {
+                                    OfflineVoicePackManager.startInstall(app, tier, previewSampleText = sampleText) {
+                                        vh.sheet = null
+                                    }
+                                },
+                                Modifier.weight(1f).testTag("voice-sheet-quick-pack"),
+                                size = ButtonSize.Medium,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MikaButton(stringResource(R.string.ok_got_it), { vh.sheet = null }, Modifier.weight(1f), kind = ButtonKind.Tonal, size = ButtonSize.Medium)
+                    MikaButton(action, { vh.sheet = null; go() }, Modifier.weight(1f), size = ButtonSize.Medium)
+                }
             }
         }
     }

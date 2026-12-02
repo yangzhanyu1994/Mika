@@ -237,4 +237,34 @@
     </plurals>
     <string name="settings_show_task_cost">نمایش هزینه کار</string>
     <string name="settings_show_task_cost_sub">تخمین هزینه API DeepSeek به یوان چین برای کارهای جدید.</string>
+    <string name="settings_search_hint">جستجو در تنظیمات (مثلاً قفل صفحه، آفلاین، پروکسی)</string>
+    <string name="settings_search_empty">تنظیم مطابقی پیدا نشد</string>
+    <string name="health_section_title">بررسی سلامت سناریوها</string>
+    <string name="health_ready">آماده</string>
+    <string name="health_off">خاموش</string>
+    <string name="health_app_ops">کنترل برنامه در پس‌زمینه</string>
+    <string name="health_app_ops_ok">مدل، دسترسی‌پذیری و دستیار آماده است</string>
+    <string name="health_lock_schedule">زمان‌بندی در صفحه قفل</string>
+    <string name="health_lock_schedule_ok">اطلاعات قفل‌گشایی، زنگ دقیق و باتری آماده است</string>
+    <string name="health_offline_voice">صدای آفلاین</string>
+    <string name="health_offline_voice_ok">SenseVoice و TTS محلی آماده است</string>
+    <string name="health_computer_mcp">MCP رایانه</string>
+    <string name="health_computer_mcp_ok">سرویس MCP شبکه یا USB فعال است</string>
+    <string name="health_computer_mcp_off">برای فعال‌سازی MCP شبکه یا USB ضربه بزنید</string>
+    <string name="health_missing_model">پیکربندی مدل اصلی</string>
+    <string name="health_missing_helper">راه‌اندازی دستیار گوشی</string>
+    <string name="health_missing_a11y">روشن کردن دسترسی‌پذیری</string>
+    <string name="health_missing_android">نیازمند Android 12+</string>
+    <string name="health_missing_lock_switch">فعال‌سازی باز کردن صفحه قفل</string>
+    <string name="health_missing_lock_cred">ذخیره PIN یا رمز عبور</string>
+    <string name="health_missing_lock_blocked">بازگشایی متوقف شده · دوباره ذخیره کنید</string>
+    <string name="health_missing_alarm">اجازه زنگ‌های دقیق</string>
+    <string name="health_missing_battery">لغو محدودیت‌های باتری</string>
+    <string name="health_missing_notif">اجازه اعلان‌ها</string>
+    <string name="health_missing_asr">دانلود تشخیص گفتار آفلاین</string>
+    <string name="health_missing_tts">دانلود روخوانی آفلاین</string>
+    <plurals name="health_missing_n">
+        <item quantity="one">کمبود %1$d مورد</item>
+        <item quantity="other">کمبود %1$d مورد</item>
+    </plurals>
 </resources>

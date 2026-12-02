@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">Zoom in</string>
     <string name="memory_graph_zoom_out">Zoom out</string>
     <string name="memory_kind_all">All</string>
+    <string name="memory_inline_used_n">Referenced %1$d memories</string>
+    <string name="memory_inline_pending_n">%1$d to confirm</string>
+    <string name="memory_inline_new_n">%1$d updated</string>
+    <string name="memory_inline_skills_n">%1$d skills</string>
+    <string name="memory_inline_used_header">Referenced in this reply</string>
+    <string name="memory_inline_forget">Forget</string>
+    <string name="memory_inline_edit_title">Edit memory</string>
+    <string name="memory_inline_save">Save</string>
 </resources>

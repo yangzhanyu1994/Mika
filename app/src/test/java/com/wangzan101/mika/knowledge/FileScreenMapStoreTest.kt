@@ -52,4 +52,23 @@ class FileScreenMapStoreTest {
         store.save("com.b", ScreenGraph("com.b", emptyMap()))
         assertEquals(setOf("com.a", "com.b"), store.apps().toSet())
     }
+
+    @Test fun memoryCacheHitsAndInvalidatesOnExternalChange() {
+        val store = FileScreenMapStore(tmp.root)
+        val first = graph("A", "B")
+        store.save("com.example.app", first)
+        val loaded1 = store.load("com.example.app")
+        val loaded2 = store.load("com.example.app")
+        assertTrue(loaded1 === loaded2)
+
+        // 外部覆盖磁盘文件为不同大小的新图，应自动失效重读
+        val f = File(tmp.root, "knowledge/apps/com.example.app/screens.json")
+        f.writeText(com.wangzan101.mika.core.screenmap.ScreenGraphCodec.encode(graph("C")))
+        val reloaded = store.load("com.example.app")
+        assertEquals(setOf("C"), reloaded?.nodes?.keys)
+
+        // 损坏后返回 null 并清除旧缓存
+        f.writeText("corrupted")
+        assertNull(store.load("com.example.app"))
+    }
 }

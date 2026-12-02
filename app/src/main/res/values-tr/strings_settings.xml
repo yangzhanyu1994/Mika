@@ -214,4 +214,33 @@
     </plurals>
     <string name="settings_show_task_cost">Görev maliyetini göster</string>
     <string name="settings_show_task_cost_sub">Yeni görevler için DeepSeek API ücretlerini Çin yuanı cinsinden tahmin edin.</string>
+    <string name="settings_search_hint">Ayarları ara (kilit ekranı, çevrimdışı, proxy, port)</string>
+    <string name="settings_search_empty">Eşleşen ayar bulunamadı</string>
+    <string name="health_section_title">Senaryo sağlık kontrolü</string>
+    <string name="health_ready">Hazır</string>
+    <string name="health_off">Kapalı</string>
+    <string name="health_app_ops">Arka plan uygulama kontrolü</string>
+    <string name="health_app_ops_ok">Model, erişilebilirlik ve yardımcı hazır</string>
+    <string name="health_lock_schedule">Kilitli ekran zamanlaması</string>
+    <string name="health_lock_schedule_ok">Kilit açma, tam alarm ve pil hazır</string>
+    <string name="health_offline_voice">Çevrimdışı ses</string>
+    <string name="health_offline_voice_ok">SenseVoice ve yerel TTS hazır</string>
+    <string name="health_computer_mcp">Bilgisayar MCP</string>
+    <string name="health_computer_mcp_ok">Ağ veya USB MCP hizmeti açık</string>
+    <string name="health_computer_mcp_off">Ağ veya USB MCP için dokunun</string>
+    <string name="health_missing_model">Ana modeli yapılandır</string>
+    <string name="health_missing_helper">Telefon yardımcısını başlat</string>
+    <string name="health_missing_a11y">Erişilebilirliği aç</string>
+    <string name="health_missing_android">Android 12+ gerektirir</string>
+    <string name="health_missing_lock_switch">Kilit açmayı etkinleştir</string>
+    <string name="health_missing_lock_cred">PIN veya parola kaydet</string>
+    <string name="health_missing_lock_blocked">Kilit açma duraklatıldı; tekrar kaydet</string>
+    <string name="health_missing_alarm">Tam alarmlara izin ver</string>
+    <string name="health_missing_battery">Pil kısıtlamalarını kaldır</string>
+    <string name="health_missing_notif">Bildirimlere izin ver</string>
+    <string name="health_missing_asr">Çevrimdışı ASR indir</string>
+    <string name="health_missing_tts">Çevrimdışı TTS indir</string>
+    <plurals name="health_missing_n">
+        <item quantity="other">%1$d eksik</item>
+    </plurals>
 </resources>

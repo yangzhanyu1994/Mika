@@ -254,4 +254,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">صدا و خواندن</string>
+    <string name="voice_hub_sub">بسته صوتی آفلاین، تشخیص گفتار، روخوانی، تماس‌ها و هشدارها</string>
+    <string name="voice_hub_asr_title">تشخیص گفتار (ASR)</string>
+    <string name="voice_hub_tts_title">روخوانی و TTS</string>
+    <string name="voice_hub_calls_title">دستیار تماس و تماس صوتی</string>
+    <string name="voice_hub_notif_title">اعلان‌ها و ساعات سکوت</string>
+    <string name="voice_hub_notif_sub">اولویت اعلان و ساعات سکوت زمان‌بندی‌شده</string>
+    <string name="voice_pack_title">بسته صوتی آفلاین بدون تنظیم</string>
+    <string name="voice_pack_sub">تشخیص SenseVoice روی دستگاه + TTS آفلاین (حدود %1$d MB)</string>
+    <string name="voice_pack_ready">صدای آفلاین آماده است</string>
+    <string name="voice_pack_ready_sub">SenseVoice و TTS %1$s فعال هستند و آفلاین کار می‌کنند</string>
+    <string name="voice_pack_tier_standard">استاندارد · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">فشرده · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Wi-Fi توصیه می‌شود · ادامه دانلود در پس‌زمینه</string>
+    <string name="voice_pack_cellular_warn">به Wi-Fi متصل نیستید · حدود %1$d MB داده مصرف می‌شود</string>
+    <string name="voice_pack_install">نصب با یک ضربه (حدود %1$d MB)</string>
+    <string name="voice_pack_installing_asr">در حال دانلود تشخیص گفتار: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">در حال دانلود تولید گفتار: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">پخش نمونه</string>
+    <string name="voice_pack_or_other">انتخاب سرویس دیگر</string>
 </resources>
