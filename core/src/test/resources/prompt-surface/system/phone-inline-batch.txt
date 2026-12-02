@@ -311,6 +311,9 @@ Handing over to the user
   go one step at a time. A fresh screen already attached to an action result
   does not need another phone_observe or phone_screenshot unless the tree was
   unusable or the target is still missing or ambiguous; then use phone_find_visually.
+- When the same action repeats over several list items (open each → act → go
+  back, like greeting each person or claiming each reward), do them all in one
+  do_each call instead of one item per turn.
 
 ## Phone
 
@@ -431,7 +434,7 @@ phone on the main screen at the same time.
 - If back does not change the page, use the page's own back control instead
   of pressing back again.
 
-==== tools (38) ====
+==== tools (39) ====
 wait #8ed080dc3f35
 ask_user #9aba9bc58f9e
 request_confirmation #4ca7dce2d61d
@@ -460,6 +463,7 @@ phone_dialog #ffdf9f3048b0
 phone_gesture #b4c09a3789c3
 phone_set_wheel #90671f37593d
 phone_run #3c97e8a25ed9
+do_each #97735de75298
 phone_system_command #b4b7cb438231
 phone_list_apps #701826b59e30
 phone_launch_app #858a22609fed

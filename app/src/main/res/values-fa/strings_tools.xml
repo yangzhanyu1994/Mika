@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">زمان فعلی</string>
     <string name="tool_read_calendar_today">برنامه امروز</string>
     <string name="tool_read_weather">آب‌وهوا</string>
+    <string name="tool_phone_data_read">خواندن داده‌های گوشی</string>
+    <string name="tool_phone_data_write">تغییر داده‌های گوشی</string>
+    <string name="tool_sms_send">ارسال پیامک</string>
 </resources>

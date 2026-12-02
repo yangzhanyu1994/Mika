@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">현재 시각</string>
     <string name="tool_read_calendar_today">오늘 일정</string>
     <string name="tool_read_weather">날씨</string>
+    <string name="tool_phone_data_read">휴대폰 데이터 읽기</string>
+    <string name="tool_phone_data_write">휴대폰 데이터 변경</string>
+    <string name="tool_sms_send">문자 보내기</string>
 </resources>

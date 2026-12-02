@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.wangzan101.mika.core.cap.phone.GesturePacing
 import com.wangzan101.mika.core.cap.phone.TypingPacing
+import com.wangzan101.mika.core.tool.StepTimer
 import com.wangzan101.mika.core.uistate.ActionResult
 import com.wangzan101.mika.media.ShareableFile
 import com.wangzan101.mika.core.uistate.APP_IN_USE_BY_OTHER_TASK
@@ -182,10 +183,11 @@ class AndroidScreen(
 
     // ---------- 读屏 ----------
 
-    override suspend fun snapshot(): ScreenSnapshot = capture(register = true)
+    // 读屏耗时记进这一步的计时（见 StepTimer；等界面里的不另记）
+    override suspend fun snapshot(): ScreenSnapshot = StepTimer.measure(StepTimer.Part.Read) { capture(register = true) }
 
     // 不进编号登记表:模型手里最新的 ref 仍然有效
-    override suspend fun peek(): ScreenSnapshot = capture(register = false)
+    override suspend fun peek(): ScreenSnapshot = StepTimer.measure(StepTimer.Part.Read) { capture(register = false) }
 
     /** Device-local SMS verification needs the exact IDs, including IDs on labelled buttons. */
     internal suspend fun smsSnapshot(register: Boolean): ScreenSnapshot =
@@ -247,9 +249,11 @@ class AndroidScreen(
     }.distinctUntilChanged { a, b -> a.packageName == b.packageName && a.userId == b.userId }
 
     override suspend fun screenshotPng(): ByteArray? = withContext(Dispatchers.IO) {
-        // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
-        if (!frameServable() || frameBlack() == true) return@withContext null
-        display.current?.latestFramePng()
+        StepTimer.measure(StepTimer.Part.Shot) {
+            // 黑图没有可用画面信息,也不能凭它区分安全窗口和合成失败;不要交给模型或 OCR。
+            if (!frameServable() || frameBlack() == true) return@measure null
+            display.current?.latestFramePng()
+        }
     }
 
     /** 最近一次启动开始的单调时钟时刻（纳秒），与虚拟屏生产者的帧时间戳比较。 */
@@ -281,9 +285,11 @@ class AndroidScreen(
      * (规则见 [StillFrameRead])。局部在动(动图头像、光标)不影响字的位置,照用,不再整个丢掉。
      */
     override suspend fun readVisibleText(): List<VisibleTextLine>? = withContext(Dispatchers.IO) {
-        if (!hasDisplay || !frameServable() || frameBlack() == true) return@withContext null
-        StillFrameRead.read(SystemClock::uptimeMillis, { delay(it) }, ::frameSignature) {
-            display.current?.latestFrameBitmap()?.let { PhoneOcr.read(it) }
+        StepTimer.measure(StepTimer.Part.Ocr) {
+            if (!hasDisplay || !frameServable() || frameBlack() == true) return@measure null
+            StillFrameRead.read(SystemClock::uptimeMillis, { delay(it) }, ::frameSignature) {
+                display.current?.latestFrameBitmap()?.let { PhoneOcr.read(it) }
+            }
         }
     }
 
@@ -723,7 +729,7 @@ class AndroidScreen(
         val textsBefore = read().texts.toSet()
         // 像人一样一段一段打出来(见 TypingPacing);密码框、要粘贴才收得到的网页框照旧一次写入。
         // 写不进、框不接受半截字时停下,下面照旧整段写入并读回核对
-        typing(field.packageName?.toString()).forField(web, field.isPassword).leadIn(io, text)
+        StepTimer.typing { typing(field.packageName?.toString()).forField(web, field.isPassword).leadIn(io, text) }
         var frozen = false
         val verification = typeAndVerify(
             io, text, TYPE_ATTEMPTS,
@@ -1717,7 +1723,7 @@ class AndroidScreen(
         val w = armSpillWatch()
         val changed = withEventClock { clock ->
             clock.mark()
-            if (action()) {
+            if (StepTimer.measure(StepTimer.Part.Gesture) { action() }) {
                 val retry: (suspend () -> Boolean)? = if (backup != null) {
                     {
                         if (!handedOver() && ScreenReader.topPackage(windows()) == beforePkg && imeBounds() == beforeIme) {
@@ -2106,7 +2112,7 @@ class AndroidScreen(
         beforeTree: Long,
         beforeFrame: IntArray?,
         fallback: (suspend () -> Boolean)? = null,
-    ): Boolean =
+    ): Boolean = StepTimer.settle {
         ChangeWait.awaitStableChange(
             now = SystemClock::uptimeMillis,
             sleep = { delay(it) },
@@ -2116,6 +2122,7 @@ class AndroidScreen(
             beforeFrame = beforeFrame,
             fallback = fallback,
         )
+    }
 
     /** 前台不是目标 App、也不是它调起的系统页面或系统选择器时,返回当前前台包名及是否由目标 App 打开。 */
     private fun switchedTo(): AppSwitch.Switch? {
@@ -2515,15 +2522,16 @@ class AndroidScreen(
         fun quietForMs() = SystemClock.uptimeMillis() - last.get()
 
         /** 等到连续 [quietMs] 没有界面事件;[capMs] 内等到返回 true。 */
-        suspend fun awaitQuiet(quietMs: Long, capMs: Long): Boolean {
+        suspend fun awaitQuiet(quietMs: Long, capMs: Long): Boolean = StepTimer.settle {
             val deadline = SystemClock.uptimeMillis() + capMs.coerceAtLeast(0)
             while (true) {
                 val now = SystemClock.uptimeMillis()
                 val quietFor = now - last.get()
-                if (quietFor >= quietMs) return true
-                if (now >= deadline) return false
+                if (quietFor >= quietMs) return@settle true
+                if (now >= deadline) return@settle false
                 delay(min(quietMs - quietFor, deadline - now).coerceIn(10, 100))
             }
+            @Suppress("UNREACHABLE_CODE") false
         }
     }
 

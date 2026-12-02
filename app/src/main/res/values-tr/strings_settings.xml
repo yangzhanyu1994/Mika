@@ -54,10 +54,12 @@
     <string name="settings_keep_on_sub">Bir görev çalışırken ekran açık kalır (kullanmadığınızda yine de kararabilir), sonra normale döner</string>
     <string name="settings_mute">Kullanılan uygulamayı sessize al</string>
     <string name="settings_mute_sub">Mika\'nın kullandığı uygulamalar sessiz kalır; devraldığınızda ses geri gelir</string>
+    <string name="settings_animations_off">Çalışırken sistem animasyonlarını kapat</string>
+    <string name="settings_animations_off_summary">Ekranlar sistem animasyonlarını beklemeden geçer; görevler bitince ayarlarınız geri yüklenir</string>
     <string name="settings_pace">Çalışma hızı</string>
-    <string name="settings_pace_fast">Hızlı</string>
+    <string name="settings_pace_fast">Hızlı (varsayılan)</string>
     <string name="settings_pace_fast_detail">Adımlar arasında bekleme yok; metin bir seferde doldurulur</string>
-    <string name="settings_pace_standard">Standart (varsayılan)</string>
+    <string name="settings_pace_standard">Standart</string>
     <string name="settings_pace_standard_detail">İnsan gibi yazar ve adımlar arasında kısaca bekler; hızlı kullanımı engelleyen uygulamalarda daha yavaş</string>
     <string name="settings_pace_human">İnsan gibi</string>
     <string name="settings_pace_human_detail">Her uygulamada yavaş; devam etmeden önce her ekranı okur</string>

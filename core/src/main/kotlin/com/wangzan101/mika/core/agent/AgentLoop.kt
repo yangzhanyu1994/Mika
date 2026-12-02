@@ -23,6 +23,8 @@ import com.wangzan101.mika.core.access.AppAccessDenied
 import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.gate.ConfirmationGate
 import com.wangzan101.mika.core.gate.ConfirmationRequest
+import com.wangzan101.mika.core.knowledge.AppCandidates
+import com.wangzan101.mika.core.knowledge.AppKindLookup
 import com.wangzan101.mika.core.knowledge.ChannelAdvisor
 import com.wangzan101.mika.core.knowledge.ChannelFacts
 import com.wangzan101.mika.core.knowledge.KnowledgeEntry
@@ -137,6 +139,8 @@ class AgentLoop(
     sink: RunSink = RunSink.NONE,
     /** 已安装 App(包名, 显示名),只用于按任务文字挑参考资料;取不到时按空列表处理。 */
     private val installedApps: suspend () -> List<Pair<String, String>> = { emptyList() },
+    /** 问系统这台手机上负责某一类（计算器、日历……）的是哪个 App，开局给 App 候选用（见 [AppCandidates]）；为 null 时只按显示名找。 */
+    private val appKinds: AppKindLookup? = null,
     /** 最终回答交出前、按风险才请的独立核查(见 [AnswerReview]);为 null 时只做字面核对(产品路径必须给)。 */
     private val verifier: Verifier? = null,
     /** 付款的确认关卡；自主执行路径传 null，也不向模型提供 request_confirmation。 */
@@ -457,7 +461,16 @@ class AgentLoop(
     private suspend fun prepareHistory(opening: LoopOpening): LoopHistory {
         val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         val labels = installed.toMap()
+        openingMark("apps")
         val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
+        openingMark("knowledge")
+        // 话里可能指的已装 App：知识条目已给过包名的不重复给
+        val candidates = AppCandidates.resolve(opening.task, installed, appKinds,
+            covered = matched.flatMap { it.packages }.toSet(),
+            otherNames = matched.flatMap { listOf(it.display, it.name) + it.aliases }).also { c ->
+            if (c.isNotEmpty()) emit(RunEvent.State(now(), APP_CANDIDATES_STATE, c.joinToString(",") { it.pkg }))
+        }
+        openingMark("candidates")
         val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task, opening.memoryEntities) else null
         val start = ctx.start(
             opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
@@ -466,12 +479,13 @@ class AgentLoop(
             },
             memory = listOfNotNull(ProfileContext.render(profileSnapshot), opening.memoryMessage).takeIf { it.isNotEmpty() }?.joinToString("\n\n"),
             observed = observed,
-            channel = if (knowledge != null) channelLine(matched) else null,
+            channel = listOfNotNull(if (knowledge != null) channelLine(matched) else null, AppCandidates.line(candidates)).joinToString("\n").ifEmpty { null },
             knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
             skillsIndex = index,
             taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
         )
         val history = start.messages.toMutableList()
+        openingMark("context")
         // 带了「从通知里得来的」那一段:记一笔(只记长度)。给了就算,不看最后放没放得下
         observed?.let { emit(RunEvent.State(now(), ObservedContext.RUN_STATE, it.length.toString())) }
         start.knowledge.filter { it.trial }.forEach { emit(RunEvent.State(now(), "knowledge_trial_used", it.name)) }
@@ -510,7 +524,9 @@ class AgentLoop(
     }
 
     private suspend fun loop(raw: String, rawPrior: List<Turn>, inbox: RunInbox?): TaskState = coroutineScope {
+        openingMarks = mutableListOf("start" to now())
         val opening = prepareOpening(raw, rawPrior)
+        openingMark("opening")
         val task = opening.task
         val catalogJob = async {
             if (launchApps == null) null
@@ -527,6 +543,7 @@ class AgentLoop(
         val offer = ToolOffer()
         val allToolNames = offer.recordPromptVersion()
         offer.refresh()
+        openingMark("tools")
         val guards = OperationGuards(maxSteps)
         val recorder = ActionRecorder(sink, clock, saveScreen = { id, png -> sink.media(id, png) })
         val executor = ActionExecutor(tools, guards, confirmations, gate = ::awaitGate, recorder = recorder, offScreen = tools.offScreenGuard(), approvals = approvals,
@@ -621,6 +638,7 @@ class AgentLoop(
 
         suspend fun run(): TaskState {
             replayOpening()
+            openingMark("replay")
             for (step in 1..maxSteps) {
                 val end = runStep(step)
                 if (end != null) return end
@@ -770,6 +788,8 @@ class AgentLoop(
             offer.refresh()
             var asked = now()
             var repliedAtMs = 0L
+            // 开局耗时在第一次问模型前记：后续等手动接管的时间不算进开局
+            reportOpening()
             val canParallelIntent = step == 1 && provenance.origin == RunOrigin.Ui && intentGate != null &&
                 !intentAssessed && opening.screen?.words?.isEmpty() != true
             val (routed, parallelIntent) = coroutineScope {
@@ -1456,6 +1476,10 @@ class AgentLoop(
     companion object {
         const val STEER_MARKER = "<user_interjection>"
         const val DEFAULT_MAX_STEPS = 60
+        /** 开局各段耗时（毫秒）的运行事件名，见 [reportOpening]。 */
+        const val OPENING_STATE = "opening_ms"
+        /** 开局给了模型的 App 候选（包名，逗号分隔），见 [AppCandidates]。 */
+        const val APP_CANDIDATES_STATE = "app_candidates"
         /** 正常任务没有固定步数截止；显式步数预算只用于评测和指定上限的子任务。 */
         const val UNLIMITED_STEPS = Int.MAX_VALUE
         /** 核查期间界面上这一步的说明。 */
@@ -1474,6 +1498,17 @@ class AgentLoop(
     }
 
     private fun now() = clock()
+
+    // 开局各段的时刻：第一次问模型之前一次性记成 opening_ms（每段毫秒数），之后清空
+    internal var openingMarks = mutableListOf<Pair<String, Long>>()
+    internal fun openingMark(name: String) { if (openingMarks.isNotEmpty()) openingMarks += name to now() }
+    internal fun reportOpening() {
+        if (openingMarks.size < 2) return
+        openingMark("ask")
+        val detail = openingMarks.zipWithNext { (_, a), (name, b) -> "$name=${b - a}" }.joinToString(",")
+        openingMarks = mutableListOf()
+        emit(RunEvent.State(now(), OPENING_STATE, detail))
+    }
 
     private fun detail(s: String) = RunEvent.clip(Redactor.text(s))
 

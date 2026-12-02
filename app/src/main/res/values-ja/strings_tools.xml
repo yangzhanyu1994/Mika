@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">現在時刻</string>
     <string name="tool_read_calendar_today">今日の予定</string>
     <string name="tool_read_weather">天気</string>
+    <string name="tool_phone_data_read">スマホのデータを読む</string>
+    <string name="tool_phone_data_write">スマホのデータを変更</string>
+    <string name="tool_sms_send">SMS を送信</string>
 </resources>

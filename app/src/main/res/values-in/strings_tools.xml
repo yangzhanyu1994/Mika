@@ -81,4 +81,7 @@
     <string name="tool_read_local_time">Waktu saat ini</string>
     <string name="tool_read_calendar_today">Agenda hari ini</string>
     <string name="tool_read_weather">Cuaca</string>
+    <string name="tool_phone_data_read">Baca data ponsel</string>
+    <string name="tool_phone_data_write">Ubah data ponsel</string>
+    <string name="tool_sms_send">Kirim SMS</string>
 </resources>

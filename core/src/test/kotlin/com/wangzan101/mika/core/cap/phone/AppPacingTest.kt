@@ -133,5 +133,6 @@ class AppPacingTest {
         assertEquals(OperatingPace.FAST, OperatingPace.parse(" FAST "))
         assertEquals(null, OperatingPace.parse("quick"))
         assertEquals(null, OperatingPace.parse(null))
+        assertEquals(OperatingPace.FAST, OperatingPace.DEFAULT)
     }
 }
