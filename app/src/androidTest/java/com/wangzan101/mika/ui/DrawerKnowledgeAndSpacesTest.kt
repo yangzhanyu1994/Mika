@@ -35,7 +35,7 @@ class DrawerKnowledgeAndSpacesTest {
                 ChatDrawer(
                     Prerequisites.Check(emptyList()), DrawerSections(emptyList(), emptyList()), canSwitch = true,
                     onPlans = {}, onMemory = { calls += "memory" }, onKnowledgeGraph = { calls += "graph" },
-                    onOpenMiniApp = { calls += it }, onCreateMiniApp = { calls += "create" }, onOpen = {},
+                    onOpenMiniApp = { calls += it }, onCreateMiniApp = { calls += "create" }, onSettings = {}, onOpen = {},
                     miniAppEntries = { spaces },
                 )
             }
