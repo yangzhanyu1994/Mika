@@ -236,4 +236,36 @@
     </plurals>
     <string name="settings_show_task_cost">Показывать стоимость задачи</string>
     <string name="settings_show_task_cost_sub">Оценивает стоимость API DeepSeek в юанях для новых задач.</string>
+    <string name="settings_search_hint">Поиск настроек (блокировка, офлайн, прокси, порт)</string>
+    <string name="settings_search_empty">Подходящие настройки не найдены</string>
+    <string name="health_section_title">Проверка сценариев</string>
+    <string name="health_ready">Готово</string>
+    <string name="health_off">Выкл.</string>
+    <string name="health_app_ops">Работа с приложениями в фоне</string>
+    <string name="health_app_ops_ok">Модель, спец. возможности и помощник готовы</string>
+    <string name="health_lock_schedule">Задачи на заблокированном экране</string>
+    <string name="health_lock_schedule_ok">Пароль, точный будильник и батарея готовы</string>
+    <string name="health_offline_voice">Офлайн-голос</string>
+    <string name="health_offline_voice_ok">SenseVoice и локальный TTS готовы</string>
+    <string name="health_computer_mcp">MCP с компьютером</string>
+    <string name="health_computer_mcp_ok">Сетевой или USB MCP включён</string>
+    <string name="health_computer_mcp_off">Нажмите, чтобы включить сеть или USB MCP</string>
+    <string name="health_missing_model">Настроить основную модель</string>
+    <string name="health_missing_helper">Запустить помощник телефона</string>
+    <string name="health_missing_a11y">Включить спец. возможности</string>
+    <string name="health_missing_android">Требуется Android 12+</string>
+    <string name="health_missing_lock_switch">Включить разблокировку экрана</string>
+    <string name="health_missing_lock_cred">Сохранить PIN или пароль</string>
+    <string name="health_missing_lock_blocked">Разблокировка приостановлена; сохраните снова</string>
+    <string name="health_missing_alarm">Разрешить точные будильники</string>
+    <string name="health_missing_battery">Отключить ограничения батареи</string>
+    <string name="health_missing_notif">Разрешить уведомления</string>
+    <string name="health_missing_asr">Скачать офлайн ASR</string>
+    <string name="health_missing_tts">Скачать офлайн TTS</string>
+    <plurals name="health_missing_n">
+        <item quantity="one">Не хватает %1$d</item>
+        <item quantity="few">Не хватает %1$d</item>
+        <item quantity="many">Не хватает %1$d</item>
+        <item quantity="other">Не хватает %1$d</item>
+    </plurals>
 </resources>

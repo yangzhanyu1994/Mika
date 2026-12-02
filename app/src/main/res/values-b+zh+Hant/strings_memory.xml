@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">放大</string>
     <string name="memory_graph_zoom_out">縮小</string>
     <string name="memory_kind_all">全部</string>
+    <string name="memory_inline_used_n">參考了 %1$d 條記憶</string>
+    <string name="memory_inline_pending_n">新提取 %1$d 條待確認</string>
+    <string name="memory_inline_new_n">變更 %1$d 條記憶</string>
+    <string name="memory_inline_skills_n">技能 %1$d 項</string>
+    <string name="memory_inline_used_header">本輪參考的記憶</string>
+    <string name="memory_inline_forget">忘掉</string>
+    <string name="memory_inline_edit_title">修改記憶</string>
+    <string name="memory_inline_save">儲存</string>
 </resources>

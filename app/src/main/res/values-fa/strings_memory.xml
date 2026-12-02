@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">بزرگ‌نمایی</string>
     <string name="memory_graph_zoom_out">کوچک‌نمایی</string>
     <string name="memory_kind_all">همه</string>
+    <string name="memory_inline_used_n">ارجاع به %1$d حافظه</string>
+    <string name="memory_inline_pending_n">%1$d مورد در انتظار تأیید</string>
+    <string name="memory_inline_new_n">%1$d مورد به‌روز شد</string>
+    <string name="memory_inline_skills_n">%1$d مهارت</string>
+    <string name="memory_inline_used_header">موارد استفاده‌شده در این پاسخ</string>
+    <string name="memory_inline_forget">فراموش کن</string>
+    <string name="memory_inline_edit_title">ویرایش حافظه</string>
+    <string name="memory_inline_save">ذخیره</string>
 </resources>

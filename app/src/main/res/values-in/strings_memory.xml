@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">Perbesar</string>
     <string name="memory_graph_zoom_out">Perkecil</string>
     <string name="memory_kind_all">Semua</string>
+    <string name="memory_inline_used_n">Merujuk %1$d memori</string>
+    <string name="memory_inline_pending_n">%1$d perlu konfirmasi</string>
+    <string name="memory_inline_new_n">%1$d diperbarui</string>
+    <string name="memory_inline_skills_n">%1$d keahlian</string>
+    <string name="memory_inline_used_header">Dirujuk pada balasan ini</string>
+    <string name="memory_inline_forget">Lupakan</string>
+    <string name="memory_inline_edit_title">Ubah memori</string>
+    <string name="memory_inline_save">Simpan</string>
 </resources>

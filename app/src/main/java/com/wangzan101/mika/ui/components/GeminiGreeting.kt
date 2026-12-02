@@ -59,6 +59,7 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
+import com.wangzan101.mika.ui.theme.rememberMotionPaused
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
@@ -95,7 +96,8 @@ internal fun GeminiAuroraBackground(
         animationSpec = if (reduceMotion) snap() else tween(650),
         label = "aurora-bias",
     )
-    val phase = if (reduceMotion) 0.45f else {
+    val paused = rememberMotionPaused(reduceMotion, visible = visible)
+    val phase = if (paused) 0.45f else {
         rememberInfiniteTransition(label = "gemini-aurora").animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
@@ -108,7 +110,7 @@ internal fun GeminiAuroraBackground(
         animationSpec = if (reduceMotion) snap() else tween(450),
         label = "aurora-intensity",
     )
-    val shader = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val shader = if (!paused && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberAuroraShader()
     } else null
     val paint = remember { AndroidPaint() }
@@ -195,7 +197,8 @@ internal fun GeminiSparkleIcon(
     modifier: Modifier = Modifier,
     reduceMotion: Boolean = MikaTheme.reduceMotion,
 ) {
-    val scale = if (reduceMotion) 1f else {
+    val paused = rememberMotionPaused(reduceMotion)
+    val scale = if (paused) 1f else {
         rememberInfiniteTransition(label = "gemini-sparkle").animateFloat(
             initialValue = 0.94f,
             targetValue = 1.08f,
@@ -203,7 +206,7 @@ internal fun GeminiSparkleIcon(
             label = "sparkle-scale",
         ).value
     }
-    val tilt = if (reduceMotion) 0f else {
+    val tilt = if (paused) 0f else {
         rememberInfiniteTransition(label = "gemini-sparkle-rot").animateFloat(
             initialValue = -4f,
             targetValue = 6f,
@@ -252,7 +255,8 @@ internal fun GeminiThinkingIndicator(
     reduceMotion: Boolean = MikaTheme.reduceMotion,
 ) {
     val c = MikaTheme.colors
-    val sweep = if (reduceMotion) 0.5f else {
+    val paused = rememberMotionPaused(reduceMotion)
+    val sweep = if (paused) 0.5f else {
         rememberInfiniteTransition(label = "gemini-thinking-shimmer").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -260,9 +264,9 @@ internal fun GeminiThinkingIndicator(
             label = "thinking-sweep",
         ).value
     }
-    val baseColor = if (c.isDark) Color(0xFFB5C3DF) else Color(0xFF42506B)
+    val baseColor = if (c.isDark) Color(0xFFB5C3DF) else Color(0xFF2F3D57)
     val highlightColor = if (c.isDark) Color(0xFFFFFFFF) else GeminiBlue
-    val textBrush = if (reduceMotion) {
+    val textBrush = if (paused) {
         Brush.linearGradient(listOf(highlightColor, baseColor))
     } else {
         val center = sweep * 260f - 40f
@@ -302,7 +306,7 @@ internal fun GeminiGreetingContent(
         if (c.isDark) Brush.linearGradient(listOf(Color(0xFFF5F7FC), Color(0xFFDCE7FF), Color(0xFFC2B0FA)))
         else Brush.linearGradient(listOf(c.ink, Color(0xFF2857C5), Color(0xFF6B4AB8)))
     }
-    val pillBg = if (c.isDark) Color.White.copy(alpha = 0.06f) else c.surface.copy(alpha = 0.88f)
+    val pillBg = if (c.isDark) Color(0xFF1A1A1D).copy(alpha = 0.82f) else c.surface.copy(alpha = 0.94f)
     val pillBorder = if (c.isDark) Color.White.copy(alpha = 0.11f) else c.hair
 
     Column(
@@ -370,8 +374,10 @@ internal fun Modifier.geminiComposerGlow(
     reduceMotion: Boolean,
     isDark: Boolean,
     shape: Shape = MikaShapes.Composer,
+    glowActive: Boolean = true,
 ): Modifier {
     val active = focused || voiceActive
+    val paused = rememberMotionPaused(reduceMotion, visible = glowActive)
     val alpha by animateFloatAsState(
         targetValue = when {
             voiceActive -> if (isDark) 0.94f else 0.92f
@@ -381,7 +387,7 @@ internal fun Modifier.geminiComposerGlow(
         animationSpec = if (reduceMotion) snap() else tween(280),
         label = "composer-glow-alpha",
     )
-    val angle = if (reduceMotion) 0.5f else {
+    val angle = if (paused) 0.5f else {
         rememberInfiniteTransition(label = "composer-glow-rot").animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
@@ -543,7 +549,7 @@ private const val AURORA_AGSL = """
         float peak = max(sumLight.r, max(sumLight.g, sumLight.b));
         float3 jewelCol = sumLight / max(peak, 0.0001);
         float3 lightCol = mix(jewelCol, float3(0.76, 0.90, 1.0), clamp(sumCore * 0.20, 0.0, 0.24));
-        float lightA = clamp(peak * 0.72 + sumCore * 0.22, 0.0, 0.86);
+        float lightA = clamp(peak * 0.62 + sumCore * 0.18, 0.0, 0.72);
         float3 lightPremul = lightCol * lightA;
 
         float3 outRgb = mix(lightPremul, darkPremul, darkMode);

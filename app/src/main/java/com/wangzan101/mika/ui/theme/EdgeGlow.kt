@@ -26,9 +26,11 @@ internal fun Modifier.edgeGlow(
     highlight: Color,
     reducedMotion: Boolean,
     depth: Dp = 36.dp,
+    active: Boolean = true,
     intensity: () -> Float = { 1f },
 ): Modifier {
-    val phase = if (reducedMotion) null else {
+    val paused = rememberMotionPaused(reducedMotion, visible = active)
+    val phase = if (paused) null else {
         rememberInfiniteTransition(label = "edge glow").animateFloat(
             initialValue = 0f, targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(6_800, easing = LinearEasing)),

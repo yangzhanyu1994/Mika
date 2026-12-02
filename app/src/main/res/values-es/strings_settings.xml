@@ -231,4 +231,35 @@
     </plurals>
     <string name="settings_show_task_cost">Mostrar coste de la tarea</string>
     <string name="settings_show_task_cost_sub">Estima en yuanes el coste de la API de DeepSeek para tareas nuevas.</string>
+    <string name="settings_search_hint">Buscar ajustes (bloqueo, sin conexión, proxy, puerto)</string>
+    <string name="settings_search_empty">No se encontraron ajustes</string>
+    <string name="health_section_title">Chequeo de escenarios</string>
+    <string name="health_ready">Listo</string>
+    <string name="health_off">Apagado</string>
+    <string name="health_app_ops">Control de apps en segundo plano</string>
+    <string name="health_app_ops_ok">Modelo, accesibilidad y asistente listos</string>
+    <string name="health_lock_schedule">Tareas en pantalla bloqueada</string>
+    <string name="health_lock_schedule_ok">Credencial, alarma exacta y batería listas</string>
+    <string name="health_offline_voice">Voz sin conexión</string>
+    <string name="health_offline_voice_ok">SenseVoice y TTS local listos</string>
+    <string name="health_computer_mcp">MCP con PC</string>
+    <string name="health_computer_mcp_ok">Servicio MCP remoto o USB activo</string>
+    <string name="health_computer_mcp_off">Toca para activar MCP por red o USB</string>
+    <string name="health_missing_model">Configurar modelo principal</string>
+    <string name="health_missing_helper">Iniciar asistente del teléfono</string>
+    <string name="health_missing_a11y">Activar accesibilidad</string>
+    <string name="health_missing_android">Requiere Android 12+</string>
+    <string name="health_missing_lock_switch">Activar desbloqueo en pantalla</string>
+    <string name="health_missing_lock_cred">Guardar PIN o contraseña</string>
+    <string name="health_missing_lock_blocked">Desbloqueo pausado; guarda de nuevo</string>
+    <string name="health_missing_alarm">Permitir alarmas exactas</string>
+    <string name="health_missing_battery">Quitar restricción de batería</string>
+    <string name="health_missing_notif">Permitir notificaciones</string>
+    <string name="health_missing_asr">Descargar ASR sin conexión</string>
+    <string name="health_missing_tts">Descargar TTS sin conexión</string>
+    <plurals name="health_missing_n">
+        <item quantity="one">Falta %1$d</item>
+        <item quantity="many">Faltan %1$d</item>
+        <item quantity="other">Faltan %1$d</item>
+    </plurals>
 </resources>

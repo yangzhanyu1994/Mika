@@ -262,4 +262,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">Голос и озвучка</string>
+    <string name="voice_hub_sub">Офлайн-пакет, распознавание речи, озвучка, звонки и уведомления</string>
+    <string name="voice_hub_asr_title">Распознавание речи (ASR)</string>
+    <string name="voice_hub_tts_title">Озвучка и синтез речи (TTS)</string>
+    <string name="voice_hub_calls_title">Ассистент звонков и голос</string>
+    <string name="voice_hub_notif_title">Уведомления и тихие часы</string>
+    <string name="voice_hub_notif_sub">Приоритет всплытия и тихие часы по расписанию</string>
+    <string name="voice_pack_title">Офлайн-пакет голоса без настройки</string>
+    <string name="voice_pack_sub">Локальный SenseVoice + офлайн TTS (~%1$d МБ)</string>
+    <string name="voice_pack_ready">Офлайн-голос готов</string>
+    <string name="voice_pack_ready_sub">SenseVoice и %1$s TTS включены и работают без интернета</string>
+    <string name="voice_pack_tier_standard">Стандарт · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">Компакт · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Рекомендуется Wi-Fi · докачка в фоне</string>
+    <string name="voice_pack_cellular_warn">Нет Wi-Fi · будет потрачено около %1$d МБ трафика</string>
+    <string name="voice_pack_install">Установить в 1 нажатие (~%1$d МБ)</string>
+    <string name="voice_pack_installing_asr">Загрузка распознавания: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">Загрузка синтеза речи: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">Прослушать образец</string>
+    <string name="voice_pack_or_other">Выбрать другой сервис</string>
 </resources>

@@ -1,6 +1,10 @@
 package com.wangzan101.mika.ui.theme
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import androidx.compose.animation.core.AnimationSpec
@@ -16,11 +20,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,6 +35,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.ThemeAccent
 import com.wangzan101.mika.settings.ThemeMode
@@ -46,6 +56,64 @@ object MikaMotion {
 /** 系统「移除动画」(动画时长缩放为 0)时为真。 */
 fun animationsOff(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+/** 是否处于系统省电模式；查询异常时安全降级为 false。 */
+fun isPowerSaveMode(context: Context): Boolean = runCatching {
+    context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+}.getOrDefault(false)
+
+/** 统一决定是否暂停无限循环动画：减弱动效、系统省电、页面非 RESUMED 或组件不可见时暂停。 */
+fun shouldPauseInfiniteMotion(
+    reduceMotion: Boolean,
+    powerSave: Boolean,
+    lifecycleResumed: Boolean,
+    visible: Boolean = true,
+): Boolean = reduceMotion || powerSave || !lifecycleResumed || !visible
+
+/** 结合减弱动效、页面生命周期与系统省电模式，自动在退后台/不可见时暂停无限动画。 */
+@Composable
+fun rememberMotionPaused(
+    reduceMotion: Boolean = MikaTheme.reduceMotion,
+    visible: Boolean = true,
+): Boolean {
+    if (reduceMotion || !visible) return true
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var powerSave by remember(context) { mutableStateOf(isPowerSaveMode(context)) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                powerSave = isPowerSaveMode(context)
+            }
+        }
+        val registered = runCatching {
+            context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        }.isSuccess
+        onDispose {
+            if (registered) runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+    return shouldPauseInfiniteMotion(
+        reduceMotion = reduceMotion,
+        powerSave = powerSave,
+        lifecycleResumed = resumed,
+        visible = visible,
+    )
+}
 
 val LocalReduceMotion = staticCompositionLocalOf { false }
 

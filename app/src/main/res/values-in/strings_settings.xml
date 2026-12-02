@@ -221,4 +221,33 @@
     </plurals>
     <string name="settings_show_task_cost">Tampilkan biaya tugas</string>
     <string name="settings_show_task_cost_sub">Perkirakan biaya API DeepSeek untuk tugas baru dalam yuan.</string>
+    <string name="settings_search_hint">Cari pengaturan (kunci layar, offline, proksi, port)</string>
+    <string name="settings_search_empty">Pengaturan yang cocok tidak ditemukan</string>
+    <string name="health_section_title">Cek kesiapan skenario</string>
+    <string name="health_ready">Siap</string>
+    <string name="health_off">Mati</string>
+    <string name="health_app_ops">Kontrol app latar belakang</string>
+    <string name="health_app_ops_ok">Model, aksesibilitas &amp; asisten siap</string>
+    <string name="health_lock_schedule">Jadwal layar terkunci</string>
+    <string name="health_lock_schedule_ok">Kredensial buka kunci, alarm tepat &amp; baterai siap</string>
+    <string name="health_offline_voice">Suara offline</string>
+    <string name="health_offline_voice_ok">SenseVoice &amp; TTS lokal siap</string>
+    <string name="health_computer_mcp">MCP komputer</string>
+    <string name="health_computer_mcp_ok">Layanan MCP jaringan atau USB aktif</string>
+    <string name="health_computer_mcp_off">Ketuk untuk aktifkan MCP jaringan atau USB</string>
+    <string name="health_missing_model">Atur model utama</string>
+    <string name="health_missing_helper">Jalankan asisten ponsel</string>
+    <string name="health_missing_a11y">Aktifkan aksesibilitas</string>
+    <string name="health_missing_android">Perlu Android 12+</string>
+    <string name="health_missing_lock_switch">Aktifkan buka kunci layar</string>
+    <string name="health_missing_lock_cred">Simpan PIN atau sandi</string>
+    <string name="health_missing_lock_blocked">Buka kunci dijeda; simpan ulang</string>
+    <string name="health_missing_alarm">Izinkan alarm tepat waktu</string>
+    <string name="health_missing_battery">Nonaktifkan batas baterai</string>
+    <string name="health_missing_notif">Izinkan notifikasi</string>
+    <string name="health_missing_asr">Unduh ASR offline</string>
+    <string name="health_missing_tts">Unduh TTS offline</string>
+    <plurals name="health_missing_n">
+        <item quantity="other">Kurang %1$d</item>
+    </plurals>
 </resources>

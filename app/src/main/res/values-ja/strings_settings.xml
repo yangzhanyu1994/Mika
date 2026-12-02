@@ -221,4 +221,33 @@
     </plurals>
     <string name="settings_show_task_cost">タスクの費用を表示</string>
     <string name="settings_show_task_cost_sub">新しいタスクの DeepSeek API 費用を人民元で見積もります。</string>
+    <string name="settings_search_hint">設定を検索（例: ロック画面、オフライン、プロキシ）</string>
+    <string name="settings_search_empty">一致する設定が見つかりません</string>
+    <string name="health_section_title">シナリオ別ヘルスチェック</string>
+    <string name="health_ready">利用可能</string>
+    <string name="health_off">オフ</string>
+    <string name="health_app_ops">バックグラウンド操作</string>
+    <string name="health_app_ops_ok">モデル・ユーザー補助・ヘルパー準備完了</string>
+    <string name="health_lock_schedule">ロック中スケジュール</string>
+    <string name="health_lock_schedule_ok">解除資格情報・正確なアラーム・電池準備完了</string>
+    <string name="health_offline_voice">オフライン音声</string>
+    <string name="health_offline_voice_ok">SenseVoice とローカル TTS 準備完了</string>
+    <string name="health_computer_mcp">PC MCP 接続</string>
+    <string name="health_computer_mcp_ok">ネットワークまたは USB MCP 有効</string>
+    <string name="health_computer_mcp_off">タップしてネットワークまたは USB MCP を設定</string>
+    <string name="health_missing_model">メインモデルを設定</string>
+    <string name="health_missing_helper">スマホヘルパーを起動</string>
+    <string name="health_missing_a11y">ユーザー補助を有効化</string>
+    <string name="health_missing_android">Android 12 以上が必要です</string>
+    <string name="health_missing_lock_switch">ロック画面解除を有効化</string>
+    <string name="health_missing_lock_cred">PIN/パスワード資格情報を保存</string>
+    <string name="health_missing_lock_blocked">解除が一時停止中 · 再保存してください</string>
+    <string name="health_missing_alarm">正確なアラームを許可</string>
+    <string name="health_missing_battery">電池最適化の制限を解除</string>
+    <string name="health_missing_notif">通知を許可</string>
+    <string name="health_missing_asr">オフライン音声認識を取得</string>
+    <string name="health_missing_tts">オフライン音声合成を取得</string>
+    <plurals name="health_missing_n">
+        <item quantity="other">不足 %1$d 件</item>
+    </plurals>
 </resources>

@@ -13,8 +13,12 @@ import com.wangzan101.mika.core.record.RunSink
 import com.wangzan101.mika.core.replay.ReplayOutcome
 import com.wangzan101.mika.core.replay.Replayer
 import com.wangzan101.mika.core.replay.Route
+import com.wangzan101.mika.core.replay.RouteAnchors
 import com.wangzan101.mika.core.replay.RouteMatcher
+import com.wangzan101.mika.core.screenmap.ScreenMapRender
+import com.wangzan101.mika.core.screenmap.ScreenMapStore
 import com.wangzan101.mika.core.tool.ToolDispatcher
+import com.wangzan101.mika.core.uistate.interfaces
 import com.wangzan101.mika.core.tool.Verb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +42,7 @@ internal class RouteReplay(
     private val show: (TaskState.Running) -> Unit,
     private val emit: (RunEvent) -> Unit,
     private val clock: () -> Long,
+    private val screenMaps: ScreenMapStore? = null,
 ) {
     /** 本次任务回放过的路线与结果。 */
     private var replayed: Pair<Route, ReplayOutcome>? = null
@@ -75,6 +80,7 @@ internal class RouteReplay(
                 override fun media(mediaId: Int, png: ByteArray) = Unit
             },
             clock = clock,
+            screenMaps = screenMaps,
         )
         val out = replayer.run(choice)
         replayed = choice.route to out
@@ -109,15 +115,24 @@ internal class RouteReplay(
             null
         }
         val read = looked?.content
+        val handbackMap = if (out is ReplayOutcome.Diverged && screenMaps != null) {
+            val pkg = looked?.place?.name ?: tools.interfaces.peek()?.packageName
+            val skeleton = tools.interfaces.peek()?.let { RouteAnchors.texts(it).toSet() }
+            if (pkg != null && skeleton != null) {
+                val graph = runCatching { screenMaps?.load(pkg) }.getOrNull()
+                ScreenMapRender.renderMapFor(graph, skeleton)
+            } else null
+        } else null
+        val enrichedHead = if (handbackMap.isNullOrBlank()) head else "$head\n\n$handbackMap"
         if (read != null) {
             // 读屏做成一对工具调用与结果:裁剪和「模型看得到哪几屏」按读屏工具认它,各家接口对调用和结果的配对要求也都满足
             val id = "replay_handback"
-            history += Message(Role.Assistant, listOf(Part.Text(Feedback.format("replay.handback", "head" to head, "note" to REPLAY_SCREEN_HEADER)), Part.ToolCall(id, dumpTool, "{}")), Author.Mika)
+            history += Message(Role.Assistant, listOf(Part.Text(Feedback.format("replay.handback", "head" to enrichedHead, "note" to REPLAY_SCREEN_HEADER)), Part.ToolCall(id, dumpTool, "{}")), Author.Mika)
             history += Message(Role.Tool, listOf(Part.ToolResult(id, read.toString(), isError = false, looked?.observations.orEmpty().map { it.tag })), Author.Mika)
             // 能看图的主模型:交还时和动作之后一样看到此刻的画面
             tools.imageNow()?.let { (png, shotId) -> history += Message(Role.User, listOf(Part.Text(Feedback["action_frame_note"]), tools.modelImage(png, shotId)), Author.Mika) }
         } else {
-            history += ctx.notice(REPLAY_SOURCE, Feedback.format("replay.handback", "head" to head, "note" to REPLAY_NO_SCREEN))
+            history += ctx.notice(REPLAY_SOURCE, Feedback.format("replay.handback", "head" to enrichedHead, "note" to REPLAY_NO_SCREEN))
         }
         // 交还之后的一步按恢复步算(大小模型分工时交给主模型)
         track.markRecovery()

@@ -12,22 +12,44 @@ import java.nio.file.StandardCopyOption
  * 读失败/损坏返回 null 不抛（先例 [com.wangzan101.mika.replay.FileRouteStore]）。全进程一把锁。
  */
 class FileScreenMapStore(dir: File) : ScreenMapStore {
+    private data class Cached(val lastModified: Long, val length: Long, val graph: ScreenGraph)
+
     private val root = File(dir, "knowledge/apps")
+    private val cache = mutableMapOf<String, Cached>()
 
     @Synchronized override fun load(app: String): ScreenGraph? {
+        val key = safe(app)
         val f = fileOf(app)
-        if (!f.isFile) return null
-        return runCatching { ScreenGraphCodec.decode(f.readText()) }.getOrNull()
+        if (!f.isFile) {
+            cache.remove(key)
+            return null
+        }
+        val mtime = f.lastModified()
+        val len = f.length()
+        cache[key]?.takeIf { it.lastModified == mtime && it.length == len }?.let { return it.graph }
+        val decoded = runCatching { ScreenGraphCodec.decode(f.readText()) }.getOrNull()
+        if (decoded != null) {
+            cache[key] = Cached(mtime, len, decoded)
+        } else {
+            cache.remove(key)
+        }
+        return decoded
     }
 
     @Synchronized override fun save(app: String, graph: ScreenGraph) {
+        val key = safe(app)
         val f = fileOf(app)
         f.parentFile?.mkdirs()
         val tmp = File(f.parentFile, "${f.name}.tmp")
         tmp.writeText(ScreenGraphCodec.encode(graph))
-        runCatching {
+        val moved = runCatching {
             Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure { tmp.delete() }
+        }
+        if (moved.isSuccess) {
+            cache[key] = Cached(f.lastModified(), f.length(), graph)
+        } else {
+            tmp.delete()
+        }
     }
 
     @Synchronized override fun apps(): List<String> =

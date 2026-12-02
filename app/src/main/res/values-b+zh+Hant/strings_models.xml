@@ -250,4 +250,24 @@
     <string name="voice_char_limit_detail">限制每次朗讀傳送給服務商的文字長度。</string>
     <string name="mika_voice_call_allow_mic">授權麥克風</string>
     <string name="mika_voice_call_mic_settings">點「去設定」，進入「權限 → 麥克風」，選擇「僅在使用應用程式時允許」。</string>
+    <string name="voice_hub_title">語音與播報</string>
+    <string name="voice_hub_sub">離線語音包、語音辨識、朗讀播報、來電與通知</string>
+    <string name="voice_hub_asr_title">語音辨識（ASR / 語音轉文字）</string>
+    <string name="voice_hub_tts_title">語音朗讀與播報（TTS）</string>
+    <string name="voice_hub_calls_title">來電助理與即時語音</string>
+    <string name="voice_hub_notif_title">通知提醒與免打擾</string>
+    <string name="voice_hub_notif_sub">彈窗優先級、即時進度與排程任務免打擾時段</string>
+    <string name="voice_pack_title">零設定離線語音包</string>
+    <string name="voice_pack_sub">裝置端 SenseVoice 辨識 + 離線語音合成（約 %1$d MB）</string>
+    <string name="voice_pack_ready">純離線語音已就緒</string>
+    <string name="voice_pack_ready_sub">SenseVoice 辨識與 %1$s 朗讀已自動啟用，斷網可用</string>
+    <string name="voice_pack_tier_standard">標準版 · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">輕量版 · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">建議在 Wi-Fi 下下載 · 支援背景斷點續傳</string>
+    <string name="voice_pack_cellular_warn">目前非 Wi-Fi 網路，繼續下載將消耗約 %1$d MB 流量</string>
+    <string name="voice_pack_install">一鍵下載並啟用（約 %1$d MB）</string>
+    <string name="voice_pack_installing_asr">正在下載離線辨識：%1$s（%2$d%%）</string>
+    <string name="voice_pack_installing_tts">正在下載離線朗讀：%1$s（%2$d%%）</string>
+    <string name="voice_pack_preview_play">試聽一句</string>
+    <string name="voice_pack_or_other">選擇其他服務</string>
 </resources>

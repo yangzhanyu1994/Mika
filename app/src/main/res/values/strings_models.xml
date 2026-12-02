@@ -254,4 +254,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">Voice &amp; readout</string>
+    <string name="voice_hub_sub">Offline voice, speech recognition, read-aloud, calls &amp; alerts</string>
+    <string name="voice_hub_asr_title">Speech recognition (ASR)</string>
+    <string name="voice_hub_tts_title">Read-aloud &amp; TTS</string>
+    <string name="voice_hub_calls_title">Call assistant &amp; voice calls</string>
+    <string name="voice_hub_notif_title">Notifications &amp; quiet hours</string>
+    <string name="voice_hub_notif_sub">Pop-up importance &amp; scheduled quiet hours</string>
+    <string name="voice_pack_title">Zero-config offline voice pack</string>
+    <string name="voice_pack_sub">On-device SenseVoice ASR + offline TTS (~%1$d MB)</string>
+    <string name="voice_pack_ready">Offline voice ready</string>
+    <string name="voice_pack_ready_sub">SenseVoice ASR and %1$s TTS are active and work offline</string>
+    <string name="voice_pack_tier_standard">Standard · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">Compact · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Wi-Fi recommended · supports background resume</string>
+    <string name="voice_pack_cellular_warn">Not on Wi-Fi · will use mobile data if started (~%1$d MB)</string>
+    <string name="voice_pack_install">One-tap install (~%1$d MB)</string>
+    <string name="voice_pack_installing_asr">Downloading speech recognition: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">Downloading voice synthesis: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">Play sample</string>
+    <string name="voice_pack_or_other">Choose other service</string>
 </resources>

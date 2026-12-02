@@ -116,12 +116,14 @@ enum class StepState { Ok, Run, Wait, Dim }
  * 一步里的一个动作:做了什么([label],工具的界面说法,不是工具名)、对什么、结果如何(运行记录里的 effect)。
  * 点开这一步时逐条列出来——一行标题写的是汇总,想看它到底点了什么、打了什么字,看这里。
  */
+@androidx.compose.runtime.Immutable
 data class StepAction(val label: String, val target: String?, val effect: String?, val failed: Boolean)
 
 /**
  * 执行过程里的一行,来自实际做过的事(运行事件里的活动):[title] 是做了什么(读取类合并成「看了微信的聊天列表」),
  * [reason] 是模型给那一步写的用意(没写时为空),[subtitle] 是没成功时的说明,平时为空。
  */
+@androidx.compose.runtime.Immutable
 data class StepRow(val step: Int, val title: String, val subtitle: String, val state: StepState, val reason: String = "") {
     /** 这一步在界面上的说法:模型自己的话,没有时用工具的说法。 */
     val text: String get() = reason.ifEmpty { title }
@@ -171,6 +173,7 @@ sealed interface ExchangeStatus {
  * 一问一答:用户的一句话、执行过程、此刻的状态或结果。[live] 表示是这次打开 App 后跑的任务(带步骤)。
  * [runId] 是任务结束后可以查看的运行记录;在跑或没有记录时为 null。
  */
+@androidx.compose.runtime.Immutable
 data class Exchange(
     val goal: String,
     val steps: List<StepRow>,
@@ -255,6 +258,7 @@ fun stepsSummary(ex: Exchange): String =
 interface LearningActions {
     suspend fun undo(token: String): Boolean
     suspend fun approve(pendingId: String): Boolean
+    suspend fun edit(memoryId: String, content: String): Boolean = false
     /** 撤销令牌已失效(重启过)时「不要」直接删掉那条待批准的做法。 */
     suspend fun forget(memoryId: String): Boolean
     fun viewSkill(draftId: String)
@@ -303,6 +307,7 @@ enum class ComposerMode {
 /** 任务进行中发补充消息时,这句话交给谁:当前任务(下一步带上),还是这个对话的下一件任务。 */
 enum class FollowUpMode { Steer, Queue }
 
+@androidx.compose.runtime.Immutable
 data class ChatUi(
     val conversationId: String? = null,
     val exchanges: List<Exchange> = emptyList(),
@@ -437,7 +442,7 @@ class ChatViewModel(
     private val runNotes: StateFlow<Map<String, RunNotes>> = MutableStateFlow(emptyMap()),
     private val learning: LearningActions? = null,
     /** 此刻的记忆条目(从加密存储读出);提示的文字和「用到」的内容从这里现取,对话文件里不存内容。 */
-    private val memoryItems: StateFlow<List<MemoryItem>> = MutableStateFlow(emptyList()),
+    internal val memoryItems: StateFlow<List<MemoryItem>> = MutableStateFlow(emptyList()),
     /** 沙箱是否就绪。 */
     private val sandboxReady: StateFlow<Boolean> = MutableStateFlow(false),
     /** 当前任务导出的文件;任务开始时由服务清空。 */
@@ -865,6 +870,34 @@ class ChatViewModel(
     fun usedMemoryTexts(ids: List<String>): List<String> {
         val byId = memoryItems.value.associateBy { it.id }
         return ids.mapNotNull { byId[it]?.content }
+    }
+
+    /** 按顺序取出仍在存储中的记忆条目，供气泡下方现场查看、修改或遗忘。 */
+    fun memoryItemsFor(ids: List<String>): List<MemoryItem> {
+        val byId = memoryItems.value.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
+    }
+
+    /** 对话现场直接修改记忆正文。 */
+    fun editMemory(memoryId: String, content: String) {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return
+        scope.launch { learning?.edit(memoryId, trimmed) }
+    }
+
+    /** 对话现场忘掉一条记忆，并同步从当前气泡关联引用和提示中移除。 */
+    fun forgetMemory(runId: String, memoryId: String) {
+        scope.launch {
+            val ok = learning?.forget(memoryId) ?: false
+            if (ok) {
+                editNotes(runId) { ex ->
+                    ex.copy(
+                        usedMemory = ex.usedMemory.filterNot { it == memoryId },
+                        memoryNotes = ex.memoryNotes.filterNot { it.memoryId == memoryId },
+                    )
+                }
+            }
+        }
     }
 
     fun viewSkill(note: SkillNote) { note.draftId?.let { learning?.viewSkill(it) } }

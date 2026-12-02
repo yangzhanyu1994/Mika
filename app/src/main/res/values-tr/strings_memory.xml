@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">Yakınlaştır</string>
     <string name="memory_graph_zoom_out">Uzaklaştır</string>
     <string name="memory_kind_all">Tümü</string>
+    <string name="memory_inline_used_n">%1$d anı referans alındı</string>
+    <string name="memory_inline_pending_n">%1$d onay bekliyor</string>
+    <string name="memory_inline_new_n">%1$d güncellendi</string>
+    <string name="memory_inline_skills_n">%1$d beceri</string>
+    <string name="memory_inline_used_header">Bu yanıtta kullanılanlar</string>
+    <string name="memory_inline_forget">Unut</string>
+    <string name="memory_inline_edit_title">Anıyı düzenle</string>
+    <string name="memory_inline_save">Kaydet</string>
 </resources>

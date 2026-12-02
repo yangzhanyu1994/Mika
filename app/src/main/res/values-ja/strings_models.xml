@@ -250,4 +250,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">音声と読み上げ</string>
+    <string name="voice_hub_sub">オフライン音声パック、音声認識、読み上げ、通話と通知</string>
+    <string name="voice_hub_asr_title">音声認識 (ASR)</string>
+    <string name="voice_hub_tts_title">読み上げ・音声合成 (TTS)</string>
+    <string name="voice_hub_calls_title">通話アシスタント・音声通話</string>
+    <string name="voice_hub_notif_title">通知とマナー時間</string>
+    <string name="voice_hub_notif_sub">ポップアップ重要度とスケジュール通知のサイレント設定</string>
+    <string name="voice_pack_title">ゼロ設定オフライン音声パック</string>
+    <string name="voice_pack_sub">端末内 SenseVoice 認識 + オフライン音声合成（約 %1$d MB）</string>
+    <string name="voice_pack_ready">オフライン音声の準備完了</string>
+    <string name="voice_pack_ready_sub">SenseVoice 認識と %1$s 読み上げが有効で、オフライン動作します</string>
+    <string name="voice_pack_tier_standard">標準 · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">軽量 · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">Wi-Fi 推奨 · バックグラウンド再開対応</string>
+    <string name="voice_pack_cellular_warn">Wi-Fi 未接続 · 開始すると約 %1$d MB の通信量を使用します</string>
+    <string name="voice_pack_install">ワンタップ導入（約 %1$d MB）</string>
+    <string name="voice_pack_installing_asr">音声認識をダウンロード中: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">音声合成をダウンロード中: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">サンプルを再生</string>
+    <string name="voice_pack_or_other">他のサービスを選択</string>
 </resources>

@@ -270,4 +270,24 @@
     <string name="voice_char_limit_detail">Limits the amount of text sent for each read-aloud request.</string>
     <string name="mika_voice_call_allow_mic">Allow microphone</string>
     <string name="mika_voice_call_mic_settings">Open Settings, tap Permissions, then Microphone, and allow it while using Mika.</string>
+    <string name="voice_hub_title">الصوت والقراءة</string>
+    <string name="voice_hub_sub">حزمة الصوت دون اتصال، التعرف على الكلام، القراءة، المكالمات والتنبيهات</string>
+    <string name="voice_hub_asr_title">التعرف على الكلام (ASR)</string>
+    <string name="voice_hub_tts_title">القراءة الصوتية (TTS)</string>
+    <string name="voice_hub_calls_title">مساعد المكالمات والمكالمات الصوتية</string>
+    <string name="voice_hub_notif_title">الإشعارات وساعات الهدوء</string>
+    <string name="voice_hub_notif_sub">أهمية الإشعارات المنبثقة وساعات الهدوء المجدولة</string>
+    <string name="voice_pack_title">حزمة الصوت دون اتصال الجاهزة</string>
+    <string name="voice_pack_sub">التعرف SenseVoice على الجهاز + TTS دون اتصال (نحو %1$d MB)</string>
+    <string name="voice_pack_ready">الصوت دون اتصال جاهز</string>
+    <string name="voice_pack_ready_sub">التعرف SenseVoice والقراءة %1$s مفعّلان ويعملان دون إنترنت</string>
+    <string name="voice_pack_tier_standard">قياسي · Kokoro v1.1</string>
+    <string name="voice_pack_tier_compact">مضغوط · MeloTTS</string>
+    <string name="voice_pack_wifi_hint">يُفضّل Wi-Fi · يدعم الاستئناف في الخلفية</string>
+    <string name="voice_pack_cellular_warn">لست على Wi-Fi · سيستهلك نحو %1$d MB من البيانات</string>
+    <string name="voice_pack_install">تثبيت بنقرة واحدة (نحو %1$d MB)</string>
+    <string name="voice_pack_installing_asr">جارٍ تنزيل التعرف على الكلام: %1$s (%2$d%%)</string>
+    <string name="voice_pack_installing_tts">جارٍ تنزيل تركيب الكلام: %1$s (%2$d%%)</string>
+    <string name="voice_pack_preview_play">تشغيل عيّنة</string>
+    <string name="voice_pack_or_other">اختيار خدمة أخرى</string>
 </resources>

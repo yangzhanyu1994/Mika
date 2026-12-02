@@ -116,4 +116,12 @@
     <string name="memory_graph_zoom_in">Ampliar</string>
     <string name="memory_graph_zoom_out">Reduzir</string>
     <string name="memory_kind_all">Tudo</string>
+    <string name="memory_inline_used_n">%1$d memórias citadas</string>
+    <string name="memory_inline_pending_n">%1$d para confirmar</string>
+    <string name="memory_inline_new_n">%1$d atualizadas</string>
+    <string name="memory_inline_skills_n">%1$d habilidades</string>
+    <string name="memory_inline_used_header">Referenciadas nesta resposta</string>
+    <string name="memory_inline_forget">Esquecer</string>
+    <string name="memory_inline_edit_title">Editar memória</string>
+    <string name="memory_inline_save">Salvar</string>
 </resources>

@@ -221,4 +221,33 @@
     </plurals>
     <string name="settings_show_task_cost">顯示任務費用</string>
     <string name="settings_show_task_cost_sub">以人民幣估算新任務的 DeepSeek API 費用。</string>
+    <string name="settings_search_hint">搜尋設定項（如：鎖屏、離線、代理、連接埠）</string>
+    <string name="settings_search_empty">找不到符合的設定項</string>
+    <string name="health_section_title">場景健康檢查</string>
+    <string name="health_ready">可用</string>
+    <string name="health_off">未開啟</string>
+    <string name="health_app_ops">背景代操作 App</string>
+    <string name="health_app_ops_ok">模型、無障礙與手機助手均已就緒</string>
+    <string name="health_lock_schedule">鎖屏定時執行</string>
+    <string name="health_lock_schedule_ok">解鎖憑據、準時鬧鐘與背景常駐就緒</string>
+    <string name="health_offline_voice">純離線語音</string>
+    <string name="health_offline_voice_ok">SenseVoice 辨識與離線朗讀均已就緒</string>
+    <string name="health_computer_mcp">連接電腦 MCP</string>
+    <string name="health_computer_mcp_ok">網路或 USB MCP 服務已開啟</string>
+    <string name="health_computer_mcp_off">點擊設定網路或 USB 連接電腦</string>
+    <string name="health_missing_model">設定主模型</string>
+    <string name="health_missing_helper">啟動手機助手</string>
+    <string name="health_missing_a11y">開啟無障礙服務</string>
+    <string name="health_missing_android">需要 Android 12 及以上版本</string>
+    <string name="health_missing_lock_switch">開啟鎖屏本機執行開關</string>
+    <string name="health_missing_lock_cred">儲存鎖屏 PIN 或密碼憑據</string>
+    <string name="health_missing_lock_blocked">憑據已暫停，需重新儲存</string>
+    <string name="health_missing_alarm">允許準時鬧鐘權限</string>
+    <string name="health_missing_battery">加入電池最佳化白名單</string>
+    <string name="health_missing_notif">允許通知權限</string>
+    <string name="health_missing_asr">下載離線辨識模型</string>
+    <string name="health_missing_tts">下載離線朗讀模型</string>
+    <plurals name="health_missing_n">
+        <item quantity="other">缺 %1$d 項</item>
+    </plurals>
 </resources>

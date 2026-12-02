@@ -185,10 +185,9 @@ internal class ModelArtifactDownloader(
                     _state.value = LocalModelDownloadState.Idle
                     onReady()
                 } catch (_: CancellationException) {
-                    cleanPartFiles(dir)
+                    // 保留 .part 临时文件以便下次通过 HTTP Range 断点续传
                     _state.value = LocalModelDownloadState.Idle
                 } catch (t: Throwable) {
-                    cleanPartFiles(dir)
                     _state.value = LocalModelDownloadState.Error(t.message?.take(120) ?: "Download failed")
                 }
             }
@@ -236,10 +235,8 @@ internal class ModelArtifactDownloader(
                 }
                 return
             } catch (ce: CancellationException) {
-                part.delete()
                 throw ce
             } catch (t: Throwable) {
-                part.delete()
                 lastError = t
             }
         }
@@ -254,17 +251,31 @@ internal class ModelArtifactDownloader(
         completedFiles: Int,
         totalFiles: Int,
     ) {
-        val req = Request.Builder().url(url).header("User-Agent", "Mika/1.0").build()
-        val call = downloadHttp.newCall(req)
+        val existing = if (partFile.isFile) partFile.length() else 0L
+        val reqBuilder = Request.Builder().url(url).header("User-Agent", "Mika/1.0")
+        if (existing > 0L) {
+            reqBuilder.header("Range", "bytes=$existing-")
+        }
+        val call = downloadHttp.newCall(reqBuilder.build())
         call.execute().use { resp ->
+            if (resp.code == 416 && existing > 0L) {
+                partFile.delete()
+                return downloadSingleUrl(url, partFile, fileName, minBytes, completedFiles, totalFiles)
+            }
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("Empty response body")
-            val total = body.contentLength().coerceAtLeast(0L)
-            var downloaded = 0L
-            var lastNotify = 0L
-            _state.value = LocalModelDownloadState.Downloading(fileName, 0L, total, completedFiles, totalFiles)
+            val resumed = resp.code == 206 && existing > 0L
+            val contentLength = body.contentLength().coerceAtLeast(0L)
+            val total = if (resumed) {
+                parseContentRangeTotal(resp.header("Content-Range"), existing, contentLength)
+            } else {
+                contentLength
+            }
+            var downloaded = if (resumed) existing else 0L
+            var lastNotify = downloaded
+            _state.value = LocalModelDownloadState.Downloading(fileName, downloaded, total, completedFiles, totalFiles)
             body.byteStream().use { input ->
-                FileOutputStream(partFile).use { output ->
+                FileOutputStream(partFile, resumed).use { output ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
@@ -284,13 +295,10 @@ internal class ModelArtifactDownloader(
                 }
             }
             if (partFile.length() < minBytes) {
+                partFile.delete()
                 throw IOException("File $fileName too small (${partFile.length()} bytes)")
             }
         }
-    }
-
-    private fun cleanPartFiles(dir: File) {
-        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".part") }?.forEach { it.delete() }
     }
 
     companion object {
@@ -322,4 +330,12 @@ object LocalSpeechModelManager {
     fun cancel() = downloader.cancel()
 
     fun remove(context: Context) = downloader.remove(context) { LocalSpeechModels.deleteAll(it) }
+}
+
+/** 从 HTTP `Content-Range` 头解析总字节数；缺失或为 `*` 时回退到已下载字节 + 剩余长度。 */
+internal fun parseContentRangeTotal(header: String?, existingBytes: Long, contentLength: Long): Long {
+    val rawTotal = header?.substringAfter('/')?.trim()
+    val parsed = rawTotal?.toLongOrNull()
+    if (parsed != null && parsed > 0L) return parsed
+    return if (contentLength > 0L) (existingBytes.coerceAtLeast(0L) + contentLength) else 0L
 }
