@@ -258,7 +258,7 @@ fun PhoneOpsScreen(
                 )
             }
             DetailNote(
-                stringResource(if (status.helperRestart == HelperRestart.UsbCommand) R.string.phone_usage_summary_usb else R.string.phone_usage_summary),
+                stringResource(if (status.helperRestart == HelperRestart.UsbCommand || status.helperRestart == HelperRestart.LocalPort) R.string.phone_usage_summary_usb else R.string.phone_usage_summary),
                 PhoneSetupCopy.usageNote(status.helperRestart),
                 Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
             )

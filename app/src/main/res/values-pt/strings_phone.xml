@@ -172,6 +172,8 @@
     <string name="phone_root_note">O Mika encontrou o su neste celular. Um assistente iniciado com root ainda é executado como o mesmo usuário limitado, com as mesmas permissões de um iniciado por depuração wireless.</string>
     <string name="phone_root_entry_on">Início automático do assistente; comandos root ativados</string>
     <string name="phone_root_entry_off">Início automático do assistente; comandos root desativados</string>
+    <string name="phone_success_note_local">Mantenha a depuração USB ativada. Até o telefone reiniciar, o Mika reinicia o assistente sozinho se ele parar ou depois de uma atualização do Mika, sem cabo. Depois de reiniciar, abra o Mika, conecte o cabo e execute o comando de novo.</string>
+    <string name="phone_usage_note_local">O assistente integrado do Mika foi iniciado com o comando de início por USB, que também abriu a porta adb local do telefone, e você permitiu que o Mika a usasse. Até o telefone reiniciar, o Mika reinicia o assistente sozinho se ele parar ou depois de uma atualização do Mika, sem computador. Mantenha a “Depuração USB” (em Opções do desenvolvedor) ativada; desativá-la interrompe o controle do telefone. Reiniciar o telefone fecha a porta: abra o Mika, conecte o cabo e execute o comando de início de novo (você pode copiá-lo em “Configurar controle do telefone”).</string>
     <string name="phone_usage_summary_usb">Mantenha a depuração USB ativada; após reiniciar, execute o comando de início novamente.</string>
     <string name="phone_usage_summary">Mantenha a depuração USB ativada; após reiniciar, o Mika se reconecta sozinho.</string>
     <string name="fail_shizuku_not_installed">O Shizuku não está instalado</string>

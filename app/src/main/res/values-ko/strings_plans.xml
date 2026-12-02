@@ -82,4 +82,6 @@
     <string name="plans_parse_failed">이 문장으로는 작업을 채우지 못했습니다. 아래 칸은 직접 고칠 수 있습니다</string>
     <string name="plans_parsed_note">칸을 채웠습니다. 확인한 뒤 저장하세요</string>
     <string name="plans_run_history">실행 기록</string>
+    <string name="plans_exit_after_title">예약 작업이 끝나면 Mika 종료</string>
+    <string name="plans_exit_after_sub">예약 작업이 끝나고 다른 작업이 실행 중이 아니면 Mika가 종료되고 백그라운드 서비스(컴퓨터 연결, WeChat 포함)를 중지합니다. 다음 예약 작업은 제시간에 실행됩니다. Mika를 열면 모두 복원됩니다.</string>
 </resources>

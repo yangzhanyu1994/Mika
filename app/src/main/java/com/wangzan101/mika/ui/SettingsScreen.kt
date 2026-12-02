@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.cap.sandbox.SandboxState
 import com.wangzan101.mika.capsule.CapsuleMode
@@ -64,6 +66,7 @@ import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaButton
+import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RadioRow
 import com.wangzan101.mika.ui.components.PillTone
@@ -167,6 +170,7 @@ fun SettingsScreen(
     val wechatState by wechat.state.collectAsState()
     val flags = remember { FeatureFlags.get(context) }
     var personalStart by remember { mutableStateOf(flags.personalStart()) }
+    var splashSkip by remember { mutableStateOf(flags.splashSkip()) }
     var parallelMax by remember { mutableIntStateOf(flags.parallelMax()) }
     var keepScreenOn by remember { mutableStateOf(flags.keepScreenOn()) }
     val pocketPrefs = remember(context) { context.getSharedPreferences(PocketGuardManager.PREFS, 0) }
@@ -350,6 +354,11 @@ fun SettingsScreen(
         add(SettingsSearchEntry("recommendations", stringResource(R.string.recommendations_title), stringResource(R.string.recommendations_sub), prefsGroup, listOf("recommend", "推荐"), MikaIcons.Bookmark, TileTone.Neutral) { page = SettingsPage.Recommendations })
         add(SettingsSearchEntry("app-launch", stringResource(R.string.app_launch_title), stringResource(R.string.app_launch_sub), prefsGroup, listOf("launch", "startup", "应用启动"), MikaIcons.Apps, TileTone.Neutral) { page = SettingsPage.AppLaunch })
         add(SettingsSearchEntry("sms-login", stringResource(R.string.sms_login_title), stringResource(R.string.sms_login_default_off), prefsGroup, listOf("sms", "otp", "短信", "验证码"), MikaIcons.Lock, TileTone.Warn) { page = SettingsPage.SmsLogin })
+        add(SettingsSearchEntry("splash-skip", stringResource(R.string.settings_splash_skip), stringResource(R.string.settings_splash_skip_sub), prefsGroup, listOf("splash", "ad", "skip", "开屏", "广告", "跳过"), MikaIcons.Phone, TileTone.Neutral) {
+            val next = !splashSkip
+            flags.setSplashSkip(next)
+            splashSkip = next
+        })
         onOpenMemory?.let { open ->
             add(SettingsSearchEntry("memory", stringResource(R.string.settings_memory_data), stringResource(R.string.settings_memory_sub), otherGroup, listOf("memory", "graph", "skill", "记忆", "知识图谱", "技能"), MikaIcons.Heart, TileTone.Accent, open))
         }
@@ -401,6 +410,8 @@ fun SettingsScreen(
             scrollState = settingsScroll,
             personalStart = personalStart,
             onPersonalStart = { flags.setPersonalStart(it); personalStart = it },
+            splashSkip = splashSkip,
+            onSplashSkip = { flags.setSplashSkip(it); splashSkip = it },
             onOpenMemory = onOpenMemory,
             onOpenBackup = { page = SettingsPage.Backup },
             onOpenRecommendations = { page = SettingsPage.Recommendations },
@@ -638,6 +649,8 @@ fun SettingsContent(
     onOpenAbout: () -> Unit = {},
     personalStart: Boolean = false,
     onPersonalStart: ((Boolean) -> Unit)? = null,
+    splashSkip: Boolean = true,
+    onSplashSkip: ((Boolean) -> Unit)? = null,
     onQuit: () -> Unit = {},
     onOpenAssistantAppearance: (() -> Unit)? = null,
     onOpenVoiceHub: () -> Unit = onOpenCalls,
@@ -744,6 +757,12 @@ fun SettingsContent(
             ListRow(MikaIcons.Home, homeLabel, stringResource(R.string.settings_personal_start_sub), tone = TileTone.Neutral, onClick = onPersonalStart?.let { { pickingHome = true } }) {
                 RowValue(stringResource(if (personalStart) R.string.settings_home_personal else R.string.settings_home_chat))
                 if (onPersonalStart != null) RowChevron()
+            }
+            onSplashSkip?.let { change ->
+                val label = stringResource(R.string.settings_splash_skip)
+                ListRow(MikaIcons.Phone, label, stringResource(R.string.settings_splash_skip_sub), onClick = { change(!splashSkip) }) {
+                    MikaSwitch(splashSkip, change, Modifier.semantics { contentDescription = label })
+                }
             }
             ListRow(
                 MikaIcons.Bookmark,

@@ -806,7 +806,12 @@ class WebScreen(
         val pool = pool ?: throw UnsupportedOperationException(NO_POOL)
         val task = taskId!!
         return backgroundReads.withPermit {
-            val tab = withContext(Dispatchers.Main) { pool.openBackground(task, host.width, host.height) }
+            val tab = withContext(Dispatchers.Main) {
+                pool.openBackground(task, host.width, host.height).also {
+                    // 临时后台标签读完即关，强制绕过缓存确保抓取最新实时内容
+                    it.view.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                }
+            }
             fun failed(error: String) = PageText(url, "", "", emptyList(), emptyList(), false, null, netError = error)
             try {
                 tab.load(url, NAVIGATE_TIMEOUT_MS)

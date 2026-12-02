@@ -92,6 +92,11 @@ enum class HelperRestart {
      * 有的手机没有能用的无线调试,只能走这条路,所以这时不提示去打开无线调试。
      */
     UsbCommand,
+    /**
+     * 用 USB 启动命令起过，命令顺带打开了本机 `adb tcpip` 端口且 Mika 公钥已被允许：
+     * 到下次重启前，助手停了或 Mika 更新后可自己经本机端口重起助手；重启后端口关闭需重跑一次命令。
+     */
+    LocalPort,
     /** 经 Shizuku 起助手:不需要无线调试或电脑命令。 */
     Shizuku,
 }

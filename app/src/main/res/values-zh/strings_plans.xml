@@ -82,4 +82,6 @@
     <string name="plans_parse_failed">没能从这句话整理出定时任务，仍可直接改下面的字段</string>
     <string name="plans_parsed_note">已填好字段，请核对后再保存</string>
     <string name="plans_run_history">执行记录</string>
+    <string name="plans_exit_after_title">定时任务跑完后退出 Mika</string>
+    <string name="plans_exit_after_sub">定时任务跑完、没有别的任务在跑时，Mika 自动退出并停掉后台服务（包括电脑连接和微信）。下一个定时任务照常准时运行；打开 Mika 就全部恢复。</string>
 </resources>

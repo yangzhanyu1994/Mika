@@ -57,6 +57,15 @@ interface BuiltinShellPlatform {
     fun shizukuState(): ShizukuPlatformState = ShizukuPlatformState.Unavailable
     /** 经 Shizuku 调起助手(不等交接);成功返回 null,失败返回具体原因。 */
     suspend fun launchHelperViaShizuku(): BuiltinShellFailure? = BuiltinShellFailure.ShizukuNotRunning
+    /** 本机 `adb tcpip` 端口上 Mika 的钥匙被信任过（用户点过「允许 USB 调试」）：端口开着时可自起助手。 */
+    fun localPortAuthorized(): Boolean = false
+    fun setLocalPortAuthorized(on: Boolean) {}
+    /** 经本机 `adb tcpip` 端口起助手（不等交接）；失败抛 [AdbConnectionException]。 */
+    suspend fun launchHelperViaLocalPort() {
+        throw AdbConnectionException(AdbConnectionException.Reason.CONNECT_FAILED, "no local adb port")
+    }
+    /** 本机 `adb tcpip` 端口开着时让它记住 Mika 公钥（手机弹「允许 USB 调试吗」）；认了返回 true。 */
+    suspend fun authorizeLocalPort(): Boolean = false
 }
 
 /** 看门狗重起助手的间隔:第 n 次失败后等 base·2^(n-1),封顶 [maxMs];连续失败 [maxAttempts] 次后停下等人或等开关变化。 */
@@ -137,17 +146,34 @@ class BuiltinShellEngine(
             (platform.transport() == ShellTransport.Auto &&
                 (platform.shizukuState().ready || (!platform.paired() && platform.shizukuState().installed))) -> HelperRestart.Shizuku
         platform.paired() -> HelperRestart.Wireless
+        platform.localPortAuthorized() -> HelperRestart.LocalPort
         platform.usbStarted() -> HelperRestart.UsbCommand
         else -> HelperRestart.None
     }
 
     override val rootStart: Boolean get() = platform.rootStart() == RootStart.Ready
 
-    /** Mika 自己起得来助手:按当前通道看 Shizuku、su 或已配对的无线调试。 */
+    /** Mika 自己起得来助手:按当前通道看 Shizuku、su、已配对的无线调试或已授权的本机端口。 */
     private fun selfStart(): Boolean = when (platform.transport()) {
         ShellTransport.Shizuku -> platform.shizukuState().ready
-        ShellTransport.WirelessDebugging -> rootStart || platform.paired()
-        ShellTransport.Auto -> platform.shizukuState().ready || rootStart || platform.paired()
+        ShellTransport.WirelessDebugging -> rootStart || adbStart()
+        ShellTransport.Auto -> platform.shizukuState().ready || rootStart || adbStart()
+    }
+
+    /** 经 adbd 起得来：配过无线调试，或本机 `adb tcpip` 端口认过 Mika 公钥。 */
+    private fun adbStart(): Boolean = platform.paired() || platform.localPortAuthorized()
+
+    @Volatile private var localPortAsked = false
+
+    /** 助手是电脑经 USB 起的：如果命令顺带打开了本机端口且未授权过，则趁用户就在手机旁询问授权一次。 */
+    private fun askLocalPort() {
+        if (localPortAsked || platform.paired() || platform.localPortAuthorized()) return
+        if (platform.rootStart() != RootStart.Off || platform.transport() == ShellTransport.Shizuku) return
+        localPortAsked = true
+        scope.launch {
+            val ok = runCatching { withContext(io) { platform.authorizeLocalPort() } }.getOrDefault(false)
+            if (ok) platform.setLocalPortAuthorized(true)
+        }
     }
 
     private fun initialStatus(): BuiltinShellStatus = when {
@@ -194,6 +220,7 @@ class BuiltinShellEngine(
                     // 没配对、也没用 root 或 Shizuku 就来了:是电脑经 USB 起的。记下来,它停了才知道该怎么提示
                     if (!platform.paired() && platform.rootStart() == RootStart.Off && !shizukuStart && platform.transport() != ShellTransport.Shizuku) {
                         platform.setUsbStarted(true)
+                        askLocalPort()
                     }
                     _status.value = BuiltinShellStatus.Running
                 } else if (!selfStart()) {
@@ -369,7 +396,7 @@ class BuiltinShellEngine(
                         _status.value = BuiltinShellStatus.Running
                         return@withLock
                     }
-                    if (!rootStart && !platform.paired()) {
+                    if (!rootStart && !adbStart()) {
                         failed(failure)
                         return@withLock
                     }
@@ -377,10 +404,24 @@ class BuiltinShellEngine(
             }
             ShellTransport.WirelessDebugging -> Unit
         }
-        // 先走 root:不用配对、不用 Wi-Fi;不行时配过对就接着走无线调试
+        // 先走 root:不用配对、不用 Wi-Fi;不行时配过对或授权过本机端口就接着走
         if (rootStart) {
             _status.value = BuiltinShellStatus.Connecting
             val failure = attemptRoot()
+            if (failure == null) {
+                lastError = null
+                _status.value = BuiltinShellStatus.Running
+                return@withLock
+            }
+            if (!adbStart()) {
+                failed(failure)
+                return@withLock
+            }
+        }
+        // 本机 adb tcpip 端口：不用配对、不用 Wi-Fi；端口没了（重启过）且未配对则回退提示运行命令
+        if (platform.localPortAuthorized()) {
+            _status.value = BuiltinShellStatus.Connecting
+            val failure = attemptLocalPort()
             if (failure == null) {
                 lastError = null
                 _status.value = BuiltinShellStatus.Running
@@ -459,6 +500,26 @@ class BuiltinShellEngine(
             SuAnswer.NoAnswer -> BuiltinShellFailure.RootNoAnswer.also { lastError = "su did not answer" }
             SuAnswer.WrongUid -> BuiltinShellFailure.RootNoShellUid.also { lastError = "su cannot switch to the shell uid" }
         }
+    }
+
+    /** 经本机 adb tcpip 端口起一次助手并等交接。钥匙不被认了（撤销 USB 调试）就忘掉这条路。 */
+    private suspend fun attemptLocalPort(): BuiltinShellFailure? = try {
+        withContext(io) { platform.launchHelperViaLocalPort() }
+        if (withTimeoutOrNull(handoffTimeoutMs) { helper.first { it != null } } != null) null
+        else BuiltinShellFailure.HelperStartFailed.also { lastError = "helper handoff timed out (local port)" }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AdbConnectionException) {
+        lastError = "local port: " + describe(e)
+        if (e.reason == AdbConnectionException.Reason.UNAUTHORIZED) platform.setLocalPortAuthorized(false)
+        if (e.reason == AdbConnectionException.Reason.UNAUTHORIZED || e.reason == AdbConnectionException.Reason.CONNECT_FAILED) {
+            BuiltinShellFailure.UsbHelperStopped
+        } else {
+            BuiltinShellFailures.ofConnection(e.reason)
+        }
+    } catch (e: Exception) {
+        lastError = "local port: " + describe(e)
+        BuiltinShellFailure.Unknown
     }
 
     private suspend fun attempt(): BuiltinShellFailure? = try {

@@ -172,6 +172,8 @@
     <string name="phone_root_note">Mika menemukan su di ponsel ini. Pembantu yang dimulai dengan root tetap berjalan sebagai pengguna terbatas yang sama, dengan izin yang sama seperti melalui debug nirkabel.</string>
     <string name="phone_root_entry_on">Pembantu mulai otomatis; perintah root aktif</string>
     <string name="phone_root_entry_off">Pembantu mulai otomatis; perintah root nonaktif</string>
+    <string name="phone_success_note_local">Biarkan debugging USB tetap aktif. Sampai ponsel dimulai ulang, Mika akan memulai ulang asisten sendiri jika berhenti atau setelah Mika diperbarui, tanpa kabel. Setelah memulai ulang, buka Mika, colokkan kabel, dan jalankan perintahnya lagi.</string>
+    <string name="phone_usage_note_local">Asisten bawaan Mika dimulai dengan perintah mulai lewat USB, yang juga membuka port adb lokal ponsel, dan Anda telah mengizinkan Mika menggunakannya. Sampai ponsel dimulai ulang, Mika akan memulai ulang asisten sendiri jika berhenti atau setelah Mika diperbarui, tanpa komputer. Biarkan \"Debugging USB\" (di Opsi developer) tetap aktif; jika dimatikan, kontrol ponsel berhenti. Memulai ulang ponsel menutup port: buka Mika, colokkan kabel, dan jalankan lagi perintah mulai (bisa disalin di \"Siapkan kontrol ponsel\").</string>
     <string name="phone_usage_summary_usb">Biarkan USB debugging menyala; setelah mulai ulang, jalankan lagi perintah start.</string>
     <string name="phone_usage_summary">Biarkan USB debugging menyala; setelah mulai ulang, Mika tersambung lagi sendiri.</string>
     <string name="fail_shizuku_not_installed">Shizuku belum terpasang</string>

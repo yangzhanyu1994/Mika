@@ -146,6 +146,21 @@ fun PlansScreen(
             }
         }
         FooterNote(tr(R.string.plans_footer))
+        // 定时任务跑完后退出 Mika：默认关，闹钟照排
+        var exitAfter by remember { mutableStateOf(com.wangzan101.mika.settings.FeatureFlags.get(context).exitAfterScheduled()) }
+        GroupLabel("")
+        GroupCard {
+            ListRow(null, tr(R.string.plans_exit_after_title), tr(R.string.plans_exit_after_sub), first = true, onClick = {
+                val next = !exitAfter
+                com.wangzan101.mika.settings.FeatureFlags.get(context).setExitAfterScheduled(next)
+                exitAfter = next
+            }) {
+                MikaSwitch(exitAfter, { on ->
+                    com.wangzan101.mika.settings.FeatureFlags.get(context).setExitAfterScheduled(on)
+                    exitAfter = on
+                })
+            }
+        }
     }
 
     acting?.let { plan ->

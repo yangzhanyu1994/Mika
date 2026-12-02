@@ -172,6 +172,8 @@
     <string name="phone_root_note">检测到这台手机上有 su。用 root 启动的手机助手仍以同样的受限身份运行,权限和经无线调试启动时一样。</string>
     <string name="phone_root_entry_on">自动启动助手;root 命令已开启</string>
     <string name="phone_root_entry_off">自动启动助手;root 命令已关闭</string>
+    <string name="phone_success_note_local">请保持 USB 调试开启。手机重启前，助手停了或 Mika 更新后，Mika 都会自己把它重新启动，不用插线。手机重启后，先打开 Mika，再插线运行一次命令。</string>
+    <string name="phone_usage_note_local">Mika 的内置助手是用 USB 启动命令启动的，这条命令还让手机允许 Mika 以后自己启动助手，你也在手机上点了允许。手机重启前，助手停了或 Mika 更新后，Mika 都会自己重新启动助手，不需要电脑。「USB 调试」（在开发者选项里）要一直开着，关掉后手机操作会停下。手机重启后这个许可就失效了：打开 Mika，插线再运行一次启动命令（在「设置手机操作」里可以复制）。</string>
     <string name="phone_usage_summary_usb">「USB 调试」要一直开着；重启后需再运行一次启动命令</string>
     <string name="phone_usage_summary">「USB 调试」要一直开着；重启后 Mika 会自动重连</string>
     <string name="fail_shizuku_not_installed">未安装 Shizuku</string>

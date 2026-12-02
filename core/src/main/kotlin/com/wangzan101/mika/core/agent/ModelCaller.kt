@@ -255,7 +255,13 @@ internal class ModelCaller(
             try {
                 // 差异的 base 被裁掉或折叠时,下一次写操作要发全量
                 if (tools.inlineScreen) tools.setVisibleObservations(visibleReads(sent.messages))
-                if (policy.maxRetries > 0) RateLimitGovernor.awaitClear(using.name)
+                if (policy.maxRetries > 0) {
+                    val cooldown = RateLimitGovernor.remainingMs(using.name)
+                    if (cooldown > FAST_FAILOVER_RATE_LIMIT_MS && canFailoverRateLimit(using)) {
+                        throw ModelError.RateLimited(cooldown)
+                    }
+                    RateLimitGovernor.awaitClear(using.name)
+                }
                 // Count time from the first actual request only once a new attempt is sent.
                 val sentAt = now()
                 lastRetryWaitMs = firstAttemptAt?.let { sentAt - it } ?: 0L
@@ -301,6 +307,9 @@ internal class ModelCaller(
                 onText?.invoke("")
                 if (e is ModelError.RateLimited && policy.maxRetries > 0) {
                     val wait = RateLimitGovernor.reportRateLimited(using.name, e.retryAfterMs)
+                    if (wait > FAST_FAILOVER_RATE_LIMIT_MS && canFailoverRateLimit(using)) {
+                        throw e
+                    }
                     taskRetryWaitMs += wait.coerceAtLeast(1_000L)
                     if (taskRetryWaitMs > policy.taskWaitBudgetMs) throw e
                     retries += 1
@@ -317,12 +326,18 @@ internal class ModelCaller(
         }
     }
 
+    private fun canFailoverRateLimit(using: ChatModel): Boolean =
+        using === chain.getOrNull(chainIndex) &&
+            Failover.nextIndex(ModelError.RateLimited(null), chainIndex, chainTags, chain.size) != null
+
     companion object {
         /** [RunEvent.ModelReply.role] 的取值;分工没起作用时为 null。 */
         const val ROLE_MAIN = "main"
         const val ROLE_LIGHT = "light"
         /** 轻量模型的回复没执行,这一步改问了主模型;仍是一次模型调用,用量照记。 */
         const val ROLE_LIGHT_REJECTED = "light_rejected"
+        /** 有可用备援且限流需等待超过 5 秒时，直接切换下一个成员而非死等。 */
+        const val FAST_FAILOVER_RATE_LIMIT_MS = 5_000L
     }
 }
 

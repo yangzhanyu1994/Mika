@@ -136,6 +136,9 @@ class CallRuntime(private val app: MikaApp) {
     private var liveTranscriptCallId: String? = null
     private val liveTranscript = mutableListOf<CallTranscriptLine>()
 
+    /** 主线程查询当前是否有正在进行的通话或锁屏拨号任务。 */
+    internal fun hasActiveWork(): Boolean = work != null || lockedDial != null
+
 
     init {
         scope.launch(Dispatchers.IO) {

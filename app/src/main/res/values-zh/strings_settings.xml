@@ -250,4 +250,6 @@
     <string name="health_missing_notif">允许通知权限</string>
     <string name="health_missing_asr">下载离线识别模型</string>
     <string name="health_missing_tts">下载离线朗读模型</string>
+    <string name="settings_splash_skip">自动跳过开屏广告</string>
+    <string name="settings_splash_skip_sub">你打开 App 时出现开屏广告，自动点「跳过」</string>
 </resources>

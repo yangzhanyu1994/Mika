@@ -82,4 +82,6 @@
     <string name="plans_parse_failed">沒能從這句話整理出定時任務，仍可直接改下面的欄位</string>
     <string name="plans_parsed_note">已填好欄位，請核對後再儲存</string>
     <string name="plans_run_history">執行記錄</string>
+    <string name="plans_exit_after_title">排程任務跑完後退出 Mika</string>
+    <string name="plans_exit_after_sub">排程任務跑完、沒有別的任務在跑時，Mika 自動退出並停止背景服務（包括電腦連線和微信）。下一個排程任務照常準時執行；打開 Mika 就全部恢復。</string>
 </resources>

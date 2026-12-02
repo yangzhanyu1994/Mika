@@ -262,4 +262,6 @@
         <item quantity="many">Faltan %1$d</item>
         <item quantity="other">Faltan %1$d</item>
     </plurals>
+    <string name="settings_splash_skip">Omitir anuncios de inicio</string>
+    <string name="settings_splash_skip_sub">Toca \"Omitir\" cuando una app que abres muestra un anuncio de inicio</string>
 </resources>
