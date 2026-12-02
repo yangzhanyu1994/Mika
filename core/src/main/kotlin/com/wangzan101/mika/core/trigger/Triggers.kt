@@ -48,6 +48,9 @@ data class TriggerDefinition(
     /** 计划是谁建的:用户手动 / 模型 / 外部脚本,只影响展示与追溯。 */
     val source: TriggerSource = TriggerSource.Model,
     val sendWechat: Boolean = false,
+    /** 小应用数据来源（设计稿 §6）：非空时表示该定时/条件触发器归属于该小应用的数据来源 [miniappFeed]。 */
+    val miniappId: String? = null,
+    val miniappFeed: String? = null,
 ) {
     init {
         require(id.isNotBlank() && threadId.isNotBlank() && goal.isNotBlank())

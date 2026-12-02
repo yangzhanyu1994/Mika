@@ -79,6 +79,7 @@ fun SearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     onSubmit: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
 ) {
     val c = MikaTheme.colors
     Row(
@@ -95,6 +96,11 @@ fun SearchField(
                 keyboardOptions = if (onSubmit != null) KeyboardOptions(imeAction = ImeAction.Go) else KeyboardOptions.Default,
                 keyboardActions = KeyboardActions(onGo = { onSubmit?.invoke() }),
             )
+        }
+        if (onClear != null && value.isNotEmpty()) {
+            androidx.compose.material3.IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
+                Icon(MikaIcons.Close, null, Modifier.size(16.dp), tint = c.ink3)
+            }
         }
     }
 }

@@ -116,6 +116,7 @@ fun SettingsScreen(
     onOpenPersonas: (() -> Unit)? = null,
     onOpenBrowser: (() -> Unit)? = null,
     onOpenFiles: (() -> Unit)? = null,
+    onOpenMiniApps: () -> Unit = {},
     openPhoneOps: Boolean = false,
     onPhoneOpsOpened: () -> Unit = {},
     openWechat: Boolean = false,
@@ -347,6 +348,7 @@ fun SettingsScreen(
         onOpenPersonas?.let { open ->
             add(SettingsSearchEntry("persona", stringResource(R.string.persona_title), stringResource(R.string.persona_sub), prefsGroup, listOf("persona", "人格", "人设"), MikaIcons.User, TileTone.Accent, open))
         }
+        add(SettingsSearchEntry("miniapps", stringResource(R.string.miniapp_flag_title), "", prefsGroup, listOf("miniapp", "mini app", "小应用"), MikaIcons.Apps, TileTone.Accent, onOpenMiniApps))
         add(SettingsSearchEntry("during-work", stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), prefsGroup, listOf("lock", "keyguard", "pin", "autonomous", "pace", "budget", "animation", "锁屏", "息屏", "解锁", "凭据", "自主", "节奏", "动画", "系统动画", "执行方式", "任务运行"), MikaIcons.Sliders, TileTone.Warn) { page = SettingsPage.DuringWork })
         add(SettingsSearchEntry("language", stringResource(R.string.settings_language_appearance), "", prefsGroup, listOf("language", "theme", "dark", "aurora", "语言", "主题", "深色", "浅色", "外观"), MikaIcons.Moon, TileTone.Neutral) { page = SettingsPage.Language })
         add(SettingsSearchEntry("assistant-appearance", stringResource(R.string.assistant_appearance), "", prefsGroup, listOf("assistant", "overlay", "avatar", "助手外观"), MikaIcons.Eye, TileTone.Accent) { page = SettingsPage.AssistantAppearance })
@@ -399,6 +401,7 @@ fun SettingsScreen(
             onOpenAppAccess = { page = SettingsPage.AppAccess },
             onOpenBrowser = onOpenBrowser,
             onOpenFiles = onOpenFiles,
+            onOpenMiniApps = onOpenMiniApps,
             onOpenSmsLogin = { page = SettingsPage.SmsLogin },
             onOpenDuringWork = { page = SettingsPage.DuringWork },
             capsuleMode = capsuleMode, onOpenCapsule = { page = SettingsPage.Capsule },
@@ -643,6 +646,7 @@ fun SettingsContent(
     onOpenPersonas: (() -> Unit)? = null,
     onOpenBrowser: (() -> Unit)? = null,
     onOpenFiles: (() -> Unit)? = null,
+    onOpenMiniApps: () -> Unit = {},
     onOpenAdvanced: () -> Unit = {},
     versionName: String = "",
     updateVersion: String? = null,
@@ -742,10 +746,12 @@ fun SettingsContent(
                 ListRow(MikaIcons.Bolt, stringResource(R.string.proactive_title),
                     stringResource(R.string.proactive_entry_sub), first = true, tone = TileTone.Accent, onClick = open) { RowChevron() }
             }
+            ListRow(MikaIcons.Apps, stringResource(R.string.miniapp_flag_title), first = onOpenProactive == null, tone = TileTone.Accent, onClick = onOpenMiniApps) { RowChevron() }
+            com.wangzan101.mika.miniapp.ui.MiniAppRepoRow()
             onOpenPersonas?.let {
-                ListRow(MikaIcons.User, stringResource(R.string.persona_title), stringResource(R.string.persona_sub), first = onOpenProactive == null, tone = TileTone.Accent, onClick = it) { RowChevron() }
+                ListRow(MikaIcons.User, stringResource(R.string.persona_title), stringResource(R.string.persona_sub), tone = TileTone.Accent, onClick = it) { RowChevron() }
             }
-            ListRow(MikaIcons.Sliders, stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), first = onOpenProactive == null && onOpenPersonas == null, tone = TileTone.Warn, onClick = onOpenDuringWork) { RowChevron() }
+            ListRow(MikaIcons.Sliders, stringResource(R.string.settings_row_run), stringResource(R.string.settings_during_work_sub), tone = TileTone.Warn, onClick = onOpenDuringWork) { RowChevron() }
             ListRow(MikaIcons.Moon, stringResource(R.string.settings_language_appearance), tone = TileTone.Neutral, onClick = onOpenLanguage) {
                 RowValue(languageLabel(language))
                 RowChevron()

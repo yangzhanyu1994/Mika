@@ -117,6 +117,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import com.wangzan101.mika.core.knowledge.ChannelFacts
+import com.wangzan101.mika.core.miniapp.PageValues
 import androidx.webkit.WebViewCompat
 import com.wangzan101.mika.cap.web.LazyWebPort
 import com.wangzan101.mika.cap.web.WebHandover
@@ -183,6 +184,12 @@ class TaskRun(
     /** 条件检查运行时用户写的条件原文;对话和通知显示它,不显示生成的检查目标 [goal]。 */
     internal var triggerCondition: String? = null
     internal var triggerThreadId: String? = null
+    /** 小应用数据来源的 Run:只许写这个小应用(见 [com.wangzan101.mika.core.run.RunSpec.miniappScope]);别的为 null。 */
+    internal var miniappScope: String? = null
+    /** 为哪条数据来源跑(见 [com.wangzan101.mika.core.run.RunSpec.miniappFeed]);别的为 null。 */
+    internal var miniappFeed: String? = null
+    /** 小应用数据来源的 Run 给人看的那句(数据来源的名字);存对话轮次、显示任务标题用。 */
+    internal var feedTitle: String? = null
     internal var mcpExternalId: String? = null
     internal var workflowAttemptId: String? = null
     internal var channelPeer: ChannelPeer? = null
@@ -238,6 +245,7 @@ class TaskRun(
     private val _runId = Mirrored<String?>(null, service.taskState._runId)
     private val _sharedFiles = Mirrored<List<SharedFile>>(emptyList(), service.taskState._sharedFiles)
     private val _audios = Mirrored<List<com.wangzan101.mika.core.chat.GeneratedAudio>>(emptyList(), service.taskState._audios)
+    private val _miniapps = Mirrored<List<com.wangzan101.mika.core.miniapp.MiniAppMark>>(emptyList(), service.taskState._miniapps)
     private val _state = Mirrored<TaskState>(TaskState.Running(0, TaskService.PREPARING), service.taskState._state)
     /** 同一状态带上对话编号,和 [_state] 一起写:界面据此只收屏上那个对话的状态。 */
     private val _tagged = Mirrored<Pair<String, TaskState>?>(conversationId to _state.value, service.taskState._shownTask)
@@ -266,6 +274,8 @@ class TaskRun(
     val sharedFiles: StateFlow<List<SharedFile>> = _sharedFiles.flow
     /** 本任务生成并留在工作区里的音频;结束时随这一轮存进对话。 */
     val audios: StateFlow<List<com.wangzan101.mika.core.chat.GeneratedAudio>> = _audios.flow
+    /** 本任务建好或写入的小应用标记;结束时随这一轮存进对话。 */
+    val miniapps: StateFlow<List<com.wangzan101.mika.core.miniapp.MiniAppMark>> = _miniapps.flow
     val takeoverStage: StateFlow<Takeover.Stage> = _takeoverStage.flow
     val frames: StateFlow<Bitmap?> = _frames.flow
     /** 个人助手的缩略图只收本任务获准展示的手机画面。 */
@@ -281,7 +291,7 @@ class TaskRun(
     /** 本任务进行中插的话和它们的去向;悬浮胶囊的对话卡片按任务取。 */
     val steers: StateFlow<List<SteerNote>> = _steers.flow
     // 带对话编号的那份先写:收不带编号的状态时读到的编号就已经是这个任务的(界面据此不把别的对话的状态接到屏上)
-    private val mirrored = listOf(_runId, _sharedFiles, _audios, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _appShown, _webOpen, _activities, _steers)
+    private val mirrored = listOf(_runId, _sharedFiles, _audios, _miniapps, _tagged, _state, _takeoverStage, _frames, _displayId, _pipInput, _appShown, _webOpen, _activities, _steers)
 
     private fun setState(s: TaskState) = synchronized(service.taskState.shownLock) {
         _tagged.value = conversationId to s
@@ -590,6 +600,11 @@ class TaskRun(
     /** 音频能力生成了一段音频(写进工作区时由端口回调)。 */
     fun addAudio(a: com.wangzan101.mika.core.chat.GeneratedAudio) = synchronized(service.taskState.shownLock) {
         _audios.value = _audios.value + a
+    }
+
+    /** 小应用能力新建或写入一条数据后记上标记,结束时随这一轮存进对话。 */
+    fun addMiniApp(m: com.wangzan101.mika.core.miniapp.MiniAppMark) = synchronized(service.taskState.shownLock) {
+        _miniapps.value = (_miniapps.value.filterNot { it.id == m.id } + m)
     }
 
     /** 音频能力把一段音频存进了音乐库:当作这一轮导出的文件,聊天里出现卡片。 */
@@ -1056,7 +1071,9 @@ class TaskRun(
             val runSpec = RunSpec(RunId(key), executionGoal, conversationId,
                 priorTurns,
                 provenance, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
-                stepBudget = stepLimit, tokenBudget = tokenBudget)
+                stepBudget = stepLimit, tokenBudget = tokenBudget,
+                miniappScope = miniappScope.takeIf { !conditionCheck },
+                miniappFeed = miniappFeed.takeIf { !conditionCheck })
             // 外部 MCP server 只在主任务接;子任务/条件检查/评测不接,避免绕过父任务审批、影响评测可复现
             if (!conditionCheck) {
                 // 连上的当场归 resources:收尾(含取消、失败、连到一半被停)关作用域时一起关,stdio server 的进程和沙箱租约跟着放掉
@@ -1084,6 +1101,10 @@ class TaskRun(
             val promptHook = com.wangzan101.mika.plugin.PluginPromptHook(
                 (service.application as MikaApp).plugins, pluginRunner, { model.name },
                 { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })
+            val miniApps = runCatching {
+                val appsCap = com.wangzan101.mika.miniapp.MiniApps
+                if (appsCap.toolsWanted(conditionCheck)) appsCap.get(service).taskPort(::addMiniApp) else null
+            }.onFailure { Log.w(TAG, "mini apps unavailable for this task", it) }.getOrNull()
             val childRunner = if (provenance.origin == RunOrigin.Ui && web != null) ChildAgentRunner(
                 create = { childSpec ->
                     val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
@@ -1096,7 +1117,8 @@ class TaskRun(
                         appPacing = { pace.appPacing() }, appPace = { PlacePace.of(catalog.appPace(it)) }, appIdleScroll = { IdleScroll(Random.Default) },
                         sandbox = sandbox, workspace = { conversationId }, runSpec = childSpec,
                         conversationId = conversationId, inlineScreen = speed.inlineScreen,
-                        adaptiveVision = speed.adaptiveVision)
+                        adaptiveVision = speed.adaptiveVision,
+                        miniapps = miniApps)
                     AgentLoop(model, childTools, basePrompt, maxSteps = childSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
                         // 子任务跟着询问 / 自主;询问时它也过关卡,子任务里花钱的一步一律不做
                         confirmations = runApproval.gate(), approvals = runApproval, autonomous = runApproval.startedAutonomous,
@@ -1190,7 +1212,8 @@ class TaskRun(
                 self = selfPort,
                 selfOperate = selfPort?.takeIf { FeatureFlags.get(service).selfOperate() },
                 pluginTools = pluginTools, pluginScriptRunner = pluginRunner,
-                pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"))
+                pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
+                miniapps = miniApps)
             dispatcher = tools
             // 主动能力从通知里攒下、够格带进任务的那一段:只给用户在手机上发起的任务(不给定时、渠道、电脑交来的,也不给条件检查和子任务);
             // 主动能力没开时不去碰它(连对象都不建)
@@ -1202,6 +1225,14 @@ class TaskRun(
                 } catch (e: Exception) {
                     Log.w(TAG, "could not read what was gathered from notifications: ${e.javaClass.simpleName}")
                     null
+                }
+            } else null
+
+            // 开局的小应用索引:用户在场的来源列全部、数据来源的 Run 只列它自己那个;绑定了小应用的对话后面接它的名片
+            val miniAppIndex = if (com.wangzan101.mika.miniapp.MiniApps.indexWanted(provenance.origin, runSpec.miniappScope, conditionCheck)) {
+                withContext(Dispatchers.IO) {
+                    runCatching { com.wangzan101.mika.miniapp.MiniApps.get(service).index(goal, conversationId, runSpec.miniappScope) }
+                        .onFailure { Log.w(TAG, "could not build the mini app index", it) }.getOrNull()
                 }
             } else null
 
@@ -1243,6 +1274,7 @@ class TaskRun(
                 approvals = runApproval,
                 autonomous = runApproval.startedAutonomous,
                 observed = observed,
+                miniapps = miniAppIndex,
                 confirmTimeoutMs = TaskService.CONFIRM_TIMEOUT_MS,
                 selfPackage = service.packageName,
                 flags = speed,

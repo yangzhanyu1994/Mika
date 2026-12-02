@@ -135,6 +135,7 @@ class MainActivity : ComponentActivity() {
         briefBody = intent.getStringExtra(EXTRA_OPEN_BRIEF)
         takeTeach(intent)
         handleProactiveAlert(intent)
+        takeDraftText(intent)
         shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
         shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
         // 已处理完的分享在旋转/重建时不重复触发;真正的冷启动分享或尚未完成的后台分享继续收下。
@@ -202,6 +203,7 @@ class MainActivity : ComponentActivity() {
         handleProactiveAlert(intent)
         requestedSharedDraft?.let { app.sharedDrafts.discard(it.draft.image) }
         requestedSharedDraft = null
+        takeDraftText(intent)
         // 界面已在后台存活时收到分享:放入当前打开的会话,而不是新建会话。
         shareInCurrent = true
         shareHandled = false
@@ -212,6 +214,13 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SHARE_IN_CURRENT, shareInCurrent)
         outState.putBoolean(STATE_SHARE_HANDLED, shareHandled)
+    }
+
+    /** 别处（小应用的「问 Mika」）要开一个新对话并预填输入框：和分享来的文字走同一条路。 */
+    private fun takeDraftText(intent: Intent) {
+        val text = intent.getStringExtra(EXTRA_DRAFT_TEXT)?.takeIf { it.isNotBlank() } ?: return
+        intent.removeExtra(EXTRA_DRAFT_TEXT)
+        requestedSharedDraft = SharedDraftRequest(SharedDraft("", text), ++shareSerial, inCurrentConversation = false)
     }
 
     private fun rejectShare() {
@@ -444,6 +453,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_CONVERSATION = "open_conversation"
+        /** 开一个新对话，输入框里预填这段文字（不发出）。 */
+        const val EXTRA_DRAFT_TEXT = "draft_text"
         const val EXTRA_OPEN_VOICE_CALL = "open_voice_call"
         const val EXTRA_OPEN_CALLS = "open_calls"
         const val EXTRA_CALL_HISTORY_ID = "call_history_id"
@@ -1128,6 +1139,7 @@ private fun MikaRoot(
                     filesConversation = app.chat.ui.value.conversationId
                     nav.push(Route.Files)
                 },
+                onOpenMiniApps = { nav.push(Route.MiniApps) },
                 openPhoneOps = openPhoneOps, onPhoneOpsOpened = { openPhoneOps = false },
                 openWechat = openWechat, onWechatOpened = { openWechat = false },
                 openWebSearch = openWebSearch, onWebSearchOpened = { openWebSearch = false })
@@ -1267,6 +1279,12 @@ private fun MikaRoot(
             nav.reset()
         })
         Route.Calls -> CallSettingsScreen(app.calls, onBack = back, standalone = true, initialHistoryCallId = focusedCallHistoryId, voice = app.voice, onPickSpeech = { nav.push(Route.SpeechModel) }, focusTaskId = focusedCallTask, onFocusTaskConsumed = { focusedCallTask = null })
+        Route.MiniApps -> {
+            val draft = androidx.compose.ui.res.stringResource(R.string.miniapp_new_draft)
+            com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = {
+                if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", draft), inCurrentConversation = false)) nav.reset()
+            })
+        }
     }
 }
 

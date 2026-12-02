@@ -756,6 +756,7 @@ class ProactiveRuntime(
      * 免得这段时间里解锁被当成「还连着」而不去重绑。
      */
     private fun unbind() {
+        if (runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.keepBound(app) }.getOrDefault(false)) return
         val s = service ?: return
         if (s.unbindQuietly()) {
             service = null

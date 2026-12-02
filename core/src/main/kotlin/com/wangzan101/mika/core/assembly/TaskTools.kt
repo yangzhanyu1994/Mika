@@ -170,6 +170,8 @@ fun toolDispatcher(
     /** 用户在 UI 发起任务时可访问的设备文件。 */
     deviceFiles: com.wangzan101.mika.core.cap.devicefiles.DeviceFilesPort? = null,
     skillFetch: com.wangzan101.mika.core.skills.SkillFetch? = null,
+    /** 小应用;为空(条件检查的 Run、取不到端口)时不装 miniapp 能力。 */
+    miniapps: com.wangzan101.mika.core.miniapp.MiniAppPort? = null,
 ): ToolDispatcher {
     val screenshotStore = sandbox?.takeIf {
         it.status() !is com.wangzan101.mika.core.cap.sandbox.SandboxStatus.Unsupported &&
@@ -258,6 +260,11 @@ fun toolDispatcher(
                 spec.provenance.attendance != com.wangzan101.mika.core.run.Attendance.Unattended)
                 com.wangzan101.mika.core.cap.devicefiles.DeviceFilesCapability(port, workspace) else null
         }
+    }, miniapps?.let { port ->
+        object : CapabilityProvider {
+            override val id = com.wangzan101.mika.core.miniapp.MINIAPP
+            override fun open(spec: RunSpec) = com.wangzan101.mika.core.miniapp.MiniAppCapability(port, spec) { name -> name in spec.goal }
+        }
     }) + mcpServers.map(::McpClientProvider)
     return RunAssembler(providers).assemble(runSpec, config, stableRefs, FORMER_PREFIX, RENAMED, RETIRED, MOVED)
 }
@@ -304,7 +311,7 @@ fun recordedTools(): ToolIndex = legacyNames().let { legacy -> ToolIndex(allTool
 
 /** Mika 所有可能提供的工具,按发给模型的顺序。 */
 internal fun allTools(): List<AgentTool> =
-    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.wechat.wechatOwnerTools + com.wangzan101.mika.core.location.locationTools + com.wangzan101.mika.core.clock.clockTools + com.wangzan101.mika.core.calendar.calendarTools + com.wangzan101.mika.core.weather.weatherTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + com.wangzan101.mika.core.cap.devicefiles.DeviceFilesGroup.tools
+    GeneralGroup.tools + PhoneCapability.tools() + WebGroup.tools + SandboxGroup.tools + com.wangzan101.mika.core.cap.audio.AudioGroup.tools + com.wangzan101.mika.core.cap.transcribe.TranscribeGroup.tools + com.wangzan101.mika.core.miniapp.MiniAppGroup.tools + RootGroup.tools + com.wangzan101.mika.core.calls.callAgentTools + com.wangzan101.mika.core.wechat.wechatOwnerTools + com.wangzan101.mika.core.location.locationTools + com.wangzan101.mika.core.clock.clockTools + com.wangzan101.mika.core.calendar.calendarTools + com.wangzan101.mika.core.weather.weatherTools + com.wangzan101.mika.core.cap.phonedata.PhoneDataGroup.tools + com.wangzan101.mika.core.cap.devicefiles.DeviceFilesGroup.tools
 
 /** Mika 所有可能提供的工具的声明。 */
 fun knownTools(): ToolIndex = ToolIndex(allTools())

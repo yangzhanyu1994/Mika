@@ -706,6 +706,13 @@ class ProviderStore(
     fun modelFor(role: ModelRole, session: ModelSession = ModelSession.fresh()): ChatModel? =
         meteredFor(role, session, UsagePurpose.of(role), ::checkDailyBudget)
 
+    /** [modelFor] 这个用途建出来的模型,一次请求最多等多久(毫秒):配置单独设了读超时的按它,没设用全局默认(120 秒)。 */
+    fun readTimeoutMsFor(role: ModelRole): Long? {
+        val cfg = configFor(role) ?: return null
+        val seconds = provider(cfg.providerId)?.contextSettings?.get(cfg.model)?.readTimeoutSeconds?.takeIf { it in MODEL_READ_TIMEOUT_SECONDS }
+        return (seconds ?: 120) * 1_000L
+    }
+
     internal fun memoryExtractionModel(fallback: ModelRole, session: ModelSession): ChatModel? =
         meteredFor(ModelRole.Light, session, UsagePurpose.Memory, ::checkDailyBudget)
             ?: meteredFor(fallback, session, UsagePurpose.Memory, ::checkDailyBudget)

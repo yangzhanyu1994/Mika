@@ -34,6 +34,7 @@ import com.wangzan101.mika.core.memory.MemoryContext
 import com.wangzan101.mika.core.memory.ProfileContext
 import com.wangzan101.mika.core.memory.ProfileEntry
 import com.wangzan101.mika.core.memory.MemoryStore
+import com.wangzan101.mika.core.miniapp.PageValues
 import com.wangzan101.mika.core.knowledge.toolsNote
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
@@ -115,6 +116,8 @@ private fun cleanReplyParts(parts: List<Part>, text: String): List<Part> {
 private val MEMORY_VERBS = setOf(Verb.MemorySearch, Verb.MemorySave, Verb.MemoryEdit)
 /** 讨论历史时仍可查本地记忆与技能资料、之前几轮的记录；这些调用不会打开 App 或网站。 */
 private val DISCUSSION_LOOKUP_VERBS = setOf(Verb.MemorySearch, Verb.KnowledgeSearch, Verb.KnowledgeRead, Verb.SkillSearch, Verb.SkillRead, Verb.HistoryRead, Verb.NoticesRead)
+/** 小应用是用户自己的本机数据:查、记、撤销不经意图门禁，避免记一笔被当成讨论。 */
+private val MINIAPP_DATA_VERBS = setOf(Verb.MiniAppOpen, Verb.MiniAppQuery, Verb.MiniAppRun, Verb.MiniAppUndo)
 
 /**
  * 驱动“模型 ↔ 工具”的循环,只做调度:问模型([ModelCaller])→ 交执行入口([ActionExecutor])→
@@ -201,6 +204,8 @@ class AgentLoop(
     private val launchApps: (suspend () -> List<AppLaunch.App>)? = null,
     /** 用户确认过的「这类任务用这个应用」。为空时只认这句话里点名的应用。 */
     private val launchPrefs: AppLaunch.Prefs? = null,
+    /** 开局的小应用索引(见 [com.wangzan101.mika.core.miniapp.MiniAppIndex]),由调用方按来源取好;没有为 null。 */
+    internal val miniapps: String? = null,
 ) {
     init {
         require(maxSteps > 0) { "maxSteps must be positive" }
@@ -333,6 +338,7 @@ class AgentLoop(
             end = TaskState.Cancelled
             throw e
         } finally {
+            tools.taskEnded()
             emit(ended(end))
             inbox?.close()
         }
@@ -439,7 +445,7 @@ class AgentLoop(
         // 上次没读出记忆文件(密钥库一时不可用)就再读一次;还读不出就这次不带记忆
         // 产品路径用 Auto:记忆总量装得下就全量注入(不漏检索),装不下才退回检索
         val block = memory?.takeIf { it.reloadIfNeeded() }?.let {
-            MemoryContext.build(it.items.value, task, priorTurns.lastOrNull()?.userText, tools.legacy::rewrite,
+            MemoryContext.build(it.items.value, PageValues.plain(task), priorTurns.lastOrNull()?.userText?.let(PageValues::plain), tools.legacy::rewrite,
                 mode = if (it.items.value.any { item -> item.valueScore != null }) MemoryContext.Mode.Relevant else MemoryContext.Mode.Auto)
         }
         if (block?.message != null) {
@@ -462,16 +468,17 @@ class AgentLoop(
         val installed = try { installedApps() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         val labels = installed.toMap()
         openingMark("apps")
-        val matched = knowledge?.matchTask(opening.task, Int.MAX_VALUE, installed).orEmpty()
+        val words = PageValues.plain(opening.task)
+        val matched = knowledge?.matchTask(words, Int.MAX_VALUE, installed).orEmpty()
         openingMark("knowledge")
         // 话里可能指的已装 App：知识条目已给过包名的不重复给
-        val candidates = AppCandidates.resolve(opening.task, installed, appKinds,
+        val candidates = AppCandidates.resolve(words, installed, appKinds,
             covered = matched.flatMap { it.packages }.toSet(),
             otherNames = matched.flatMap { listOf(it.display, it.name) + it.aliases }).also { c ->
             if (c.isNotEmpty()) emit(RunEvent.State(now(), APP_CANDIDATES_STATE, c.joinToString(",") { it.pkg }))
         }
         openingMark("candidates")
-        val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, opening.task, opening.memoryEntities) else null
+        val index = if (skills != null && recommendSkills) GuideRecommender.index(skills, words, opening.memoryEntities, model.capabilities.contextTokens) else null
         val start = ctx.start(
             opening.task, priorTurns = opening.context?.let { (it.parts.single() as Part.Text).text }?.let { prior ->
                 // 之前几轮读到的东西查得到时说一句(只在有记过运行的轮次、提供了 history_read 时)
@@ -481,6 +488,7 @@ class AgentLoop(
             observed = observed,
             channel = listOfNotNull(if (knowledge != null) channelLine(matched) else null, AppCandidates.line(candidates)).joinToString("\n").ifEmpty { null },
             knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
+            miniapps = miniapps,
             skillsIndex = index,
             taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
         )
@@ -585,6 +593,8 @@ class AgentLoop(
         private var languageNudged = false
         // 工具调用漏成文字的回复刚退回过一次(见 [LeakedToolCall]);正常调了工具就重新算
         private var leakNudged = false
+        private var changeWentThrough = false
+        private var endQuestioned = false
         private fun facts() = ReviewFacts(acted, paymentHandedOver || recorder.outwardActs > 0, recorder.lastChangeMark?.let { !tools.readSince(it) } == true)
         // 网页上每个站点只在第一次进入时按域名找一次知识
         private val visitedSites = mutableSetOf<String>()
@@ -816,7 +826,7 @@ class AgentLoop(
                 }
                 val proposed = modelResult.first.parts.firstActionCall()
                 val needsIntent = provenance.origin == RunOrigin.Ui && intentGate != null && proposed != null &&
-                    tools.verb(proposed.name) !in DISCUSSION_LOOKUP_VERBS
+                    tools.verb(proposed.name).let { it !in DISCUSSION_LOOKUP_VERBS && it !in MINIAPP_DATA_VERBS }
                 val assessed = if (needsIntent && intentJob != null) {
                     intentJob.await()
                 } else {
@@ -835,7 +845,7 @@ class AgentLoop(
             var (reply, used) = routed
             val proposed = reply.parts.firstActionCall()
             if (provenance.origin == RunOrigin.Ui && intentGate != null && proposed != null &&
-                tools.verb(proposed.name) !in DISCUSSION_LOOKUP_VERBS) {
+                tools.verb(proposed.name).let { it !in DISCUSSION_LOOKUP_VERBS && it !in MINIAPP_DATA_VERBS }) {
                 if (!intentAssessed) {
                     intent = if (canParallelIntent) {
                         intentAssessed = true
@@ -1117,9 +1127,20 @@ class AgentLoop(
                 emit(RunEvent.Media(now(), shotId, step, RunEvent.placeLabel(place)))
             }
 
+            val questionEnd = verb == Verb.EndNotDone && exec.outcome is Outcome.Failure && changeWentThrough && !endQuestioned
+            if (verb != Verb.EndNotDone) {
+                if (isError) changeWentThrough = false
+                else if (exec.committed) changeWentThrough = true
+            }
             val stopNow = guards.stop ?: executor.offScreenStop
             val end = StopRules.afterAction(exec.outcome, stopNow)
             if (end != null) {
+                if (stopNow == null && questionEnd) {
+                    endQuestioned = true
+                    emit(RunEvent.State(now(), "end_not_done_questioned", first.name))
+                    history += ctx.notice(END_QUESTION_SOURCE, Feedback["loop.end_not_done_after_change"])
+                    return null
+                }
                 // 模型自己说做不成(end_not_done)时用户刚补了话:不收尾,带着这句话接着做;守卫叫停照样结束
                 if (stopNow == null && exec.outcome is Outcome.Failure && inbox?.closeUnlessSteered() == false) {
                     appendSteers(history, inbox)
@@ -1495,6 +1516,8 @@ class AgentLoop(
 
         /** 用户点了「我自己做完了」。 */
         val USER_FINISHED_NOTE: String get() = Feedback["user_finished_note"]
+        /** 改动成了之后又调 end_not_done 时那次提醒的来源名。 */
+        const val END_QUESTION_SOURCE = "end_not_done"
     }
 
     private fun now() = clock()
