@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.ZoneId
 
 /** 一次动作的结果。 */
@@ -148,7 +149,9 @@ class ActionEngine(
                 }
             }
             prune(now, log.batch)
-            val ops = writes.map { manifest.actions.getValue(it.first).kind.name }.distinct()
+            val ops = writes.map { manifest.actions.getValue(it.first) }.map { action ->
+                if (action.table?.let { manifest.tables[it]?.dailySnapshot } == true) "snapshot" else action.kind.name
+            }.distinct()
             ActionResult.Wrote(log.batch, ops.singleOrNull() ?: "mixed", rows.distinct())
         }
         onWrite()
@@ -164,12 +167,30 @@ class ActionEngine(
         }
         checkParams(params, accepted, idAllowed = decl.kind != ActionKind.insert)
         val q = SchemaSql.quote(table)
+        if (t.dailySnapshot && decl.kind != ActionKind.insert) reject("bad_manifest", "dailySnapshot writes use insert")
         return when (decl.kind) {
             ActionKind.insert -> {
                 val values = t.columns.mapValues { (col, cd) ->
                     val v = if (col in params) convert(col, cd, params.getValue(col), now) else defaultOf(col, cd, now)
                     if (v == null && cd.required) reject("bad_params", "$col is required")
                     v
+                }
+                if (t.dailySnapshot) {
+                    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toString()
+                    if (values["published_on"] != today || (values["body"] as? String).isNullOrBlank()) {
+                        reject("bad_params", "snapshot needs today's date ($today) and a non-blank body")
+                    }
+                    val existing = db.query("SELECT _id FROM $q LIMIT 2").rows
+                    if (existing.size > 1) reject("bad_manifest", "dailySnapshot table already has multiple rows")
+                    val id = existing.singleOrNull()?.single() as Long?
+                    if (id != null) {
+                        val before = readRow(table, id) ?: noRow(table, id)
+                        db.exec("UPDATE $q SET published_on = ?, body = ?, _updated = ?, _source = ? WHERE _id = ?",
+                            listOf(values["published_on"], values["body"], now, log.source, id))
+                        val after = readRow(table, id)!!
+                        log.add(name, table, id, "update", before.only(values.keys), after.only(values.keys))
+                        return id
+                    }
                 }
                 val cols = listOf("_created", "_updated", "_source") + values.keys
                 db.exec(

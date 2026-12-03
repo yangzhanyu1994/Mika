@@ -126,6 +126,7 @@ internal fun FileLibraryScreen(
     onAdded: (String) -> Boolean,
     /** 跳到文件的来源消息;返回会话是否已打开。 */
     onOpenSource: (String, ChatTarget) -> Boolean = { _, _ -> false },
+    onOpenSpaces: (() -> Unit)? = null,
     conversationStore: ConversationStore? = null,
     addBatch: suspend (Context, ChatViewModel, String, List<LibraryFileHandle>, (Int, Int) -> Unit) -> LibraryBatchOutcome =
         { context, viewModel, target, sources, progress -> LibraryFileActions.addAllToDraft(context, viewModel, target, sources, progress) },
@@ -358,6 +359,7 @@ internal fun FileLibraryScreen(
                     working = working,
                     onBack = onBack,
                     onSelect = { selecting = true },
+                    onOpenSpaces = onOpenSpaces,
                 )
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     SearchField(query, { query = it }, stringResource(R.string.file_library_search), Modifier.testTag("file-library-search"))
@@ -636,7 +638,13 @@ private val LibraryTitleStyle = TextStyle(
 
 /** 文件库顶栏:返回、左对齐大标题、右边「多选」胶囊。 */
 @Composable
-private fun LibraryTopBar(canSelect: Boolean, working: Boolean, onBack: () -> Unit, onSelect: () -> Unit) {
+private fun LibraryTopBar(
+    canSelect: Boolean,
+    working: Boolean,
+    onBack: () -> Unit,
+    onSelect: () -> Unit,
+    onOpenSpaces: (() -> Unit)?,
+) {
     val c = MikaTheme.colors
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
@@ -648,6 +656,9 @@ private fun LibraryTopBar(canSelect: Boolean, working: Boolean, onBack: () -> Un
             stringResource(R.string.file_library_title), Modifier.weight(1f).padding(start = 4.dp),
             style = LibraryTitleStyle, color = c.ink, maxLines = 1,
         )
+        if (onOpenSpaces != null) {
+            BarIconButton(MikaIcons.Apps, stringResource(R.string.drawer_space_builder), onOpenSpaces)
+        }
         Row(
             Modifier.clip(RoundedCornerShape(13.dp)).background(c.fill)
                 .clickable(enabled = canSelect && !working, role = Role.Button, onClick = onSelect)

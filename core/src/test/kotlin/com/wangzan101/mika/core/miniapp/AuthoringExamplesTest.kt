@@ -28,13 +28,13 @@ import java.time.ZoneOffset
 import kotlin.random.Random
 
 /**
- * 内置技能 miniapp-authoring 的三个例子：每份都是一次新建用的 miniapp_save 完整参数，清单过检查、
+ * 内置技能 miniapp-authoring 的例子：每份都是一次新建用的 miniapp_save 完整参数，清单过检查、
  * 界面只用组件库认得的标签、照原样交给 miniapp_save 能建成；技能正文讲到了每个组件和每个例子。
  */
 class AuthoringExamplesTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private val names = listOf("ledger", "price-watch", "parcel-codes")
+    private val names = listOf("ledger", "price-watch", "parcel-codes", "daily-briefing", "order-draft")
     private val dir = "skills/miniapp-authoring"
     private val lib = "https://lib.mika.local/${ComponentLib.VERSION}/"
 
@@ -121,7 +121,7 @@ class AuthoringExamplesTest {
                 assertTrue("$name: $sql → $q", q is ActionResult.Rows)
             }
         }
-        assertEquals(3, store.list().size)
+        assertEquals(names.size, store.list().size)
     }
 
     /**

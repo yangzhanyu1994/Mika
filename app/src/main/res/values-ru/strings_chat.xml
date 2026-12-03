@@ -289,6 +289,6 @@
     <string name="chat_task_cost_partial">%1$s (частично)</string>
     <string name="chat_task_cost_unavailable">Не удалось оценить стоимость</string>
     <string name="drawer_view_knowledge_graph">Открыть граф</string>
-    <string name="drawer_space_builder">Конструктор пространств</string>
+    <string name="drawer_space_builder">Пространства</string>
     <string name="drawer_create_space">Создать пространство</string>
 </resources>

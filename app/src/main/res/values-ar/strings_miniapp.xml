@@ -173,4 +173,9 @@
     <!-- Imported data: values left empty and records skipped because they don't fit the manifest. -->
     <string name="miniapp_import_data_nulled">%1$d من القيم لا تناسب هذا التطبيق المصغّر وستُترك فارغة.</string>
     <string name="miniapp_import_data_skipped">سيتم تخطي %1$d من السجلات لأن قيمتها المطلوبة لا تناسب.</string>
+    <string name="space_pin">تثبيت في الشريط الجانبي</string>
+    <string name="space_unpin">إلغاء التثبيت من الشريط الجانبي</string>
+    <string name="space_show">إظهار في الشريط الجانبي</string>
+    <string name="space_hide">إخفاء من الشريط الجانبي</string>
+    <string name="space_daily_unavailable">لم يتم التحديث اليوم</string>
 </resources>

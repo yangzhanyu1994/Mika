@@ -28,7 +28,8 @@ class DrawerKnowledgeAndSpacesTest {
         val calls = mutableListOf<String>()
         val spaces = listOf(
             MiniAppEntry("pickup-0001", "取件看板", 1, 1L, 1L, 1L, AppOrigin.Own),
-            MiniAppEntry("ledger-0002", "账本", 1, 1L, 1L, 1L, AppOrigin.Own),
+            MiniAppEntry("ledger-0002", "账本", 1, 1L, 1L, 1L, AppOrigin.Own, sidebarPinned = true),
+            MiniAppEntry("hidden-0003", "归档空间", 1, 2L, 2L, 2L, AppOrigin.Own, sidebarHidden = true),
         )
         compose.setContent {
             MikaTheme {
@@ -51,7 +52,7 @@ class DrawerKnowledgeAndSpacesTest {
             compose.onNodeWithTag(tag).performClick()
         }
 
-        list.performScrollToNode(hasText("空间构建"))
+        list.performScrollToNode(hasText("空间"))
         compose.onNodeWithTag("drawer-view-knowledge-graph").assertDoesNotExist()
         compose.onNodeWithTag("drawer-create-space").assertDoesNotExist()
 
@@ -61,11 +62,12 @@ class DrawerKnowledgeAndSpacesTest {
         toggle("知识图谱")
         compose.onNodeWithTag("drawer-view-knowledge-graph").assertDoesNotExist()
 
-        toggle("空间构建")
+        toggle("空间")
+        compose.onNodeWithTag("drawer-space-hidden-0003").assertDoesNotExist()
         open("drawer-create-space")
         open("drawer-space-pickup-0001")
         open("drawer-space-ledger-0002")
-        toggle("空间构建")
+        toggle("空间")
         compose.onNodeWithTag("drawer-create-space").assertDoesNotExist()
         compose.onNodeWithTag("drawer-space-ledger-0002").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf("graph", "memory", "create", "pickup-0001", "ledger-0002"), calls) }

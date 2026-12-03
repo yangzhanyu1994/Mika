@@ -173,4 +173,9 @@
     <!-- Imported data: values left empty and records skipped because they don't fit the manifest. -->
     <string name="miniapp_import_data_nulled">%1$d مقدار که با این مینی‌اپ جور نیست خالی می‌ماند.</string>
     <string name="miniapp_import_data_skipped">%1$d رکورد که مقدار الزامی‌اش جور نیست وارد نمی‌شود.</string>
+    <string name="space_pin">سنجاق به نوار کناری</string>
+    <string name="space_unpin">برداشتن سنجاق از نوار کناری</string>
+    <string name="space_show">نمایش در نوار کناری</string>
+    <string name="space_hide">پنهان کردن از نوار کناری</string>
+    <string name="space_daily_unavailable">امروز به‌روزرسانی نشده است</string>
 </resources>

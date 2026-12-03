@@ -173,4 +173,9 @@
     <!-- Imported data: values left empty and records skipped because they don't fit the manifest. -->
     <string name="miniapp_import_data_nulled">Bu mini uygulamaya uymayan %1$d değer boş bırakılacak.</string>
     <string name="miniapp_import_data_skipped">Zorunlu değeri uymayan %1$d kayıt atlanacak.</string>
+    <string name="space_pin">Kenar çubuğuna sabitle</string>
+    <string name="space_unpin">Kenar çubuğundan sabitlemeyi kaldır</string>
+    <string name="space_show">Kenar çubuğunda göster</string>
+    <string name="space_hide">Kenar çubuğundan gizle</string>
+    <string name="space_daily_unavailable">Bugün güncellenmedi</string>
 </resources>

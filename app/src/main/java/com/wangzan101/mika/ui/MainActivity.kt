@@ -674,7 +674,9 @@ private fun MikaRoot(
             if (callTarget == ModelRole.Main) return sendToWork()
             return if (submitChat(before.conversationId)) true else sendToWork()
         }
-        val knownRoute = if (skillMatch || com.wangzan101.mika.chat.isIncomingCallInstruction(question)) {
+        val knownRoute = if (skillMatch || com.wangzan101.mika.chat.isIncomingCallInstruction(question) ||
+            com.wangzan101.mika.chat.isExplicitSpaceRequest(question)
+        ) {
             ModelRole.Main
         } else {
             routeLiveWeather(question, app.researchChat.canSearch())
@@ -1186,7 +1188,8 @@ private fun MikaRoot(
         }
         Route.License -> LicensesScreen(onBack = back)
         Route.Browser -> BrowserScreen(remember { UserBrowser.of(context) }, onBack = back)
-        Route.Files -> FileLibraryScreen(app.chat, filesConversation, filesFromDrawer, onBack = back, onAdded = { id ->
+        Route.Files -> FileLibraryScreen(app.chat, filesConversation, filesFromDrawer, onBack = back,
+            onOpenSpaces = { nav.push(Route.MiniApps) }, onAdded = { id ->
             app.chat.openConversation(id)
             val opened = app.chat.ui.value.conversationId == id
             if (opened) nav.reset()

@@ -311,6 +311,6 @@
     <string name="chat_task_cost_partial">%1$s (جزئيًا)</string>
     <string name="chat_task_cost_unavailable">تعذّر تقدير التكلفة</string>
     <string name="drawer_view_knowledge_graph">عرض المخطط</string>
-    <string name="drawer_space_builder">منشئ المساحات</string>
+    <string name="drawer_space_builder">المساحات</string>
     <string name="drawer_create_space">إنشاء مساحة</string>
 </resources>

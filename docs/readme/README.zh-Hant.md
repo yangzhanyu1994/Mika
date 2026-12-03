@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ e80fb35cda5e -->
+<!-- translated-from: README.md @ 2e95b6d01668 -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -37,6 +37,8 @@
 </div>
 
 ## 必讀
+
+v0.2.47：本機空間可從對話建立，可在側欄釘選、隱藏或從檔案庫找回。新增每日早報快照與訂貨草稿範例。不提供雲端託管；W25 尚待實機驗證。
 
 v0.2.46：側欄新增「知識圖譜」和「空間構建」。前者直達圖譜和記憶管理；後者直接列出最近使用的小應用，可開啟或新增空間。新增只預填對話草稿。簽署建置見 GitHub Actions，Samsung W25 仍待實機驗證。
 
