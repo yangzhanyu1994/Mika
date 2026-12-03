@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.chat.ConversationHit
 import com.wangzan101.mika.chat.ConversationSearch
 import com.wangzan101.mika.chat.ConversationSummary
+import com.wangzan101.mika.core.miniapp.MiniAppEntry
+import com.wangzan101.mika.miniapp.ui.rememberMiniAppEntries
 import com.wangzan101.mika.settings.McpServerConfig
 import com.wangzan101.mika.settings.Prerequisites
 import com.wangzan101.mika.ui.components.GlassBlurSupported
@@ -156,6 +158,9 @@ internal fun ChatDrawer(
     onWebSearch: () -> Unit = {},
     onScenes: () -> Unit = {},
     onMemory: () -> Unit,
+    onKnowledgeGraph: () -> Unit = onMemory,
+    onOpenMiniApp: (String) -> Unit = {},
+    onCreateMiniApp: () -> Unit = {},
     onModels: () -> Unit = {},
     onSpeechModel: () -> Unit = {},
     onReadoutModel: () -> Unit = {},
@@ -185,6 +190,7 @@ internal fun ChatDrawer(
     /** 批量删除的进度和结果;在底部显示,删完过几秒由外面清掉。 */
     deleteBatch: DeleteBatch? = null,
     drawerVisible: Boolean = true,
+    miniAppEntries: @Composable () -> List<MiniAppEntry>? = { rememberMiniAppEntries().value },
 ) {
     val c = MikaTheme.colors
     val motionPaused = com.wangzan101.mika.ui.theme.rememberMotionPaused(reduceMotion, visible = drawerVisible)
@@ -199,6 +205,9 @@ internal fun ChatDrawer(
     var taskCenterExpanded by rememberSaveable { mutableStateOf(false) }
     var configurationExpanded by rememberSaveable { mutableStateOf(false) }
     var connectorsExpanded by rememberSaveable { mutableStateOf(false) }
+    var knowledgeExpanded by rememberSaveable { mutableStateOf(false) }
+    var spacesExpanded by rememberSaveable { mutableStateOf(false) }
+    val spaces = if (spacesExpanded && drawerVisible && !searchActive && !selecting) miniAppEntries() else null
     var expandedTask by rememberSaveable { mutableStateOf<TaskDrawerSection?>(null) }
     fun toggleTask(section: TaskDrawerSection) {
         expandedTask = section.takeUnless { it == expandedTask }
@@ -242,7 +251,7 @@ internal fun ChatDrawer(
         val list = rememberLazyListState()
         LaunchedEffect(searchActive, selecting) { list.scrollToItem(0) }
         val terms = remember(query) { ConversationSearch.termsOf(query) }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).lazyListScrollbar(list), state = list) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f).lazyListScrollbar(list).testTag("drawer-list"), state = list) {
             if (searchActive) {
                 item("h-search") { SectionLabel(stringResource(R.string.drawer_search_results)) }
                 if (!canSwitch) {
@@ -412,6 +421,39 @@ internal fun ChatDrawer(
                             DrawerConnectors(mcpStore, onEdit = { editingConnector = it }, onAdd = { addingConnector = true })
                         }
                     }
+                    item("knowledge-graph") {
+                        DrawerTaskLabel(R.string.memory_view_graph, MikaIcons.Chart, knowledgeExpanded,
+                            onToggle = { knowledgeExpanded = !knowledgeExpanded })
+                    }
+                    if (knowledgeExpanded) item("knowledge-graph-entries") {
+                        DrawerInset {
+                            NavEntry(MikaIcons.Chart, stringResource(R.string.drawer_view_knowledge_graph),
+                                Modifier.fillMaxWidth().testTag("drawer-view-knowledge-graph"), compact = true, onClick = onKnowledgeGraph)
+                            NavEntry(MikaIcons.Book, stringResource(R.string.memory_memory),
+                                Modifier.fillMaxWidth().testTag("drawer-memory"), compact = true, onClick = onMemory)
+                        }
+                    }
+                    item("space-builder") {
+                        DrawerTaskLabel(R.string.drawer_space_builder, MikaIcons.Apps, spacesExpanded,
+                            onToggle = { spacesExpanded = !spacesExpanded })
+                    }
+                    if (spacesExpanded) {
+                        item("space-builder-new") {
+                            DrawerInset {
+                                NavEntry(MikaIcons.Plus, stringResource(R.string.drawer_create_space),
+                                    Modifier.fillMaxWidth().testTag("drawer-create-space"), compact = true,
+                                    onClick = onCreateMiniApp)
+                            }
+                        }
+                        if (spaces?.isEmpty() == true) item("space-builder-empty") { DrawerTaskEmpty() }
+                        items(spaces.orEmpty(), key = { "space-${it.id}" }) { space ->
+                            DrawerInset {
+                                NavEntry(MikaIcons.Apps, space.name,
+                                    Modifier.fillMaxWidth().testTag("drawer-space-${space.id}"), compact = true,
+                                    onClick = { onOpenMiniApp(space.id) })
+                            }
+                        }
+                    }
                 }
             }
             item("end") { Box(Modifier.height(12.dp)) }
@@ -467,6 +509,9 @@ fun ChatWithDrawer(
     onOpenCallTask: (String) -> Unit = {},
     onScenes: () -> Unit = {},
     onMemory: () -> Unit,
+    onKnowledgeGraph: () -> Unit = onMemory,
+    onOpenMiniApp: (String) -> Unit = {},
+    onCreateMiniApp: () -> Unit = {},
     onModels: () -> Unit = {},
     onSpeechModel: () -> Unit = {},
     onReadoutModel: () -> Unit = {},
@@ -679,6 +724,10 @@ fun ChatWithDrawer(
                     onOpenCallTask = { id -> leave { onOpenCallTask(id) } },
                     onScenes = { leave(onScenes) },
                     onMemory = { leave(onMemory) },
+                    onKnowledgeGraph = { leave(onKnowledgeGraph) },
+                    // MiniApp 在单独的 Activity 打开，返回时保留已展开的侧栏。
+                    onOpenMiniApp = onOpenMiniApp,
+                    onCreateMiniApp = { leave(onCreateMiniApp) },
                     onModels = { leave(onModels) },
                     onSpeechModel = { leave(onSpeechModel) },
                     onReadoutModel = { leave(onReadoutModel) },

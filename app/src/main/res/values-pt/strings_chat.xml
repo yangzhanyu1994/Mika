@@ -277,4 +277,7 @@
     <string name="chat_task_cost_estimate">Aprox. %1$s</string>
     <string name="chat_task_cost_partial">%1$s (parcial)</string>
     <string name="chat_task_cost_unavailable">Custo indisponível</string>
+    <string name="drawer_view_knowledge_graph">Ver grafo</string>
+    <string name="drawer_space_builder">Criador de espaços</string>
+    <string name="drawer_create_space">Criar espaço</string>
 </resources>

@@ -870,6 +870,10 @@ private fun MikaRoot(
     BackHandler(enabled = nav.canGoBack, onBack = back)
     // 聊天页离开组合树时保留列表位置和输入内容，返回设置页等子页面后原样恢复。
     val screenStates = rememberSaveableStateHolder()
+    val miniAppDraft = androidx.compose.ui.res.stringResource(R.string.miniapp_new_draft)
+    val createMiniApp: () -> Unit = {
+        if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", miniAppDraft), inCurrentConversation = false)) nav.reset()
+    }
     when (nav.current) {
         Route.PhoneSetup -> PhoneSetupScreen(status, setupRepair, onFix, onboarding = onboarding == OnboardingStep.Phone) {
             phoneSetup.markGuideSeen()
@@ -908,6 +912,9 @@ private fun MikaRoot(
                 onOpenCallTask = { id -> focusedCallTask = id; nav.pushFromDrawer(Route.Calls) },
                 onScenes = { nav.pushFromDrawer(Route.Scenes) },
                 onMemory = { nav.pushFromDrawer(Route.Memory) },
+                onKnowledgeGraph = { nav.pushFromDrawer(Route.KnowledgeGraph) },
+                onOpenMiniApp = { id -> com.wangzan101.mika.miniapp.MiniAppActivity.open(context, id) },
+                onCreateMiniApp = createMiniApp,
                 onModels = { nav.pushFromDrawer(Route.Models) },
                 accessibilityEnabled = status.accessibility == com.wangzan101.mika.settings.AccessibilityState.On,
                 onPhoneSetup = { openPhoneOps = true; nav.pushFromDrawer(Route.Settings) },
@@ -1190,7 +1197,8 @@ private fun MikaRoot(
             if (opened) nav.reset()
             opened
         })
-        Route.Memory -> {
+        Route.Memory, Route.KnowledgeGraph -> {
+            val openGraph = nav.current == Route.KnowledgeGraph
             val registry = remember { WebSites.registry(context) }
             val sites by registry.entries.collectAsState()
             val webSites = WebSitesState(
@@ -1204,7 +1212,7 @@ private fun MikaRoot(
             // 第一次取记忆要读盘解密,放到后台线程;页面的协程跟着这一屏走
             val vmScope = rememberCoroutineScope()
             LaunchedEffect(Unit) { routeCount = withContext(Dispatchers.IO) { runCatching { routeStore.count() }.getOrNull() } }
-            val vm by produceState<MemoryViewModel?>(null) {
+            val vm by produceState<MemoryViewModel?>(null, openGraph) {
                 value = withContext(Dispatchers.IO) {
                     val bundled = GuideCatalog.loadBundled()
                     MemoryViewModel(
@@ -1216,7 +1224,7 @@ private fun MikaRoot(
                         appDrafts = memoryRuntime.appKnowledge(),
                         builtinSkillNames = bundled.items.map { it.name }.toSet(),
                         onSkillRetired = { app.teach.forget(it) },
-                    )
+                    ).also { if (openGraph) it.setViewMode(MemoryViewMode.Graph) }
                 }
             }
             vm?.let { m ->
@@ -1279,12 +1287,7 @@ private fun MikaRoot(
             nav.reset()
         })
         Route.Calls -> CallSettingsScreen(app.calls, onBack = back, standalone = true, initialHistoryCallId = focusedCallHistoryId, voice = app.voice, onPickSpeech = { nav.push(Route.SpeechModel) }, focusTaskId = focusedCallTask, onFocusTaskConsumed = { focusedCallTask = null })
-        Route.MiniApps -> {
-            val draft = androidx.compose.ui.res.stringResource(R.string.miniapp_new_draft)
-            com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = {
-                if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", draft), inCurrentConversation = false)) nav.reset()
-            })
-        }
+        Route.MiniApps -> com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = createMiniApp)
     }
 }
 

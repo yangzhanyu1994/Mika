@@ -255,4 +255,7 @@
     <string name="chat_task_cost_estimate">Perkiraan %1$s</string>
     <string name="chat_task_cost_partial">%1$s (sebagian)</string>
     <string name="chat_task_cost_unavailable">Biaya tidak tersedia</string>
+    <string name="drawer_view_knowledge_graph">Lihat grafik</string>
+    <string name="drawer_space_builder">Pembuat ruang</string>
+    <string name="drawer_create_space">Buat ruang</string>
 </resources>

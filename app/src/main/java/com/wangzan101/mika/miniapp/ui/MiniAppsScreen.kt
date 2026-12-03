@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,14 +55,11 @@ class MiniAppsAction(val label: String, val icon: ImageVector, val tag: String, 
 /** 列表页一行几个图标。 */
 private const val COLUMNS = 4
 
-/**
- * 全部小应用(设计稿 §8.4):顶上是动作(「新建」= 开一个新对话、输入框预填「帮我做一个小应用：」,再加 [extraActions]),
- * 下面是图标网格,最近用过的在前,点一个打开它的界面。登记在后台读:进来时、回到前台时、小应用的数据变了时重读。
- */
+/** 在后台刷新登记，列表页与侧栏使用同一排序和生命周期刷新规则。 */
 @Composable
-fun MiniAppsScreen(onBack: () -> Unit, onNew: () -> Unit, extraActions: List<MiniAppsAction> = emptyList()) {
+internal fun rememberMiniAppEntries(): State<List<MiniAppEntry>?> {
     val context = LocalContext.current
-    val mini = remember { MiniApps.get(context) }
+    val mini = remember(context) { MiniApps.get(context) }
     val changes by mini.changes.collectAsState()
     var resumes by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -71,9 +69,19 @@ fun MiniAppsScreen(onBack: () -> Unit, onNew: () -> Unit, extraActions: List<Min
         onDispose { lifecycle.removeObserver(observer) }
     }
     // null:还没读到
-    val apps by produceState<List<MiniAppEntry>?>(null, changes, resumes) {
+    return produceState<List<MiniAppEntry>?>(null, changes, resumes) {
         value = withContext(Dispatchers.IO) { runCatching { recent(mini.store.list()) }.getOrDefault(emptyList()) }
     }
+}
+
+/**
+ * 全部小应用(设计稿 §8.4):顶上是动作(「新建」= 开一个新对话、输入框预填「帮我做一个小应用：」,再加 [extraActions]),
+ * 下面是图标网格,最近用过的在前,点一个打开它的界面。登记在后台读:进来时、回到前台时、小应用的数据变了时重读。
+ */
+@Composable
+fun MiniAppsScreen(onBack: () -> Unit, onNew: () -> Unit, extraActions: List<MiniAppsAction> = emptyList()) {
+    val context = LocalContext.current
+    val apps by rememberMiniAppEntries()
     val actions = listOf(MiniAppsAction(stringResource(R.string.miniapp_new), MikaIcons.Plus, "miniapps-new", onNew)) + extraActions
 
     PageScaffold(stringResource(R.string.miniapp_flag_title), onBack, modifier = Modifier.testTag("miniapps-page")) {
