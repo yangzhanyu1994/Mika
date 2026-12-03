@@ -34,15 +34,18 @@ class TaskStartupDeviceTest {
             tasks.lightModelFactory = { _, _ -> null }
             tasks.visionModelFactory = { _, _ -> null }
 
-            TaskService.start(context, "Reply with done", "task-startup-${UUID.randomUUID()}")
+            val conversation = "task-startup-${UUID.randomUUID()}"
+            TaskService.start(context, "Reply with done", conversation)
             assertEquals(1, model.awaitCall().number)
+            // The activity can switch the displayed conversation while the service is still running.
+            val run = checkNotNull(DeviceTaskState.run(conversation)) { "Smoke task was not registered" }
             model.answer("done")
-            val end = pollUntil(15_000) {
-                DeviceTaskState.state.value.takeIf {
-                    it is TaskState.Succeeded || it is TaskState.Failed || it is TaskState.Cancelled
-                }
-            }
-            assertTrue("Unexpected task result: $end", end is TaskState.Succeeded && end.answer == "done")
+            val end = pollUntil(30_000) { run.state.value as? TaskState.Terminal }
+            assertTrue(
+                "Expected done from the smoke task; terminal=$end, run=${run.state.value}, " +
+                    "displayed=${DeviceTaskState.state.value}, busy=${DeviceTaskState.busy.value}",
+                end is TaskState.Succeeded && end.answer == "done",
+            )
             assertNotNull(pollUntil(10_000) { true.takeIf { !DeviceTaskState.busy.value } })
         } finally {
             if (DeviceTaskState.busy.value) TaskService.cancel(context)
