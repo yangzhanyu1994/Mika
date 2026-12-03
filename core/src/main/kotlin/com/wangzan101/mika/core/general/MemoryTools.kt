@@ -214,12 +214,8 @@ internal object MemoryEdit : AgentTool {
         // 用含引文的完整原话判断否定，避免模型只摘出「不要删除」里的「删除」。
         val messages = utterances.matchingCurrentMessages(quote)
         if (messages.isEmpty()) return fail("quote_not_from_user", Feedback["memory.edit_quote_not_from_user"], recoverable = false)
-        val (request, negation) = when (op) {
-            "update" -> UPDATE_REQUEST to UPDATE_NEGATION
-            "delete" -> DELETE_REQUEST to DELETE_NEGATION
-            else -> throw ArgError("op", "must be update or delete")
-        }
-        val requested = request.containsMatchIn(quote) && messages.none(negation::containsMatchIn)
+        if (op != "update" && op != "delete") throw ArgError("op", "must be update or delete")
+        val requested = MemoryRequests.requested(op, quote, messages)
         if (!requested) return fail("edit_not_requested", Feedback["memory.edit_not_requested"], recoverable = false)
         val candidates = ctx.memorySearchCandidates()
         if (candidates == null || id !in candidates) {
@@ -272,8 +268,4 @@ internal object MemoryEdit : AgentTool {
     private fun quotesExactId(quote: String, id: String): Boolean =
         Regex("(?<![A-Za-z0-9_-])" + Regex.escape(id) + "(?![A-Za-z0-9_-])").containsMatchIn(quote)
 
-    private val UPDATE_REQUEST = Regex("修改|改成|改为|更新|更正|改掉|编辑|\\b(?:update|change|edit|correct)\\b", RegexOption.IGNORE_CASE)
-    private val DELETE_REQUEST = Regex("删除|删掉|删了|忘掉|忘记|别记|不要记|取消记忆|\\b(?:delete|forget|remove)\\b", RegexOption.IGNORE_CASE)
-    private val UPDATE_NEGATION = Regex("(?:不|别|无需|无须|不用|不必|不要|不能|不准|禁止)\\s*(?:要|用|再|去)?\\s*(?:修改|改成|改为|更新|更正|改掉|编辑)|\\b(?:do\\s+not|don't|dont|never|no\\s+need\\s+to)\\s+(?:update|change|edit|correct)\\b", RegexOption.IGNORE_CASE)
-    private val DELETE_NEGATION = Regex("(?:不|别|无需|无须|不用|不必|不要|不能|不准|禁止)\\s*(?:要|用|再|去)?\\s*(?:删(?:除|掉|了)?|忘掉|忘记)|\\b(?:do\\s+not|don't|dont|never)\\s+(?:delete|forget|remove)\\b", RegexOption.IGNORE_CASE)
 }

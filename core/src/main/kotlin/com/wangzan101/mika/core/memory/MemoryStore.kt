@@ -115,10 +115,14 @@ class MemoryStore(
         val rels = relations?.let(::cleanRelations) ?: before.relations
         if (honorExclusions && (before.captureBlocked || excluded(text, src))) return Result.failure(MemoryRejected("excluded"))
         check(text, kws, src, rels)?.let { return Result.failure(it) }
-        val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual"
+        val reapprove = before.kind == MemoryKind.procedure && source != null && source.type != "manual" && text != before.content
         val item = before.copy(
             content = text, keywords = kws, source = src, updatedAt = clock(),
-            replaces = if (text != before.content) before.content else before.replaces,
+            replaces = when {
+                before.status == MemoryStatus.pending -> before.replaces
+                text != before.content -> before.content
+                else -> before.replaces
+            },
             status = when {
                 reapprove -> MemoryStatus.pending
                 promoteCandidate && before.kind != MemoryKind.procedure -> MemoryStatus.active
@@ -234,6 +238,22 @@ class MemoryStore(
         val cur = _items.value
         if (cur.none { it.id == id && it.status == MemoryStatus.pending }) return false
         commit(cur.map { if (it.id == id) it.copy(status = MemoryStatus.active) else it })
+        true
+    }
+
+    /**
+     * 用户拒绝一条待批准的修改:把内容恢复成 [MemoryItem.replaces] 里那份并保持生效,而不是删掉整条。
+     * 只对待批准的已有条目(有 replaces)有效;新的待批准条目没有旧内容,返回 false。
+     */
+    fun revertPending(id: String): Boolean = synchronized(lock) {
+        if (!loaded) return false
+        val cur = _items.value
+        val item = cur.singleOrNull { it.id == id } ?: return false
+        if (item.status != MemoryStatus.pending) return false
+        val previous = item.replaces?.takeIf { it.isNotBlank() } ?: return false
+        commit(cur.map {
+            if (it.id == id) it.copy(content = previous, replaces = null, status = MemoryStatus.active, updatedAt = clock()) else it
+        })
         true
     }
 
