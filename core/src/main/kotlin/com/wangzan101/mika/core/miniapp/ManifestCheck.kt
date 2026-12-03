@@ -29,6 +29,8 @@ object ManifestCheck {
         if (m.schema != 1) add("schema: unsupported ${m.schema}")
         if (m.name.isBlank()) add("name: empty")
         if (m.lib != 1) add("lib: unsupported ${m.lib}")
+        if (m.style !in KNOWN_STYLES) add("style: unknown \"${m.style}\"")
+        if (m.chrome !in KNOWN_CHROMES) add("chrome: unknown \"${m.chrome}\"")
         m.uses.filter { it !in KNOWN_USES }.forEach { add("uses: unknown \"$it\"") }
         if (m.ui !in files) add("ui: missing ${m.ui}")
         m.tables.forEach { (name, table) -> checkTable(m, name, table) }

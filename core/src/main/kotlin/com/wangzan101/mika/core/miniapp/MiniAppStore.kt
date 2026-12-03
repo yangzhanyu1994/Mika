@@ -42,6 +42,8 @@ data class MiniAppEntry(
     val drafted: Map<String, Long> = emptyMap(),
     val sidebarPinned: Boolean = false,
     val sidebarHidden: Boolean = false,
+    val styleOverride: String? = null,
+    val chromeOverride: String? = null,
 )
 
 /** 版本列表里的一项，存在 `versions/<n>/note.json`。 */

@@ -23,8 +23,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,6 +62,8 @@ import com.wangzan101.mika.miniapp.ui.MiniAppLogSheet
 import com.wangzan101.mika.miniapp.ui.MiniAppMenuItem
 import com.wangzan101.mika.miniapp.ui.MiniAppScaffold
 import com.wangzan101.mika.miniapp.ui.MiniAppVersionsSheet
+import com.wangzan101.mika.miniapp.ui.SpaceStyleSheet
+import com.wangzan101.mika.miniapp.ui.SpaceStyles
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.task.TaskService
 import com.wangzan101.mika.ui.MainActivity
@@ -150,8 +156,23 @@ class MiniAppActivity : ComponentActivity() {
             if (now == null) gone() else entry = now
         }
         LaunchedEffect(entry.name) { setTaskDescription(ActivityManager.TaskDescription(entry.name)) }
+        val manifest = remember(entry.version) {
+            runCatching { mini.store.manifest(appId) }.onFailure { Log.w(TAG, "manifest of $appId", it) }.getOrNull()
+        }
+        val effectiveStyle = entry.styleOverride ?: manifest?.style ?: "auto"
+        val effectiveChrome = entry.chromeOverride ?: manifest?.chrome ?: "standard"
+        val immersive = effectiveChrome == "immersive"
+        val styleSpec = remember(effectiveStyle) { SpaceStyles.byId(effectiveStyle) }
+        val effectiveDark = styleSpec.darkChrome ?: dark
+        LaunchedEffect(effectiveDark) { systemBarsFor(effectiveDark) }
+
+        val density = LocalDensity.current
+        val safeTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp().value.toInt() }
+        val safeBottomDp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp().value.toInt() }
         val paused = remember(resumes) { FeatureFlags.get(this).quitRequested() }
-        val look = look()
+        val look = look(effectiveStyle, effectiveChrome, safeTopDp, safeBottomDp)
+        val pageBg = if (effectiveStyle == "auto" || effectiveStyle == "custom") MikaTheme.colors.bg else styleSpec.canvas
+
         MiniAppScaffold(
             title = entry.name,
             paused = paused,
@@ -162,10 +183,27 @@ class MiniAppActivity : ComponentActivity() {
             onEdit = ::openIteration,
             onAccept = ::acceptSuggestion,
             onDismiss = { s -> dropSuggestion(s) { entry = it } },
+            immersive = immersive,
+            darkSurface = effectiveDark,
+            onStyle = { manage = Manage.Style },
         ) {
-            Page(entry.version, dark, look)
+            Page(manifest, entry.version, effectiveDark, look, pageBg)
         }
         when (manage) {
+            Manage.Style -> SpaceStyleSheet(
+                currentStyle = effectiveStyle,
+                immersive = immersive,
+                onSelectStyle = { chosen ->
+                    val override = if (chosen == (manifest?.style ?: "auto")) null else chosen
+                    changeSidebar({ entry = it }) { it.copy(styleOverride = override) }
+                },
+                onToggleImmersive = { enable ->
+                    val nextChrome = if (enable) "immersive" else "standard"
+                    val override = if (nextChrome == (manifest?.chrome ?: "standard")) null else nextChrome
+                    changeSidebar({ entry = it }) { it.copy(chromeOverride = override) }
+                },
+                onDismiss = { manage = null },
+            )
             Manage.Feeds -> MiniAppFeedsSheet(appId) { manage = null }
             Manage.Versions -> MiniAppVersionsSheet(appId) { manage = null }
             Manage.Log -> MiniAppLogSheet(appId) { manage = null }
@@ -185,14 +223,15 @@ class MiniAppActivity : ComponentActivity() {
     }
 
     /** 菜单里打开的管理页（Task 23）；同一时间一个。 */
-    private enum class Manage { Feeds, Versions, Log, Delete, Export }
+    private enum class Manage { Style, Feeds, Versions, Log, Delete, Export }
 
     private var manage by mutableStateOf<Manage?>(null)
 
     /**
-     * 顶栏菜单：数据来源、版本、变化记录（Task 23），导出（Task 25），放到桌面、钉到胶囊（Task 21），删除（Task 23）放最后。
+     * 顶栏菜单：网页风格、数据来源、版本、变化记录，导出，放到桌面、侧栏置顶/隐藏，删除放最后。
      */
     private fun menuItems(entry: MiniAppEntry, onChanged: (MiniAppEntry) -> Unit): List<MiniAppMenuItem> = listOf(
+        MiniAppMenuItem(getString(R.string.space_menu_style), MikaIcons.Spark, "miniapp-menu-style") { manage = Manage.Style },
         MiniAppMenuItem(getString(R.string.miniapp_menu_feeds), MikaIcons.Refresh, "miniapp-menu-feeds") { manage = Manage.Feeds },
         MiniAppMenuItem(getString(R.string.miniapp_menu_versions), MikaIcons.Archive, "miniapp-menu-versions") { manage = Manage.Versions },
         MiniAppMenuItem(getString(R.string.miniapp_menu_log), MikaIcons.Lines, "miniapp-menu-log") { manage = Manage.Log },
@@ -327,11 +366,11 @@ class MiniAppActivity : ComponentActivity() {
         }
     }
 
-    /** 当前主题给页面的颜色、圆角、字体（`--mika-*`）与组件里的固定文字（`window.mikaStrings`）。 */
+    /** 当前主题给页面的颜色、圆角、字体（`--mika-*`）、网页风格、安全区与组件固定文字（`window.mikaStrings`）。 */
     @Composable
-    private fun look(): MiniAppWebSetup.Look {
+    private fun look(style: String, chrome: String, safeTopDp: Int, safeBottomDp: Int): MiniAppWebSetup.Look {
         val c = MikaTheme.colors
-        return remember(c.bg, c.ink, c.accent) {
+        return remember(c.bg, c.ink, c.accent, style, chrome, safeTopDp, safeBottomDp) {
             MiniAppWebSetup.Look(
                 vars = mapOf(
                     "--mika-bg" to css(c.bg),
@@ -341,21 +380,23 @@ class MiniAppActivity : ComponentActivity() {
                     "--mika-font" to "system-ui, sans-serif",
                 ),
                 strings = STRINGS.mapValues { getString(it.value) },
+                style = style,
+                chrome = chrome,
+                safeTopDp = safeTopDp,
+                safeBottomDp = safeBottomDp,
             )
         }
     }
 
     @Composable
-    private fun Page(version: Int, dark: Boolean, look: MiniAppWebSetup.Look) {
+    private fun Page(manifest: MiniAppManifest?, version: Int, dark: Boolean, look: MiniAppWebSetup.Look, bg: Color) {
         var generation by remember { mutableIntStateOf(0) }
-        val manifest = remember(version) { runCatching { mini.store.manifest(appId) }.onFailure { Log.w(TAG, "manifest of $appId", it) }.getOrNull() }
         if (manifest == null) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(getString(R.string.miniapp_ui_load_failed), style = MikaType.Body, color = MikaTheme.colors.ink2)
             }
             return
         }
-        val bg = MikaTheme.colors.bg
         key(version, look, generation) {
             AndroidView(
                 factory = { newPage(manifest, dark, look, bg) { generation++ } },

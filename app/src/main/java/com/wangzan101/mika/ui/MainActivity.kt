@@ -872,10 +872,8 @@ private fun MikaRoot(
     BackHandler(enabled = nav.canGoBack, onBack = back)
     // 聊天页离开组合树时保留列表位置和输入内容，返回设置页等子页面后原样恢复。
     val screenStates = rememberSaveableStateHolder()
-    val miniAppDraft = androidx.compose.ui.res.stringResource(R.string.miniapp_new_draft)
-    val createMiniApp: () -> Unit = {
-        if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", miniAppDraft), inCurrentConversation = false)) nav.reset()
-    }
+    var showSpaceCreator by rememberSaveable { mutableStateOf(false) }
+    val createMiniApp: () -> Unit = { showSpaceCreator = true }
     when (nav.current) {
         Route.PhoneSetup -> PhoneSetupScreen(status, setupRepair, onFix, onboarding = onboarding == OnboardingStep.Phone) {
             phoneSetup.markGuideSeen()
@@ -1291,6 +1289,24 @@ private fun MikaRoot(
         })
         Route.Calls -> CallSettingsScreen(app.calls, onBack = back, standalone = true, initialHistoryCallId = focusedCallHistoryId, voice = app.voice, onPickSpeech = { nav.push(Route.SpeechModel) }, focusTaskId = focusedCallTask, onFocusTaskConsumed = { focusedCallTask = null })
         Route.MiniApps -> com.wangzan101.mika.miniapp.ui.MiniAppsPage(onBack = back, onNew = createMiniApp)
+    }
+    if (showSpaceCreator) {
+        com.wangzan101.mika.miniapp.ui.SpaceCreatorSheet(
+            onDismiss = { showSpaceCreator = false },
+            onGenerate = { prompt ->
+                showSpaceCreator = false
+                if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", prompt), inCurrentConversation = false)) {
+                    nav.reset()
+                    app.chat.send(prompt, check)
+                }
+            },
+            onOpenDraft = { prompt ->
+                showSpaceCreator = false
+                if (app.chat.openSharedDraft(com.wangzan101.mika.chat.SharedDraft("", prompt), inCurrentConversation = false)) {
+                    nav.reset()
+                }
+            },
+        )
     }
 }
 

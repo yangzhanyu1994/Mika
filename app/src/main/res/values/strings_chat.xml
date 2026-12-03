@@ -266,6 +266,7 @@
     <string name="chat_task_cost_estimate">Est. %1$s</string>
     <string name="chat_task_cost_partial">%1$s (partial)</string>
     <string name="chat_task_cost_unavailable">Cost unavailable</string>
+    <string name="drawer_brand_title" translatable="false">Mika Fork-北宇智控</string>
     <string name="drawer_view_knowledge_graph">View graph</string>
     <string name="drawer_space_builder">Spaces</string>
     <string name="drawer_create_space">Create space</string>

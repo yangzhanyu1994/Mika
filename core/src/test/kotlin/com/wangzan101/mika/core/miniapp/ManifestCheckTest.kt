@@ -49,6 +49,18 @@ class ManifestCheckTest {
         assertTrue(issues.toString(), issues.any { it.startsWith("uses: unknown \"camera\"") })
     }
 
+    @Test fun styleAndChromeAreValidated() {
+        for (style in KNOWN_STYLES) {
+            for (chrome in KNOWN_CHROMES) {
+                assertEquals(emptyList<String>(), ManifestCheck.issues(ledger.copy(style = style, chrome = chrome), files))
+            }
+        }
+        val bad = ledger.copy(style = "neon-99", chrome = "fullscreen")
+        val issues = ManifestCheck.issues(bad, files)
+        assertTrue(issues.toString(), "style: unknown \"neon-99\"" in issues)
+        assertTrue(issues.toString(), "chrome: unknown \"fullscreen\"" in issues)
+    }
+
     @Test fun enumDefaultMustBeAValue() {
         val category = entries.columns.getValue("category").copy(default = JsonPrimitive("零食"))
         val bad = ledger.copy(tables = mapOf("entries" to TableDecl(entries.columns + ("category" to category))))

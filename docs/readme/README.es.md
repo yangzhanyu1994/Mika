@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ 2e95b6d01668 -->
+<!-- translated-from: README.md @ 7152d0485ffb -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -37,6 +37,8 @@ Trabaja en una pantalla en segundo plano que no ves, así que puedes seguir usan
 </div>
 
 ## Imprescindible
+
+v0.2.48: actualiza el título de la barra lateral a «Mika Fork-北宇智控» y rediseña el creador de apps espaciales con 7 estilos web sin conexión (incluido estilo Apple), estilo libre, contenedor web inmersivo a pantalla completa y cambio de tema al instante.
 
 v0.2.47: crea espacios locales desde el chat, fíjalos u ocúltalos en la barra lateral y encuéntralos en la biblioteca. Incluye ejemplos de boletín diario y borrador de pedido. No tiene alojamiento en la nube y aún no se ha probado en un W25.
 

@@ -52,7 +52,7 @@ class DrawerKnowledgeAndSpacesTest {
             compose.onNodeWithTag(tag).performClick()
         }
 
-        list.performScrollToNode(hasText("空间"))
+        list.performScrollToNode(hasText("空间应用"))
         compose.onNodeWithTag("drawer-view-knowledge-graph").assertDoesNotExist()
         compose.onNodeWithTag("drawer-create-space").assertDoesNotExist()
 
@@ -62,12 +62,12 @@ class DrawerKnowledgeAndSpacesTest {
         toggle("知识图谱")
         compose.onNodeWithTag("drawer-view-knowledge-graph").assertDoesNotExist()
 
-        toggle("空间")
+        toggle("空间应用")
         compose.onNodeWithTag("drawer-space-hidden-0003").assertDoesNotExist()
         open("drawer-create-space")
         open("drawer-space-pickup-0001")
         open("drawer-space-ledger-0002")
-        toggle("空间")
+        toggle("空间应用")
         compose.onNodeWithTag("drawer-create-space").assertDoesNotExist()
         compose.onNodeWithTag("drawer-space-ledger-0002").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf("graph", "memory", "create", "pickup-0001", "ledger-0002"), calls) }
