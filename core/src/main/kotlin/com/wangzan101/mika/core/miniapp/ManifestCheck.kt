@@ -44,6 +44,12 @@ object ManifestCheck {
         val at = "tables.$name"
         if (!NAME.matches(name)) add("$at: bad name")
         if (table.columns.isEmpty()) add("$at.columns: no columns")
+        if (table.dailySnapshot) {
+            if (table.columns.keys != setOf("published_on", "body") ||
+                table.columns["published_on"] != ColumnDecl(ColType.date, required = true) ||
+                table.columns["body"] != ColumnDecl(ColType.text, required = true)
+            ) add("$at: dailySnapshot requires only published_on (required date) and body (required text)")
+        }
         table.columns.forEach { (col, decl) ->
             val c = "$at.columns.$col"
             if (!NAME.matches(col)) add("$c: bad name")
@@ -69,7 +75,12 @@ object ManifestCheck {
             when {
                 a.table == null -> add("$at.table: required for ${a.kind}")
                 table == null -> add("$at.table: no table \"${a.table}\"")
-                else -> checkColumns(at, a, table.columns.keys + INTERNAL_COLUMNS)
+                else -> {
+                    checkColumns(at, a, table.columns.keys + INTERNAL_COLUMNS)
+                    if (table.dailySnapshot && a.kind in setOf(ActionKind.update, ActionKind.delete)) {
+                        add("$at.kind: dailySnapshot writes use insert")
+                    }
+                }
             }
         }
         if (a.limit != null && a.limit !in 1..MAX_LIMIT) add("$at.limit: must be 1..$MAX_LIMIT")

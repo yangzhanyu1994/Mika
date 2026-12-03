@@ -278,6 +278,6 @@
     <string name="chat_task_cost_partial">%1$s (parcial)</string>
     <string name="chat_task_cost_unavailable">Coste no disponible</string>
     <string name="drawer_view_knowledge_graph">Ver grafo</string>
-    <string name="drawer_space_builder">Creador de espacios</string>
+    <string name="drawer_space_builder">Espacios</string>
     <string name="drawer_create_space">Crear espacio</string>
 </resources>

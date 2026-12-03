@@ -207,7 +207,10 @@ internal fun ChatDrawer(
     var connectorsExpanded by rememberSaveable { mutableStateOf(false) }
     var knowledgeExpanded by rememberSaveable { mutableStateOf(false) }
     var spacesExpanded by rememberSaveable { mutableStateOf(false) }
-    val spaces = if (spacesExpanded && drawerVisible && !searchActive && !selecting) miniAppEntries() else null
+    val spaces = if (spacesExpanded && drawerVisible && !searchActive && !selecting) {
+        miniAppEntries()?.filterNot { it.sidebarHidden }
+            ?.sortedWith(compareByDescending<MiniAppEntry> { it.sidebarPinned }.thenByDescending { it.createdMs })
+    } else null
     var expandedTask by rememberSaveable { mutableStateOf<TaskDrawerSection?>(null) }
     fun toggleTask(section: TaskDrawerSection) {
         expandedTask = section.takeUnless { it == expandedTask }
@@ -448,7 +451,7 @@ internal fun ChatDrawer(
                         if (spaces?.isEmpty() == true) item("space-builder-empty") { DrawerTaskEmpty() }
                         items(spaces.orEmpty(), key = { "space-${it.id}" }) { space ->
                             DrawerInset {
-                                NavEntry(MikaIcons.Apps, space.name,
+                                NavEntry(if (space.sidebarPinned) MikaIcons.Pin else MikaIcons.Apps, space.name,
                                     Modifier.fillMaxWidth().testTag("drawer-space-${space.id}"), compact = true,
                                     onClick = { onOpenMiniApp(space.id) })
                             }

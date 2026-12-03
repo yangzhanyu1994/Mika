@@ -60,6 +60,30 @@ class ActionEngineTest {
         assertEquals(listOf<Any?>(1L, 1L, now, "add", "mika:r1", "entries", 1L, "insert", null), log)
     }
 
+    @Test fun dailySnapshotReplacesInPlaceAndRejectsStaleOrBlankContent() {
+        val manifest = parseManifest("""{
+            "name": "Briefing",
+            "tables": {"edition": {"dailySnapshot": true, "columns": {
+                "published_on": {"type": "date", "required": true},
+                "body": {"type": "text", "required": true}
+            }}},
+            "actions": {"publish": {"title": "Publish", "kind": "insert", "table": "edition"}}
+        }""").getOrThrow()
+        assertTrue(ManifestCheck.issues(manifest, setOf("ui/index.html")).isEmpty())
+        open(manifest).use { db ->
+            val engine = db.engine(manifest)
+            now = java.time.Instant.parse("2026-12-03T06:30:00Z").toEpochMilli()
+            assertTrue(engine.run("publish", p("""{"published_on":"2026-12-03","body":"First"}"""), "feed:daily") is Wrote)
+            now += 86_400_000L
+            assertTrue(engine.run("publish", p("""{"published_on":"2026-12-03","body":"Stale"}"""), "feed:daily") is Rejected)
+            assertTrue(engine.run("publish", p("""{"published_on":"2026-12-04","body":"  "}"""), "feed:daily") is Rejected)
+            assertEquals(listOf(listOf(1L, "2026-12-03", "First")), db.query("SELECT _id,published_on,body FROM edition").rows)
+            assertEquals(Wrote(2, "snapshot", listOf(1L)),
+                engine.run("publish", p("""{"published_on":"2026-12-04","body":"Second"}"""), "feed:daily"))
+            assertEquals(listOf(listOf(1L, "2026-12-04", "Second")), db.query("SELECT _id,published_on,body FROM edition").rows)
+        }
+    }
+
     @Test fun missingRequiredIsRejected() = open().use { db ->
         assertEquals(Rejected("bad_params", "amount is required"), db.engine().run("add", p("""{"note": "午饭"}"""), "user"))
         assertEquals(Rejected("bad_params", "amount is required"), db.engine().run("add", p("""{"amount": null}"""), "user"))

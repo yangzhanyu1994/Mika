@@ -176,4 +176,9 @@
     <!-- Imported data: values left empty and records skipped because they don't fit the manifest. -->
     <string name="miniapp_import_data_nulled">%1$d values that don\'t fit this mini app will be left empty.</string>
     <string name="miniapp_import_data_skipped">%1$d records whose required value doesn\'t fit will be skipped.</string>
+    <string name="space_pin">Pin in sidebar</string>
+    <string name="space_unpin">Unpin from sidebar</string>
+    <string name="space_show">Show in sidebar</string>
+    <string name="space_hide">Hide from sidebar</string>
+    <string name="space_daily_unavailable">Not updated today</string>
 </resources>

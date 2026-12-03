@@ -256,6 +256,6 @@
     <string name="chat_task_cost_partial">%1$s (kısmi)</string>
     <string name="chat_task_cost_unavailable">Maliyet kullanılamıyor</string>
     <string name="drawer_view_knowledge_graph">Grafiği göster</string>
-    <string name="drawer_space_builder">Alan oluşturucu</string>
+    <string name="drawer_space_builder">Alanlar</string>
     <string name="drawer_create_space">Alan oluştur</string>
 </resources>

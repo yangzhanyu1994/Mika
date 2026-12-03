@@ -173,4 +173,9 @@
     <!-- Imported data: values left empty and records skipped because they don't fit the manifest. -->
     <string name="miniapp_import_data_nulled">%1$d valores que não servem para este miniapp ficarão vazios.</string>
     <string name="miniapp_import_data_skipped">%1$d registros cujo valor obrigatório não serve serão ignorados.</string>
+    <string name="space_pin">Fixar na barra lateral</string>
+    <string name="space_unpin">Desafixar da barra lateral</string>
+    <string name="space_show">Mostrar na barra lateral</string>
+    <string name="space_hide">Ocultar da barra lateral</string>
+    <string name="space_daily_unavailable">Não atualizado hoje</string>
 </resources>

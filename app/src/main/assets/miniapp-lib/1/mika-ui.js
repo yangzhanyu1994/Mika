@@ -131,6 +131,7 @@
     undo: 'Undo this',
     undone: 'Undone',
     empty: 'No data yet',
+    dailyUnavailable: 'Not updated today',
     byMika: 'Added by Mika',
     auto: 'Added automatically',
     imported: 'Imported',
@@ -1192,6 +1193,48 @@
     }
   }
 
+  // Daily snapshots are rendered as text, never as HTML from a feed.
+  function localDay() {
+    var d = new Date();
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  }
+
+  class MikaDaily extends Component {
+    static get observedAttributes() { return ['query']; }
+    get live() { return true; }
+    connectedCallback() {
+      super.connectedCallback();
+      var self = this;
+      this._onForeground = function () { if (!document.hidden) self.load(); };
+      document.addEventListener('visibilitychange', this._onForeground);
+      var day = localDay();
+      this._dayTimer = setInterval(function () {
+        var now = localDay();
+        if (now !== day) { day = now; self.load(); }
+      }, 30 * 1000);
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      document.removeEventListener('visibilitychange', this._onForeground);
+      clearInterval(this._dayTimer);
+    }
+    fetchData() { return mika.query(this.attr('query'), []); }
+    render(rows) {
+      var today = localDay();
+      var row = rows[0];
+      if (!row || row.published_on !== today || typeof row.body !== 'string' || !row.body.trim()) {
+        this.replaceChildren(emptyBox(this.attr('empty') || S('dailyUnavailable')));
+        return;
+      }
+      var date = el('time', 'mk-meta', today);
+      date.dateTime = today;
+      var content = el('div', 'mk-daily-body', row.body);
+      content.style.whiteSpace = 'pre-wrap';
+      content.style.overflowWrap = 'anywhere';
+      this.replaceChildren(date, content);
+    }
+  }
+
   // ---------------------------------------------------------------- 注册
 
   var defs = {
@@ -1205,6 +1248,7 @@
     'mika-ask': MikaAsk,
     'mika-run': MikaRun,
     'mika-source-badge': MikaSourceBadge,
+    'mika-daily': MikaDaily,
   };
   Object.keys(defs).forEach(function (tag) {
     if (!customElements.get(tag)) customElements.define(tag, defs[tag]);

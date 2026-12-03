@@ -156,7 +156,7 @@ class MiniAppActivity : ComponentActivity() {
             title = entry.name,
             paused = paused,
             suggestion = entry.suggestions.firstOrNull(),
-            menu = menuItems(entry),
+            menu = menuItems(entry) { entry = it },
             onBack = ::finish,
             onAsk = { askMika(entry.name) },
             onEdit = ::openIteration,
@@ -192,14 +192,34 @@ class MiniAppActivity : ComponentActivity() {
     /**
      * 顶栏菜单：数据来源、版本、变化记录（Task 23），导出（Task 25），放到桌面、钉到胶囊（Task 21），删除（Task 23）放最后。
      */
-    private fun menuItems(entry: MiniAppEntry): List<MiniAppMenuItem> = listOf(
+    private fun menuItems(entry: MiniAppEntry, onChanged: (MiniAppEntry) -> Unit): List<MiniAppMenuItem> = listOf(
         MiniAppMenuItem(getString(R.string.miniapp_menu_feeds), MikaIcons.Refresh, "miniapp-menu-feeds") { manage = Manage.Feeds },
         MiniAppMenuItem(getString(R.string.miniapp_menu_versions), MikaIcons.Archive, "miniapp-menu-versions") { manage = Manage.Versions },
         MiniAppMenuItem(getString(R.string.miniapp_menu_log), MikaIcons.Lines, "miniapp-menu-log") { manage = Manage.Log },
         MiniAppMenuItem(getString(R.string.miniapp_menu_export), MikaIcons.Share, "miniapp-menu-export") { manage = Manage.Export },
         MiniAppMenuItem(getString(R.string.miniapp_add_to_home), MikaIcons.Desktop, "miniapp-menu-home") { addToHome(entry) },
+        MiniAppMenuItem(getString(if (entry.sidebarPinned) R.string.space_unpin else R.string.space_pin),
+            MikaIcons.Pin, "space-pin") {
+            changeSidebar(onChanged) { it.copy(sidebarPinned = !entry.sidebarPinned, sidebarHidden = false) }
+        },
+        MiniAppMenuItem(getString(if (entry.sidebarHidden) R.string.space_show else R.string.space_hide),
+            MikaIcons.Apps, "space-visibility") {
+            changeSidebar(onChanged) {
+                it.copy(sidebarHidden = !entry.sidebarHidden, sidebarPinned = if (entry.sidebarHidden) it.sidebarPinned else false)
+            }
+        },
         MiniAppMenuItem(getString(R.string.miniapp_menu_delete), MikaIcons.Trash, "miniapp-menu-delete", destructive = true) { manage = Manage.Delete },
     )
+
+    private fun changeSidebar(onChanged: (MiniAppEntry) -> Unit, change: (MiniAppEntry) -> MiniAppEntry) {
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                runCatching { mini.store.update(appId, change); mini.store.entry(appId) }.getOrNull()
+            }
+            if (updated != null) onChanged(updated)
+            else Toast.makeText(this@MiniAppActivity, R.string.miniapp_ui_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // ---- 删除 ----
 
@@ -595,6 +615,7 @@ class MiniAppActivity : ComponentActivity() {
             "undo" to R.string.miniapp_ui_undo,
             "undone" to R.string.miniapp_ui_undone,
             "empty" to R.string.miniapp_ui_empty,
+            "dailyUnavailable" to R.string.space_daily_unavailable,
             "byMika" to R.string.miniapp_ui_by_mika,
             "auto" to R.string.miniapp_ui_auto,
             "imported" to R.string.miniapp_ui_imported,

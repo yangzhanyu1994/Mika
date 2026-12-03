@@ -29,7 +29,11 @@ data class MiniAppManifest(
 )
 
 @Serializable
-data class TableDecl(val columns: Map<String, ColumnDecl>)
+data class TableDecl(
+    val columns: Map<String, ColumnDecl>,
+    /** 展示空间专用：insert 原子替换当日快照，不累积旧内容。 */
+    val dailySnapshot: Boolean = false,
+)
 
 @Serializable
 data class ColumnDecl(

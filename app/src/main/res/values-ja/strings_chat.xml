@@ -256,6 +256,6 @@
     <string name="chat_task_cost_partial">%1$s（一部）</string>
     <string name="chat_task_cost_unavailable">費用を見積もれません</string>
     <string name="drawer_view_knowledge_graph">グラフを表示</string>
-    <string name="drawer_space_builder">スペース作成</string>
+    <string name="drawer_space_builder">スペース</string>
     <string name="drawer_create_space">新しいスペース</string>
 </resources>

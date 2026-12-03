@@ -267,6 +267,6 @@
     <string name="chat_task_cost_partial">%1$s (ناقص)</string>
     <string name="chat_task_cost_unavailable">هزینه در دسترس نیست</string>
     <string name="drawer_view_knowledge_graph">نمایش گراف</string>
-    <string name="drawer_space_builder">سازنده فضا</string>
+    <string name="drawer_space_builder">فضاها</string>
     <string name="drawer_create_space">ایجاد فضا</string>
 </resources>

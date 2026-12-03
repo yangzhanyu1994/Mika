@@ -1,0 +1,59 @@
+{
+  "manifest": {
+    "name": "每日早报",
+    "description": "只显示当天的最新一份早报。",
+    "forMika": "每日早报空间。用 publish 发布当天快照；不要改版式或追加旧内容。",
+    "tables": {
+      "edition": {
+        "dailySnapshot": true,
+        "columns": {
+          "published_on": {
+            "type": "date",
+            "required": true
+          },
+          "body": {
+            "type": "text",
+            "required": true
+          }
+        }
+      }
+    },
+    "actions": {
+      "publish": {
+        "title": "替换今日早报",
+        "kind": "insert",
+        "table": "edition"
+      },
+      "refresh": {
+        "title": "立即更新",
+        "kind": "ask_mika",
+        "goal": "按已确认的来源收集今天的新资讯，保留来源名和链接，形成可读的当日中文早报；不能核实就不写。若正文已生成但写入失败，在聊天里给出全文并明确说明空间未更新。 成功后用这个空间的 publish 动作提交 published_on 和 body，不要创建另一个空间。"
+      }
+    },
+    "feeds": [
+      {
+        "id": "daily",
+        "title": "每日早报",
+        "on": {
+          "schedule": {
+            "dailyAt": [
+              "06:30"
+            ]
+          }
+        },
+        "then": "publish",
+        "goal": "按已确认的来源收集今天的新资讯，保留来源名和链接，形成可读的当日中文早报；不能核实就不写。若正文已生成但写入失败，在聊天里给出全文并明确说明空间未更新。"
+      }
+    ],
+    "uses": [
+      "task"
+    ]
+  },
+  "files": [
+    {
+      "path": "ui/index.html",
+      "content": "<!doctype html>\n<html lang=\"zh-CN\"><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>每日早报</title>\n<link rel=\"stylesheet\" href=\"https://lib.mika.local/1/mika-ui.css\">\n<script defer src=\"https://lib.mika.local/1/mika-ui.js\"></script>\n<style>\nmain{max-width:38rem;margin:auto;padding:1.2rem;line-height:1.65}\nh1{letter-spacing:.025em;margin:0;font-size:1.75rem}\nheader p{opacity:.75;margin:.3rem 0 1rem}\nmika-daily{display:block;padding:1rem 0}\ntime{font-variant-numeric:tabular-nums;opacity:.7}\n.mk-daily-body{padding-top:.7rem}\n</style></head>\n<body><main><header><h1>每日早报</h1><p>只显示今天的最新一期</p></header>\n<mika-ask action=\"refresh\"></mika-ask>\n<mika-daily query=\"SELECT published_on, body FROM edition LIMIT 1\"></mika-daily>\n</main></body></html>"
+    }
+  ],
+  "note": "新建每日早报空间"
+}

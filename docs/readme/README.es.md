@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ e80fb35cda5e -->
+<!-- translated-from: README.md @ 2e95b6d01668 -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -37,6 +37,8 @@ Trabaja en una pantalla en segundo plano que no ves, así que puedes seguir usan
 </div>
 
 ## Imprescindible
+
+v0.2.47: crea espacios locales desde el chat, fíjalos u ocúltalos en la barra lateral y encuéntralos en la biblioteca. Incluye ejemplos de boletín diario y borrador de pedido. No tiene alojamiento en la nube y aún no se ha probado en un W25.
 
 v0.2.46 añade el grafo de conocimiento y el creador de espacios a la barra lateral. Desde ahí puedes abrir el grafo, gestionar la memoria, acceder a las miniaplicaciones recientes o crear un espacio. La creación solo rellena un borrador de chat. Consulta la compilación firmada en GitHub Actions. La prueba en un Samsung W25 sigue pendiente.
 

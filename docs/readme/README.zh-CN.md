@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ e80fb35cda5e -->
+<!-- translated-from: README.md @ 2e95b6d01668 -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -35,6 +35,8 @@
 </div>
 
 ## 必读
+
+v0.2.47：本地空间可从聊天创建，并支持侧栏置顶、隐藏和从文件库找回。新增每日早报快照、订货草稿示例。未引入云托管；W25 尚待真机验证。
 
 v0.2.46：侧栏新增「知识图谱」和「空间构建」。前者直达图谱和记忆管理；后者直接列出最近使用的小应用，并可打开或新建空间。新建只预填对话草稿。签名构建见 GitHub Actions，三星 W25 仍待真机验证。
 

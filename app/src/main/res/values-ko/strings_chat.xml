@@ -256,6 +256,6 @@
     <string name="chat_task_cost_partial">%1$s(일부)</string>
     <string name="chat_task_cost_unavailable">비용을 추정할 수 없음</string>
     <string name="drawer_view_knowledge_graph">그래프 보기</string>
-    <string name="drawer_space_builder">공간 만들기</string>
+    <string name="drawer_space_builder">공간</string>
     <string name="drawer_create_space">새 공간</string>
 </resources>

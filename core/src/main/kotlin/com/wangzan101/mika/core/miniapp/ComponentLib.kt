@@ -18,5 +18,6 @@ object ComponentLib {
         "mika-ask",
         "mika-run",
         "mika-source-badge",
+        "mika-daily",
     )
 }

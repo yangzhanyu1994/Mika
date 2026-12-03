@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal suspend fun routeConversation(
     question: String, providers: ProviderStore, lastWork: Turn? = null,
-): ModelRole = if (isWhereAmI(question)) ModelRole.Main
+): ModelRole = if (isWhereAmI(question) || isExplicitSpaceRequest(question)) ModelRole.Main
     else classifyConversation(question, providers, lastWork = lastWork) ?: ModelRole.Chat
 
 /** 语音通话内默认先走聊天模式快速回复；仅明确要求本地设备/App 操作或来电交代时直接进工作模式，否则交给聊天按需自动转工作。 */
@@ -27,11 +27,27 @@ internal fun routeVoiceCallRequest(
     chatAvailable: Boolean,
     searchAvailable: Boolean,
 ): ModelRole {
-    if (!chatAvailable || skillMatch || isIncomingCallInstruction(question)) return ModelRole.Main
+    if (!chatAvailable || skillMatch || isIncomingCallInstruction(question) || isExplicitSpaceRequest(question)) return ModelRole.Main
     routeLiveWeather(question, searchAvailable)?.let { return it }
     if (isDirectDeviceTask(question)) return ModelRole.Main
     return ModelRole.Chat
 }
+
+/** 明确要求创建可打开的空间才转工作；询问如何做、磁盘空间和项目讨论留在聊天。 */
+internal fun isExplicitSpaceRequest(question: String): Boolean {
+    val text = question.trim()
+    if (text.isEmpty() || text.length > 1_000 || callMetaQuestion.containsMatchIn(text)) return false
+    return explicitSpaceCreate.containsMatchIn(text) || explicitSpaceArtifact.containsMatchIn(text)
+}
+
+private val explicitSpaceCreate = Regex(
+    """^(?:(?:请|帮我|给我|你来|替我|麻烦你)[，, ]*)*(?:新建|创建|制作|做|生成|建|搭(?:建)?)(?:一个|一份|个|一套)?[：: ]*(?:小应用|空间(?=[：:，, ]|$))|^(?:please\s+)?(?:build|create|make)\s+(?:(?:me\s+)?an?\s+)(?:mini[- ]?app|space)(?:\s+for\b|\s+called\b|[.:]|$)""",
+    RegexOption.IGNORE_CASE,
+)
+private val explicitSpaceArtifact = Regex(
+    """(?:(?:把|将)[^\n]{1,240}(?:做|保存|建|整理)成(?:一个|个|一份)?(?:空间|小应用)|(?:turn|save|make)\s+[^\n]{1,240}\s+(?:into|as)\s+(?:a\s+)?(?:space|mini[- ]?app)\b)""",
+    RegexOption.IGNORE_CASE,
+)
 
 /** 识别来电代接/处理交代（如快递上门取件来电交代），确保零延迟直达工作模式而非停在聊天拒绝。 */
 internal fun isIncomingCallInstruction(question: String): Boolean {
