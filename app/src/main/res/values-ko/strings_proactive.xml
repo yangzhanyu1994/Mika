@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">중요 알림 · %1$s</string>
     <string name="proactive_alerts_title">중요 알림 즉시 팝업</string>
     <string name="proactive_alerts_sub">긴급 알림, 우선 규칙, 모델이 중요하다고 판단한 알림을 즉시 시스템 알림으로 띄워 Mika가 바로 처리할 수 있습니다</string>
+    <string name="brief_timeline_overview">%1$s · 총 %2$d건(긴급 %3$d · 메시지 %4$d · 광고 %5$d)</string>
+    <string name="brief_section_count">%1$d건</string>
+    <string name="brief_priority_urgent">긴급</string>
+    <string name="brief_priority_message">메시지</string>
+    <string name="brief_priority_normal">일반</string>
+    <string name="brief_priority_ad">광고</string>
+    <string name="brief_ads_expand">광고 / 프로모션(%1$d건, 탭하여 펼치기) ▾</string>
+    <string name="brief_ads_collapse">광고 / 프로모션 접기(%1$d건) ▴</string>
+    <string name="proactive_diag_drops">최근 필터링 / 제외 사유(본문 없음)</string>
+    <string name="proactive_drop_not_whitelisted">허용 앱 목록에 없음</string>
+    <string name="proactive_drop_app_blocked">앱 접근 설정에서 차단됨</string>
+    <string name="proactive_drop_group_summary">시스템 그룹 요약 알림(본문 없음)</string>
+    <string name="proactive_drop_ongoing">진행 중 알림</string>
+    <string name="proactive_drop_fg_service">백그라운드 서비스 알림</string>
+    <string name="proactive_drop_not_clearable">지울 수 없는 알림</string>
+    <string name="proactive_drop_category">제외 카테고리(내비/재생/진행 등)</string>
+    <string name="proactive_drop_blank">제목과 본문이 비어 있음</string>
+    <string name="proactive_drop_secret">인증번호 포함으로 보호 건너뜀</string>
 </resources>

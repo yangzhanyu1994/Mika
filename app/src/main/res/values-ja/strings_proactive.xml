@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">重要アラート · %1$s</string>
     <string name="proactive_alerts_title">重要な通知を即時ポップアップ</string>
     <string name="proactive_alerts_sub">緊急通知・優先ルール・AI判定の重要通知を即座にシステム通知で知らせ、タップで Mika が対応します</string>
+    <string name="brief_timeline_overview">集計 %1$s · 計 %2$d 件（重要 %3$d · メッセージ %4$d · 広告 %5$d）</string>
+    <string name="brief_section_count">%1$d 件</string>
+    <string name="brief_priority_urgent">重要</string>
+    <string name="brief_priority_message">メッセージ</string>
+    <string name="brief_priority_normal">通常</string>
+    <string name="brief_priority_ad">広告</string>
+    <string name="brief_ads_expand">広告 / プロモーション（%1$d 件、タップで展開）▾</string>
+    <string name="brief_ads_collapse">広告 / プロモーションを閉じる（%1$d 件）▴</string>
+    <string name="proactive_diag_drops">最近の除外 / フィルタ理由（本文なし）</string>
+    <string name="proactive_drop_not_whitelisted">許可アプリ一覧に未登録</string>
+    <string name="proactive_drop_app_blocked">アプリ権限で無効化</string>
+    <string name="proactive_drop_group_summary">システムまとめ通知（本文なし）</string>
+    <string name="proactive_drop_ongoing">継続中の通知</string>
+    <string name="proactive_drop_fg_service">フォアグラウンドサービス通知</string>
+    <string name="proactive_drop_not_clearable">消去不可の通知</string>
+    <string name="proactive_drop_category">対象外カテゴリ（ナビ/再生/進行など）</string>
+    <string name="proactive_drop_blank">タイトルと本文が空です</string>
+    <string name="proactive_drop_secret">認証コードを含むため保護スキップ</string>
 </resources>

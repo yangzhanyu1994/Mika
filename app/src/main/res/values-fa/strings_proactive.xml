@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">هشدار مهم · %1$s</string>
     <string name="proactive_alerts_title">هشدار فعال برای رویدادهای مهم</string>
     <string name="proactive_alerts_sub">اعلان‌های فوری، قوانین اولویت‌دار یا پیام‌های مهم تشخیص‌داده‌شده توسط مدل بلافاصله هشدار سیستمی بدهند تا Mika رسیدگی کند</string>
+    <string name="brief_timeline_overview">%1$s · مجموع %2$d (فوری %3$d · پیام %4$d · تبلیغ %5$d)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">فوری</string>
+    <string name="brief_priority_message">پیام</string>
+    <string name="brief_priority_normal">رویداد</string>
+    <string name="brief_priority_ad">تبلیغ</string>
+    <string name="brief_ads_expand">تبلیغات و پیشنهادها (%1$d، برای باز کردن بزنید) ▾</string>
+    <string name="brief_ads_collapse">بستن تبلیغات (%1$d) ▴</string>
+    <string name="proactive_diag_drops">دلایل فیلتر شدن اخیر (بدون متن)</string>
+    <string name="proactive_drop_not_whitelisted">در فهرست برنامه‌های مجاز نیست</string>
+    <string name="proactive_drop_app_blocked">در دسترسی برنامه‌ها غیرفعال است</string>
+    <string name="proactive_drop_group_summary">خلاصه گروه سیستم (بدون متن)</string>
+    <string name="proactive_drop_ongoing">اعلان در حال اجرا</string>
+    <string name="proactive_drop_fg_service">اعلان سرویس پیش‌زمینه</string>
+    <string name="proactive_drop_not_clearable">اعلان غیرقابل پاک‌سازی</string>
+    <string name="proactive_drop_category">دسته فیلترشده (مسیریابی/پخش/پیشرفت)</string>
+    <string name="proactive_drop_blank">عنوان و متن خالی است</string>
+    <string name="proactive_drop_secret">حاوی کد تأیید است (با امنیت رد شد)</string>
 </resources>

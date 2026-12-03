@@ -74,23 +74,21 @@ object NoticeBriefRuntime {
         }
     }
 
-    /** 随时汇总今天（00:00 至当前时刻）本地收到的通知；通知数 >= 3 且模型可用时尝试轻量 AI 提炼，失败静默回退本地列表。 */
+    /** 随时汇总今天（00:00 至当前时刻）按时间线与优先级排布的通知简报（广告最低）。 */
     suspend fun previewToday(context: Context, nowMs: Long = System.currentTimeMillis()): BriefResult {
         val app = context.applicationContext as? MikaApp
         val zone = ZoneId.systemDefault()
         val start = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        // 点击简报时同步补采当前通知栏里今天以来的活跃通知，尽量避免遗漏未触发或刚到达的条目
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app?.proactive?.syncActiveNoticesToBrief(start)
+        }
         val items = synchronized(logLock) { load(context).between(start, nowMs + 1L) }
         val listening = app?.proactive?.authorized() == true
         val labelOf: (String) -> String = { pkg ->
             com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(context.applicationContext, pkg)
         }
-        val base = NoticeBrief.summarize(BriefSlot.AllDay, items, context.packageName, listening, canPost = true, synthetic = false, labelOf = labelOf)
-        val aiBody = if (!base.empty && items.size >= 3 && app != null) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                app.proactive.summarizeBriefWithAi(base.title, items)
-            }
-        } else null
-        return if (aiBody != null) base.copy(body = "$aiBody\n\n(${items.size})") else base
+        return NoticeBrief.buildTimeline(items, context.packageName, listening, nowMs, zone, labelOf)
     }
 
     fun rearm(context: Context) {
@@ -138,7 +136,7 @@ object NoticeBriefRuntime {
                 app.proactive.summarizeBriefWithAi(baseResult.title, items)
             }
         } else null
-        val result = if (aiBody != null) baseResult.copy(body = "$aiBody\n\n(${items.size})") else baseResult
+        val result = if (aiBody != null) baseResult.copy(body = aiBody) else baseResult
         if (result.blockedReason != "post") post(context, result)
         else Log.i(TAG, "brief not posted: notification permission missing slot=$slotName")
         rearm(context)

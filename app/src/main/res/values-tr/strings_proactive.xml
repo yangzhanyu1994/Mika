@@ -122,4 +122,22 @@
     <string name="proactive_alert_important_title">Önemli uyarı · %1$s</string>
     <string name="proactive_alerts_title">Önemli olaylar için proaktif uyarılar</string>
     <string name="proactive_alerts_sub">Acil olaylar, öncelikli kurallar veya modelin önemli bulduğu bildirimler için anında sistem uyarısı gösterir</string>
+    <string name="brief_timeline_overview">%1$s · %2$d bildirim (%3$d acil · %4$d mesaj · %5$d reklam)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">Acil</string>
+    <string name="brief_priority_message">Mesaj</string>
+    <string name="brief_priority_normal">Güncel</string>
+    <string name="brief_priority_ad">Reklam</string>
+    <string name="brief_ads_expand">Reklam / kampanya (%1$d, açmak için dokun) ▾</string>
+    <string name="brief_ads_collapse">Reklamları gizle (%1$d) ▴</string>
+    <string name="proactive_diag_drops">Son filtreleme nedenleri (içeriksiz)</string>
+    <string name="proactive_drop_not_whitelisted">İzin verilen uygulamalar listesinde değil</string>
+    <string name="proactive_drop_app_blocked">Uygulama erişiminde devre dışı</string>
+    <string name="proactive_drop_group_summary">Sistem grup özeti (metin yok)</string>
+    <string name="proactive_drop_ongoing">Devam eden bildirim</string>
+    <string name="proactive_drop_fg_service">Ön plan hizmeti bildirimi</string>
+    <string name="proactive_drop_not_clearable">Temizlenemeyen bildirim</string>
+    <string name="proactive_drop_category">Hariç tutulan kategori (nav/medya/ilerleme)</string>
+    <string name="proactive_drop_blank">Başlık ve metin boş</string>
+    <string name="proactive_drop_secret">OTP veya kimlik bilgisi içeriyor (atlandı)</string>
 </resources>

@@ -56,7 +56,7 @@ object NoticeFilter {
             record.foregroundService -> NoticeDecision.ForegroundService
             !record.clearable -> NoticeDecision.NotClearable
             record.category in DROPPED_CATEGORIES -> NoticeDecision.Category
-            record.title.isBlank() && record.text.isBlank() -> NoticeDecision.Blank
+            record.title.isBlank() && record.text.isBlank() && record.messages.isEmpty() -> NoticeDecision.Blank
             else -> NoticeDecision.Keep
         }
     }
