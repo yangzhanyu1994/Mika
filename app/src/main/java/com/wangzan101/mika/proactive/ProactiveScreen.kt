@@ -720,6 +720,30 @@ private fun Diagnostics(
             }
         }
     }
+
+    val dropped = remember(inbox.received, allowed) {
+        runtime.recentDroppedReasons().entries.sortedBy { label(it.key).lowercase() }.take(10)
+    }
+    if (dropped.isNotEmpty()) {
+        GroupLabel(stringResource(R.string.proactive_diag_drops))
+        GroupCard {
+            dropped.forEachIndexed { idx, (pkg, decision) ->
+                val reasonRes = when (decision) {
+                    com.wangzan101.mika.core.proactive.NoticeDecision.NotWhitelisted -> R.string.proactive_drop_not_whitelisted
+                    com.wangzan101.mika.core.proactive.NoticeDecision.AppBlocked -> R.string.proactive_drop_app_blocked
+                    com.wangzan101.mika.core.proactive.NoticeDecision.GroupSummary -> R.string.proactive_drop_group_summary
+                    com.wangzan101.mika.core.proactive.NoticeDecision.Ongoing -> R.string.proactive_drop_ongoing
+                    com.wangzan101.mika.core.proactive.NoticeDecision.ForegroundService -> R.string.proactive_drop_fg_service
+                    com.wangzan101.mika.core.proactive.NoticeDecision.NotClearable -> R.string.proactive_drop_not_clearable
+                    com.wangzan101.mika.core.proactive.NoticeDecision.Category -> R.string.proactive_drop_category
+                    com.wangzan101.mika.core.proactive.NoticeDecision.Blank -> R.string.proactive_drop_blank
+                    com.wangzan101.mika.core.proactive.NoticeDecision.AuthenticationSecret -> R.string.proactive_drop_secret
+                    else -> R.string.proactive_drop_blank
+                }
+                ListRow(null, label(pkg), stringResource(reasonRes), first = idx == 0)
+            }
+        }
+    }
 }
 
 /**

@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">Important alert · %1$s</string>
     <string name="proactive_alerts_title">Proactive alerts for important events</string>
     <string name="proactive_alerts_sub">Pop up a system alert immediately for urgent events, priority rules, or model-flagged notices</string>
+    <string name="brief_timeline_overview">%1$s · %2$d notices (%3$d urgent · %4$d messages · %5$d ads)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">Urgent</string>
+    <string name="brief_priority_message">Message</string>
+    <string name="brief_priority_normal">Update</string>
+    <string name="brief_priority_ad">Promo</string>
+    <string name="brief_ads_expand">Promotions (%1$d, tap to expand) ▾</string>
+    <string name="brief_ads_collapse">Hide promotions (%1$d) ▴</string>
+    <string name="proactive_diag_drops">Recent filter / drop reasons (no body)</string>
+    <string name="proactive_drop_not_whitelisted">Not in allowed apps list</string>
+    <string name="proactive_drop_app_blocked">Disabled in App access</string>
+    <string name="proactive_drop_group_summary">System group summary (no body)</string>
+    <string name="proactive_drop_ongoing">Ongoing notification</string>
+    <string name="proactive_drop_fg_service">Foreground service notification</string>
+    <string name="proactive_drop_not_clearable">Non-clearable notification</string>
+    <string name="proactive_drop_category">Dropped category (nav/playback/progress)</string>
+    <string name="proactive_drop_blank">Empty title and body</string>
+    <string name="proactive_drop_secret">Contains OTP or auth secret (skipped)</string>
 </resources>

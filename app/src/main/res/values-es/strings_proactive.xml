@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">Alerta importante · %1$s</string>
     <string name="proactive_alerts_title">Alertas proactivas para eventos importantes</string>
     <string name="proactive_alerts_sub">Lanza una alerta del sistema al instante ante avisos urgentes, reglas prioritarias o mensajes destacados por el modelo</string>
+    <string name="brief_timeline_overview">%1$s · %2$d avisos (%3$d urgentes · %4$d mensajes · %5$d promos)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">Urgente</string>
+    <string name="brief_priority_message">Mensaje</string>
+    <string name="brief_priority_normal">Aviso</string>
+    <string name="brief_priority_ad">Promo</string>
+    <string name="brief_ads_expand">Promociones (%1$d, toca para ver) ▾</string>
+    <string name="brief_ads_collapse">Ocultar promociones (%1$d) ▴</string>
+    <string name="proactive_diag_drops">Motivos recientes de filtro (sin contenido)</string>
+    <string name="proactive_drop_not_whitelisted">No está en la lista permitida</string>
+    <string name="proactive_drop_app_blocked">Desactivada en Acceso a apps</string>
+    <string name="proactive_drop_group_summary">Resumen de grupo del sistema (sin texto)</string>
+    <string name="proactive_drop_ongoing">Notificación en curso</string>
+    <string name="proactive_drop_fg_service">Notificación de servicio en primer plano</string>
+    <string name="proactive_drop_not_clearable">Notificación fija no descartable</string>
+    <string name="proactive_drop_category">Categoría excluida (nav/reproducción/progreso)</string>
+    <string name="proactive_drop_blank">Título y texto vacíos</string>
+    <string name="proactive_drop_secret">Contiene código OTP o credencial (omitido)</string>
 </resources>

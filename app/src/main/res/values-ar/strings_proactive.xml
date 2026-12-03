@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">تنبيه مهم · %1$s</string>
     <string name="proactive_alerts_title">تنبيهات استباقية للأحداث المهمة</string>
     <string name="proactive_alerts_sub">أظهر تنبيهًا فوريًا من النظام للأحداث العاجلة أو قواعد الأولوية أو الإشعارات المصنفة مهمّة للتعامل معها عبر Mika</string>
+    <string name="brief_timeline_overview">%1$s · إجمالي %2$d (عاجل %3$d · رسائل %4$d · إعلانات %5$d)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">عاجل</string>
+    <string name="brief_priority_message">رسالة</string>
+    <string name="brief_priority_normal">تحديث</string>
+    <string name="brief_priority_ad">ترويج</string>
+    <string name="brief_ads_expand">الإعلانات والعروض (%1$d، انقر للعرض) ▾</string>
+    <string name="brief_ads_collapse">إخفاء الإعلانات (%1$d) ▴</string>
+    <string name="proactive_diag_drops">أسباب التصفية الأخيرة (دون محتوى)</string>
+    <string name="proactive_drop_not_whitelisted">غير مدرج في قائمة التطبيقات المسموحة</string>
+    <string name="proactive_drop_app_blocked">معطّل في أذونات التطبيقات</string>
+    <string name="proactive_drop_group_summary">ملخص مجموعة النظام (بدون نص)</string>
+    <string name="proactive_drop_ongoing">إشعار مستمر</string>
+    <string name="proactive_drop_fg_service">إشعار خدمة في المقدمة</string>
+    <string name="proactive_drop_not_clearable">إشعار غير قابل للمسح</string>
+    <string name="proactive_drop_category">فئة مستبعدة (ملاحة/تشغيل/تقدم)</string>
+    <string name="proactive_drop_blank">العنوان والنص فارغان</string>
+    <string name="proactive_drop_secret">يحتوي على رمز تحقق (تم تخطيه بأمان)</string>
 </resources>

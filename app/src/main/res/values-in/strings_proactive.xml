@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">Peringatan penting · %1$s</string>
     <string name="proactive_alerts_title">Pop-up proaktif untuk hal penting</string>
     <string name="proactive_alerts_sub">Munculkan peringatan sistem seketika untuk kejadian mendesak, aturan prioritas, atau notifikasi penting dari model</string>
+    <string name="brief_timeline_overview">%1$s · %2$d notifikasi (%3$d penting · %4$d pesan · %5$d promo)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">Penting</string>
+    <string name="brief_priority_message">Pesan</string>
+    <string name="brief_priority_normal">Info</string>
+    <string name="brief_priority_ad">Promo</string>
+    <string name="brief_ads_expand">Promo / iklan (%1$d, ketuk untuk buka) ▾</string>
+    <string name="brief_ads_collapse">Sembunyikan promo (%1$d) ▴</string>
+    <string name="proactive_diag_drops">Alasan filter terbaru (tanpa isi)</string>
+    <string name="proactive_drop_not_whitelisted">Tidak ada di daftar aplikasi</string>
+    <string name="proactive_drop_app_blocked">Dinonaktifkan di Akses Aplikasi</string>
+    <string name="proactive_drop_group_summary">Ringkasan grup sistem (tanpa isi)</string>
+    <string name="proactive_drop_ongoing">Notifikasi berlangsung</string>
+    <string name="proactive_drop_fg_service">Notifikasi layanan latar</string>
+    <string name="proactive_drop_not_clearable">Notifikasi tidak dapat dihapus</string>
+    <string name="proactive_drop_category">Kategori difilter (navigasi/media/progres)</string>
+    <string name="proactive_drop_blank">Judul dan isi kosong</string>
+    <string name="proactive_drop_secret">Berisi OTP atau kredensial (dilewati)</string>
 </resources>

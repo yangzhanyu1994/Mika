@@ -1,8 +1,19 @@
 package com.wangzan101.mika.proactive
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,9 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.ui.components.GroupCard
@@ -23,6 +37,8 @@ import com.wangzan101.mika.ui.components.ListRow
 import com.wangzan101.mika.ui.components.MikaDialog
 import com.wangzan101.mika.ui.components.MikaSwitch
 import com.wangzan101.mika.ui.components.RowChevron
+import com.wangzan101.mika.ui.theme.MikaTheme
+import com.wangzan101.mika.ui.theme.MikaType
 import kotlinx.coroutines.launch
 
 /** Three independent local summaries. Times are editable. Nothing is sent off the device. */
@@ -62,11 +78,152 @@ fun NoticeBriefSection() {
         }
     }
     preview?.let { result ->
-        MikaDialog(
-            onDismissRequest = { preview = null },
-            title = { Text(result.title) },
-            text = { Text(result.body) },
-            confirmButton = { TextButton({ preview = null }) { Text(stringResource(R.string.done)) } },
+        NoticeBriefDialog(
+            brief = result,
+            onDismiss = { preview = null },
+        )
+    }
+}
+
+/** 展示结构化「今日简报」弹窗：按 00:00 至当前时间段分组，同段按优先级排布，广告推广沉底默认折叠。 */
+@Composable
+fun NoticeBriefDialog(
+    brief: BriefResult,
+    onDismiss: () -> Unit,
+    onAskMika: (() -> Unit)? = null,
+) {
+    val c = MikaTheme.colors
+    val tl = brief.timeline
+    MikaDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(brief.title) },
+        text = {
+            if (tl == null || tl.sections.isEmpty()) {
+                Text(brief.body, style = MikaType.Body, color = c.ink)
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.brief_timeline_overview,
+                            tl.rangeText, tl.totalCount, tl.urgentCount, tl.messageCount, tl.adCount,
+                        ),
+                        style = MikaType.Caption,
+                        color = c.ink3,
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        tl.sections.forEach { sec ->
+                            BriefSectionCard(sec)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (onAskMika != null) {
+                TextButton(onAskMika) { Text(stringResource(R.string.notice_home_brief_ask_mika)) }
+            } else {
+                TextButton(onDismiss) { Text(stringResource(R.string.done)) }
+            }
+        },
+        dismissButton = if (onAskMika != null) {
+            { TextButton(onDismiss) { Text(stringResource(R.string.done)) } }
+        } else null,
+    )
+}
+
+@Composable
+private fun BriefSectionCard(section: BriefTimelineSection) {
+    val c = MikaTheme.colors
+    val mainEntries = remember(section) { section.entries.filter { it.priority != BriefPriority.Ad } }
+    val adEntries = remember(section) { section.entries.filter { it.priority == BriefPriority.Ad } }
+    var adsExpanded by remember(section.rangeText) { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.fill)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${section.label} ${section.rangeText}", style = MikaType.BodyStrong, color = c.ink)
+            Text(
+                stringResource(R.string.brief_section_count, section.entries.size),
+                style = MikaType.Caption,
+                color = c.ink3,
+            )
+        }
+        mainEntries.forEach { entry ->
+            BriefEntryRow(entry)
+        }
+        if (adEntries.isNotEmpty()) {
+            Text(
+                stringResource(
+                    if (adsExpanded) R.string.brief_ads_collapse else R.string.brief_ads_expand,
+                    adEntries.size,
+                ),
+                style = MikaType.Caption,
+                color = c.ink3,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { adsExpanded = !adsExpanded }
+                    .padding(vertical = 4.dp),
+            )
+            if (adsExpanded) {
+                adEntries.forEach { entry -> BriefEntryRow(entry) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BriefEntryRow(entry: BriefTimelineEntry) {
+    val c = MikaTheme.colors
+    val (badgeLabelRes, fg, bg) = when (entry.priority) {
+        BriefPriority.Urgent -> Triple(R.string.brief_priority_urgent, c.bad, c.badSoft)
+        BriefPriority.Message -> Triple(R.string.brief_priority_message, c.accent, c.accentSoft)
+        BriefPriority.Normal -> Triple(R.string.brief_priority_normal, c.ink2, c.surface)
+        BriefPriority.Ad -> Triple(R.string.brief_priority_ad, c.ink3, c.surface)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(bg)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(stringResource(badgeLabelRes), style = MikaType.Caption, color = fg)
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(entry.timeText, style = MikaType.Caption, color = c.ink3)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                entry.appLabel,
+                style = MikaType.Caption,
+                color = c.ink2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            entry.summary,
+            style = MikaType.Body,
+            color = if (entry.priority == BriefPriority.Ad) c.ink3 else c.ink,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

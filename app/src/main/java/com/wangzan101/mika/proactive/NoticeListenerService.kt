@@ -67,6 +67,18 @@ class NoticeListenerService : NotificationListenerService() {
         if (currentRanking.getRanking(key, ranking)) ranking.importance else null
     }.getOrNull()
 
+    /** 检查当前通知栏是否存在同应用、同 groupKey 且非组汇总的子通知；读取失败时保守返回 true 以免放行重复汇总。 */
+    fun hasGroupSibling(sbn: StatusBarNotification): Boolean {
+        val active = activeOrNull() ?: return true
+        val groupKey = sbn.groupKey ?: return false
+        return active.any {
+            it.key != sbn.key &&
+                it.packageName == sbn.packageName &&
+                it.groupKey == groupKey &&
+                (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0)
+        }
+    }
+
     companion object {
         val SEEN_REASONS = setOf(REASON_CLICK, REASON_CANCEL, REASON_CANCEL_ALL)
 

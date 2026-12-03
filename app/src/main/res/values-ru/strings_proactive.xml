@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">Важно · %1$s</string>
     <string name="proactive_alerts_title">Проактивные системные оповещения</string>
     <string name="proactive_alerts_sub">Мгновенно показывать системное оповещение при срочных событиях, срабатывании правил или важных сообщениях от модели</string>
+    <string name="brief_timeline_overview">%1$s · всего %2$d (срочных %3$d · сообщ. %4$d · рекл. %5$d)</string>
+    <string name="brief_section_count">%1$d</string>
+    <string name="brief_priority_urgent">Срочно</string>
+    <string name="brief_priority_message">Сообщение</string>
+    <string name="brief_priority_normal">Событие</string>
+    <string name="brief_priority_ad">Реклама</string>
+    <string name="brief_ads_expand">Реклама и акции (%1$d, раскрыть) ▾</string>
+    <string name="brief_ads_collapse">Скрыть рекламу (%1$d) ▴</string>
+    <string name="proactive_diag_drops">Недавние причины фильтрации (без текста)</string>
+    <string name="proactive_drop_not_whitelisted">Нет в списке разрешённых</string>
+    <string name="proactive_drop_app_blocked">Отключено в доступе к приложениям</string>
+    <string name="proactive_drop_group_summary">Системная сводка группы (без текста)</string>
+    <string name="proactive_drop_ongoing">Текущее (постоянное) уведомление</string>
+    <string name="proactive_drop_fg_service">Уведомление фонового сервиса</string>
+    <string name="proactive_drop_not_clearable">Несмахиваемое уведомление</string>
+    <string name="proactive_drop_category">Исключённая категория (навигация/плеер и т.д.)</string>
+    <string name="proactive_drop_blank">Пустые заголовок и текст</string>
+    <string name="proactive_drop_secret">Содержит код подтверждения (пропущено)</string>
 </resources>

@@ -56,4 +56,18 @@ class RawNoticeTest {
         assertTrue(raw.copy(messagingStyle = true).toRecord().conversation)
         assertTrue(raw.copy(messages = listOf(NoticeMessage("a", "hi", 1))).toRecord().conversation)
     }
+
+    @Test fun inboxStyleTextLinesAndMessagesFallbackExtractBody() {
+        val withLines = raw.copy(text = "", bigText = null, textLines = listOf("张三: 收到请回复", "李四: 明天确认")).toRecord()
+        assertEquals("张三: 收到请回复 / 李四: 明天确认", withLines.text)
+        val withMsg = raw.copy(text = "", bigText = null, textLines = emptyList(), messages = listOf(NoticeMessage("王五", "下午碰一下", 5))).toRecord()
+        assertEquals("下午碰一下", withMsg.text)
+    }
+
+    @Test fun standaloneSummaryClearsGroupSummaryAndIgnoresPureCount() {
+        val kept = raw.copy(flags = Notification.FLAG_GROUP_SUMMARY, standaloneSummary = true).toRecord()
+        assertFalse(kept.groupSummary)
+        assertTrue(NoticeMapper.hasStandaloneContent(raw.copy(text = "小红书收到私信")))
+        assertFalse(NoticeMapper.hasStandaloneContent(raw.copy(text = "3条新消息")))
+    }
 }

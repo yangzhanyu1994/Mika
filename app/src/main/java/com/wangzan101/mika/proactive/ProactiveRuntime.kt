@@ -56,6 +56,7 @@ import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.KeystoreKeyCipher
 import com.wangzan101.mika.ui.classifierLanguage
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -218,6 +219,17 @@ class ProactiveRuntime(
     private val lifeTracker = NoticeLifeTracker()
     private val _lifeState = MutableStateFlow(NoticeLifeSnapshot())
     val lifeState: StateFlow<NoticeLifeSnapshot> = _lifeState.asStateFlow()
+
+    /** 记录各应用（不含 Mika 自身）最近一次被通知过滤链拦截的原因，供诊断页直观核查。 */
+    private val droppedReasons = ConcurrentHashMap<String, com.wangzan101.mika.core.proactive.NoticeDecision>()
+
+    fun recentDroppedReasons(): Map<String, com.wangzan101.mika.core.proactive.NoticeDecision> = droppedReasons.toMap()
+
+    private fun recordDecision(pkg: String, decision: com.wangzan101.mika.core.proactive.NoticeDecision) {
+        if (pkg.isBlank() || NoticeFilter.isSelf(pkg)) return
+        if (decision == com.wangzan101.mika.core.proactive.NoticeDecision.Keep) droppedReasons.remove(pkg)
+        else droppedReasons[pkg] = decision
+    }
 
     private fun readoutWanted(): Boolean = NoticeReadoutRuntime.isEnabled(app)
 
@@ -527,21 +539,35 @@ class ProactiveRuntime(
         return ProactiveBudget.exhausted(triageHooks.tokensToday(), triageHooks.callsToday(), limit) == null
     }
 
-    /** 使用已同意的轻量模型提炼定时简报重点（限 12s，失败返回 null 由调用方回退纯本地列表）。 */
+    /** 使用已同意的轻量模型按时间线与优先级提炼定时简报重点（限 12s，失败返回 null 由调用方回退纯本地列表）。 */
     internal suspend fun summarizeBriefWithAi(title: String, items: List<BriefItem>): String? {
         if (!canUseAiBrief()) return null
         val consented = _consent.value ?: return null
         val built = runCatching { triageHooks.model(ProactiveCall.Triage) }.getOrNull() ?: return null
         if (!consented.covers(built.target)) return null
         val lang = triageLanguage()
+        val zone = java.time.ZoneId.systemDefault()
+        val prioritized = items
+            .filter { NoticeBrief.classifyPriority(it) != BriefPriority.Ad }
+            .ifEmpty { items }
+            .sortedBy { it.atMs }
+            .takeLast(60)
         val input = buildString {
             appendLine("Language: $lang")
-            appendLine("Summarize these recent notifications into 3-5 concise bullet points focusing on actionable items, deadlines, pickups and urgent messages. Ignore promotions. Never invent facts. Do not output verification codes.")
+            appendLine("Group these notifications chronologically by time-of-day periods (e.g., 06:00-12:00, 12:00-14:00, 14:00-18:00), and within each period rank urgent/actionable items and direct messages first. Ignore promotions/cashback/coupons. Output clean plain text only without any Markdown syntax such as ** or __. Never invent facts or output verification codes.")
             appendLine("Title: $title")
-            items.takeLast(24).forEachIndexed { idx, item ->
+            prioritized.forEachIndexed { idx, item ->
                 val appName = NoticeFilter.appName(com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, item.packageName), item.packageName)
+                val zdt = java.time.Instant.ofEpochMilli(item.atMs).atZone(zone)
+                val clock = String.format(java.util.Locale.US, "%02d:%02d", zdt.hour, zdt.minute)
+                val tag = when (NoticeBrief.classifyPriority(item)) {
+                    BriefPriority.Urgent -> "高优"
+                    BriefPriority.Message -> "消息"
+                    BriefPriority.Normal -> "动态"
+                    BriefPriority.Ad -> "广告"
+                }
                 val body = listOf(item.title, item.text).filter { it.isNotBlank() }.joinToString(" - ").take(120)
-                if (body.isNotBlank()) appendLine("${idx + 1}. [$appName] ${Untrusted.wrap(body)}")
+                if (body.isNotBlank()) appendLine("${idx + 1}. [$clock][$tag][$appName] ${Untrusted.wrap(body)}")
             }
         }
         val reply = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
@@ -553,8 +579,9 @@ class ProactiveRuntime(
                 )
             }.getOrNull()
         } ?: return null
-        val summary = reply.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }.trim()
-        return summary.takeIf { it.isNotEmpty() }?.take(800)
+        val summary = reply.parts.filterIsInstance<Part.Text>().joinToString("") { it.text }
+            .replace("**", "").replace("__", "").trim()
+        return summary.takeIf { it.isNotEmpty() }?.take(1200)
     }
 
     /** 归纳页上的操作(读话题池、删话题之类)丢到串行协程上做。 */
@@ -599,7 +626,10 @@ class ProactiveRuntime(
             return@launch
         }
         val locked = readLocked()
-        if (locked && lockListeningKept()) return@launch
+        if (locked && lockListeningKept()) {
+            run(policy.locked(System.currentTimeMillis(), connected = false))
+            return@launch
+        }
         run(policy.connected(locked, System.currentTimeMillis()))
     }
 
@@ -635,25 +665,31 @@ class ProactiveRuntime(
                 canQuickReply = canReply,
             )
         }
-        if (cleaned != null && BlockedApps.admits(cleaned, allowed.current(), access())) {
-            val label = com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, cleaned.packageName)
-            val graphMatch = runCatching { NoticeGraphScorer.score(graphEntities(), cleaned.title, cleaned.said) }.getOrNull()
-            val ruleBoost = (if (ruleMatch.highlight) 25 else 0) + (if (ruleMatch.speak) 15 else 0)
-            _lifeState.value = lifeTracker.observe(cleaned, label, canQuickReply = canReply, ruleBoost = ruleBoost, graphMatch = graphMatch)
-            if (_enabled.value && _proactiveAlertsEnabled.value && !NoticeFilter.isSelf(cleaned.packageName) && cleaned.postedAtMs > prefs.enabledAtMs) {
-                val hit = NoticeUrgentDetector.detect(cleaned.title, cleaned.said, ruleMatch)
-                if (hit != null && alertGate.shouldNotify(cleaned.key, cleaned.packageName, cleaned.postedAtMs, cleaned.title, cleaned.said, hit.urgency, System.currentTimeMillis())) {
-                    NoticeAlertNotifier.post(app, cleaned.key, label, cleaned.title, cleaned.said, hit.reason, hit.urgency, cleaned.postedAtMs)
+        val gate = access()
+        if (cleaned != null && gate.known) {
+            val decision = NoticeFilter.decide(cleaned, allowed.current(), gate.blocked)
+            recordDecision(cleaned.packageName, decision)
+            if (decision == com.wangzan101.mika.core.proactive.NoticeDecision.Keep) {
+                val label = com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(app, cleaned.packageName)
+                val graphMatch = runCatching { NoticeGraphScorer.score(graphEntities(), cleaned.title, cleaned.said) }.getOrNull()
+                val ruleBoost = (if (ruleMatch.highlight) 25 else 0) + (if (ruleMatch.speak) 15 else 0)
+                _lifeState.value = lifeTracker.observe(cleaned, label, canQuickReply = canReply, ruleBoost = ruleBoost, graphMatch = graphMatch)
+                if (_enabled.value && _proactiveAlertsEnabled.value && !NoticeFilter.isSelf(cleaned.packageName) && cleaned.postedAtMs > prefs.enabledAtMs) {
+                    val hit = NoticeUrgentDetector.detect(cleaned.title, cleaned.said, ruleMatch)
+                    if (hit != null && alertGate.shouldNotify(cleaned.key, cleaned.packageName, cleaned.postedAtMs, cleaned.title, cleaned.said, hit.urgency, System.currentTimeMillis())) {
+                        NoticeAlertNotifier.post(app, cleaned.key, label, cleaned.title, cleaned.said, hit.reason, hit.urgency, cleaned.postedAtMs)
+                    }
                 }
             }
         }
         if (!wanted() && !NoticeBriefRuntime.anyEnabled(app)) return@launch
         if (readLocked()) {
-            if (_keepListeningWhileLocked.value && cleaned != null && BlockedApps.admits(cleaned, allowed.current(), access())) {
-                NoticeBriefRuntime.capture(app, cleaned, force = wanted())
-                return@launch
-            }
-            if (_enabled.value && _proactiveAlertsEnabled.value) {
+            if (lockListeningKept()) {
+                // 锁屏下保活直收：始终将合格通知在本地写入简报（不发云端），并标记锁屏欠收以待解锁补回收件箱
+                if (cleaned != null && gate.known && NoticeFilter.decide(cleaned, allowed.current(), gate.blocked) == com.wangzan101.mika.core.proactive.NoticeDecision.Keep) {
+                    NoticeBriefRuntime.capture(app, cleaned, force = wanted())
+                }
+                run(policy.ignoredWhileLocked(sbn.postTime, connected = false))
                 return@launch
             }
             run(policy.ignoredWhileLocked(sbn.postTime, connected.value))
@@ -697,7 +733,9 @@ class ProactiveRuntime(
         receiver = r
         lock.start()
         var handled = lock.locked.value
-        if (!(handled && lockListeningKept())) {
+        if (handled && lockListeningKept()) {
+            run(policy.locked(System.currentTimeMillis(), connected = false))
+        } else {
             run(policy.start(handled, connected.value))
         }
         watching = scope.launch {
@@ -705,7 +743,10 @@ class ProactiveRuntime(
             launch { lock.locked.collect { locked ->
                 if (locked == handled) return@collect
                 handled = locked
-                if (locked && lockListeningKept()) return@collect
+                if (locked && lockListeningKept()) {
+                    run(policy.locked(System.currentTimeMillis(), connected = false))
+                    return@collect
+                }
                 run(if (locked) policy.locked(System.currentTimeMillis(), connected.value) else policy.unlocked(connected.value))
             } }
             // 取消勾选的 App,它已收的记录一并去掉
@@ -798,15 +839,50 @@ class ProactiveRuntime(
     /** 包名这一关在读通知内容之前:不在白名单里(或是 Mika 自己、或被应用访问禁用)的连内容都不读。 */
     private fun gatedRecord(sbn: StatusBarNotification): NoticeRecord? {
         val pkg = sbn.packageName ?: return null
-        if (!BlockedApps.readable(pkg, allowed.current(), access())) return null
-        return NoticeMapper.read(sbn)?.copy(importance = service?.importanceOf(sbn.key))?.toRecord()
+        val gate = access()
+        if (!gate.known) return null
+        val pkgDecision = NoticeFilter.decidePackage(pkg, allowed.current(), gate.blocked)
+        if (pkgDecision != com.wangzan101.mika.core.proactive.NoticeDecision.Keep) {
+            recordDecision(pkg, pkgDecision)
+            return null
+        }
+        val raw = NoticeMapper.read(sbn) ?: return null
+        val isSummary = raw.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0
+        val adjusted = if (isSummary && service?.hasGroupSibling(sbn) == false && NoticeMapper.hasStandaloneContent(raw)) {
+            raw.copy(standaloneSummary = true)
+        } else raw
+        return adjusted.copy(importance = service?.importanceOf(sbn.key)).toRecord()
+    }
+
+    /** 手动查看今日简报时，补充扫描通知栏中今天以来的活跃通知并写入本地简报，不改锁屏欠收状态。 */
+    internal fun syncActiveNoticesToBrief(sinceMs: Long) {
+        val s = service ?: return
+        if (!wanted() && !NoticeBriefRuntime.anyEnabled(app)) return
+        val gate = access()
+        if (!gate.known) return
+        val active = s.activeOrNull() ?: return
+        val list = allowed.current()
+        for (sbn in active) {
+            if (sbn.postTime < sinceMs) continue
+            val raw = gatedRecord(sbn) ?: continue
+            val cleaned = NoticeShapes.apply(NoticeFilter.sanitize(raw))
+            val decision = NoticeFilter.decide(cleaned, list, gate.blocked)
+            recordDecision(cleaned.packageName, decision)
+            if (decision == com.wangzan101.mika.core.proactive.NoticeDecision.Keep) {
+                NoticeBriefRuntime.capture(app, cleaned, force = true)
+            }
+        }
     }
 
     private fun admit(raw: NoticeRecord) {
         inbox.noteReceived()
         // 清洗之后按 App 的写法把会话、说话的人、那句话拆开(QQ、微信;见 [NoticeShapes]),后面都用拆好的
         val r = NoticeShapes.apply(NoticeFilter.sanitize(raw))
-        if (!BlockedApps.admits(r, allowed.current(), access())) return
+        val gate = access()
+        if (!gate.known) return
+        val decision = NoticeFilter.decide(r, allowed.current(), gate.blocked)
+        recordDecision(r.packageName, decision)
+        if (decision != com.wangzan101.mika.core.proactive.NoticeDecision.Keep) return
         // 被 App 一遍遍重发的状态显示(导航播报之类)不收;刚认出来时,它前面收进来的那几条也去掉(见 [LiveUpdates])
         when (live.observe(r)) {
             LiveUpdates.Verdict.Normal -> {}
@@ -953,9 +1029,14 @@ class ProactiveRuntime(
         internal val PRESET_COMMON_PACKAGES = listOf(
             "com.tencent.mm",
             "com.tencent.mobileqq",
+            "com.xingin.xhs",
+            "com.taobao.idlefish",
             "com.ss.android.lark",
             "com.alibaba.android.rimet",
             "com.eg.android.AlipayGphone",
+            "com.taobao.taobao",
+            "com.xunmeng.pinduoduo",
+            "com.ss.android.ugc.aweme",
             "com.cainiao.wireless",
             "com.sf.activity",
             "com.jingdong.app.mall",

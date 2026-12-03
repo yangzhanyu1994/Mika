@@ -42,8 +42,15 @@ data class NoticeRecord(
     /** 系统说这条通知不出声、不弹出来(重要程度在「默认」以下);不知道时当会出声。见 [LiveUpdates]。 */
     val silent: Boolean = false,
 ) {
-    /** 给人和模型看的那一句:群里的带上是谁说的(「张三: 明天见」),别的就是正文。 */
-    val said: String get() = if (sender.isNullOrBlank()) text else "$sender: $text"
+    /** 给人和模型看的那一句：优先展示正文；若正文为空则回退最新消息。 */
+    val said: String get() = when {
+        text.isNotBlank() -> if (sender.isNullOrBlank()) text else "$sender: $text"
+        messages.isNotEmpty() -> messages.last().let { m ->
+            val who = m.sender?.takeIf { it.isNotBlank() } ?: sender?.takeIf { it.isNotBlank() }
+            if (who == null) m.text else "$who: ${m.text}"
+        }
+        else -> ""
+    }
 }
 
 /** 会话样式里的一条消息;[sender] 可能没有(自己发的或 App 没给)。 */

@@ -219,18 +219,12 @@ fun NoticeLifeStrip(
 
     briefResult?.let { brief ->
         val askPrompt = stringResource(R.string.notice_home_summarize_prompt)
-        MikaDialog(
-            onDismissRequest = { briefResult = null },
-            title = { Text(brief.title) },
-            text = { Text(brief.body, style = MikaType.Body, color = c.ink) },
-            confirmButton = {
-                TextButton({
-                    briefResult = null
-                    onSendPrompt(askPrompt)
-                }) { Text(stringResource(R.string.notice_home_brief_ask_mika)) }
-            },
-            dismissButton = {
-                TextButton({ briefResult = null }) { Text(stringResource(R.string.done)) }
+        NoticeBriefDialog(
+            brief = brief,
+            onDismiss = { briefResult = null },
+            onAskMika = {
+                briefResult = null
+                onSendPrompt(askPrompt)
             },
         )
     }

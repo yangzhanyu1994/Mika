@@ -28,27 +28,41 @@ data class RawNotice(
     val groupConversation: Boolean? = null,
     /** 系统给这条通知排的重要程度(NotificationManager.IMPORTANCE_*);拿不到为 null。 */
     val importance: Int? = null,
+    /** InboxStyle 多行文本（Notification.EXTRA_TEXT_LINES），没有则为空。 */
+    val textLines: List<String> = emptyList(),
+    /** 无同组子通知且自身带有实际内容的独立汇总通知，不应被当作纯折叠汇总丢弃。 */
+    val standaloneSummary: Boolean = false,
 ) {
-    /** 正文优先取展开后的长文本,没有再取一行的正文;有会话样式或带消息列表的算会话。 */
-    fun toRecord(): NoticeRecord = NoticeRecord(
-        key = key,
-        packageName = packageName,
-        postedAtMs = postTime,
-        title = title.orEmpty(),
-        text = bigText?.takeIf { it.isNotBlank() } ?: text.orEmpty(),
-        messages = messages,
-        conversation = messagingStyle || messages.isNotEmpty(),
-        ongoing = ongoing || flags and Notification.FLAG_ONGOING_EVENT != 0,
-        groupSummary = flags and Notification.FLAG_GROUP_SUMMARY != 0,
-        foregroundService = flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
-        clearable = clearable,
-        category = category,
-        // 只有带会话样式的才信这两项:别的通知里这两个键没有约定的意思
-        group = groupConversation.takeIf { messagingStyle || messages.isNotEmpty() },
-        conversationTitle = conversationTitle?.takeIf { messagingStyle || messages.isNotEmpty() },
-        // 「默认」以下(低、最低)是不出声的;拿不到重要程度时当会出声
-        silent = importance != null && importance < IMPORTANCE_DEFAULT,
-    )
+    /** 正文优先取展开后的长文本，其次 InboxStyle 多行，再其次常规正文或最新会话消息。 */
+    fun toRecord(): NoticeRecord {
+        val linesText = textLines.takeLast(5).joinToString(" / ")
+        val resolvedText = when {
+            !bigText.isNullOrBlank() -> bigText
+            linesText.isNotBlank() && (text.isNullOrBlank() || textLines.size > 1) -> linesText
+            !text.isNullOrBlank() -> text
+            messages.isNotEmpty() -> messages.last().text
+            else -> ""
+        }
+        return NoticeRecord(
+            key = key,
+            packageName = packageName,
+            postedAtMs = postTime,
+            title = title.orEmpty(),
+            text = resolvedText,
+            messages = messages,
+            conversation = messagingStyle || messages.isNotEmpty(),
+            ongoing = ongoing || flags and Notification.FLAG_ONGOING_EVENT != 0,
+            groupSummary = (flags and Notification.FLAG_GROUP_SUMMARY != 0) && !standaloneSummary,
+            foregroundService = flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
+            clearable = clearable,
+            category = category,
+            // 只有带会话样式的才信这两项:别的通知里这两个键没有约定的意思
+            group = groupConversation.takeIf { messagingStyle || messages.isNotEmpty() },
+            conversationTitle = conversationTitle?.takeIf { messagingStyle || messages.isNotEmpty() },
+            // 「默认」以下(低、最低)是不出声的;拿不到重要程度时当会出声
+            silent = importance != null && importance < IMPORTANCE_DEFAULT,
+        )
+    }
 
     private companion object {
         /** NotificationManager.IMPORTANCE_DEFAULT。 */
@@ -70,6 +84,9 @@ object NoticeMapper {
         val messages = style?.messages?.map { m ->
             NoticeMessage(m.person?.name?.toString(), m.text?.toString().orEmpty(), m.timestamp)
         } ?: legacyMessages(extras)
+        val textLines = runCatching { extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES) }.getOrNull()
+            .orEmpty()
+            .mapNotNull { it?.toString()?.trim()?.takeIf { line -> line.isNotBlank() } }
         return RawNotice(
             key = sbn.key,
             packageName = sbn.packageName,
@@ -86,7 +103,20 @@ object NoticeMapper {
             conversationTitle = (style?.conversationTitle ?: extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE))?.toString(),
             groupConversation = if (extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)) extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
                 else style?.isGroupConversation?.takeIf { it },
+            textLines = textLines,
         )
+    }
+
+    private val COUNT_PLACEHOLDER = Regex("^\\d+\\s*(?:条新消息|条消息|条通知|new messages?|messages?)$", RegexOption.IGNORE_CASE)
+
+    /** 独立汇总通知是否携带了除单纯未读计数之外的实质消息内容。 */
+    fun hasStandaloneContent(raw: RawNotice): Boolean {
+        val body = raw.bigText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: raw.textLines.lastOrNull { it.isNotBlank() }?.trim()
+            ?: raw.text?.trim()?.takeIf { it.isNotEmpty() }
+            ?: raw.messages.lastOrNull()?.text?.trim()?.takeIf { it.isNotEmpty() }
+        if (body.isNullOrBlank()) return false
+        return !COUNT_PLACEHOLDER.matches(body)
     }
 
     /** 没能取出会话样式时,直接读 EXTRA_MESSAGES 里的每条消息(键名与系统 Notification.MessagingStyle.Message 一致)。 */

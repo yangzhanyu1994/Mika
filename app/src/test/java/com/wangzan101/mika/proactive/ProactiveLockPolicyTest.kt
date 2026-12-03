@@ -176,4 +176,13 @@ class ProactiveLockPolicyTest {
         p.locked(1_000, connected = true)
         assertEquals(emptyList<Action>(), p.retry(locked = false, connected = true))
     }
+
+    // 锁屏保活模式下不请求解绑，但仍记录锁屏略过范围并在解锁时触发 CatchUp 补收
+    @Test fun lockListeningKeptTracksIgnoredPostsAndCatchesUpOnUnlock() {
+        val p = ProactiveLockPolicy(0)
+        p.startOk(locked = false, connected = true)
+        assertEquals(listOf(Action.PersistLockedAt(10_000)), p.locked(10_000, connected = false))
+        assertEquals(listOf(Action.PersistLockedAt(9_499)), p.ignoredWhileLocked(9_500, connected = false))
+        assertEquals(listOf(Action.CatchUp), p.unlockedOk(connected = true))
+    }
 }

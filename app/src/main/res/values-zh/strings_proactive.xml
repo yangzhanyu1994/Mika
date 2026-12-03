@@ -123,4 +123,22 @@
     <string name="proactive_alert_important_title">重要提醒 · %1$s</string>
     <string name="proactive_alerts_title">重要事情主动弹窗提醒</string>
     <string name="proactive_alerts_sub">交警违停、航班变动、重点规则或模型判为重要的通知立即弹系统提醒，点击可让 Mika 处理</string>
+    <string name="brief_timeline_overview">统计 %1$s · 共 %2$d 条（高优 %3$d · 消息 %4$d · 推广 %5$d）</string>
+    <string name="brief_section_count">%1$d 条</string>
+    <string name="brief_priority_urgent">高优</string>
+    <string name="brief_priority_message">消息</string>
+    <string name="brief_priority_normal">动态</string>
+    <string name="brief_priority_ad">推广</string>
+    <string name="brief_ads_expand">广告 / 推广（%1$d 条，点击展开）▾</string>
+    <string name="brief_ads_collapse">收起广告 / 推广（%1$d 条）▴</string>
+    <string name="proactive_diag_drops">最近拦截 / 过滤原因（不含正文）</string>
+    <string name="proactive_drop_not_whitelisted">未在读取名单内</string>
+    <string name="proactive_drop_app_blocked">已在「应用访问」中禁用</string>
+    <string name="proactive_drop_group_summary">系统纯分组折叠汇总（无正文）</string>
+    <string name="proactive_drop_ongoing">常驻 / 进行中通知</string>
+    <string name="proactive_drop_fg_service">后台前台服务通知</string>
+    <string name="proactive_drop_not_clearable">不可清除通知</string>
+    <string name="proactive_drop_category">属于屏蔽类别（导航 / 播放 / 进度等）</string>
+    <string name="proactive_drop_blank">标题与正文为空</string>
+    <string name="proactive_drop_secret">含验证码或认证凭据（安全跳过）</string>
 </resources>
