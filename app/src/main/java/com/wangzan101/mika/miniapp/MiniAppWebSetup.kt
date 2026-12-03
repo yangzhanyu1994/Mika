@@ -42,8 +42,19 @@ object MiniAppWebSetup {
     /** 小应用界面入口的地址。 */
     fun entryUrl(manifest: MiniAppManifest): String = "https://$APP_HOST/" + manifest.ui.trimStart('/')
 
-    /** 真界面给页面的外观与固定文字：[vars] 是 `--mika-*` 变量名到 CSS 值，[strings] 是组件库 FALLBACK 的那些键。 */
-    data class Look(val vars: Map<String, String>, val strings: Map<String, String>)
+    /**
+     * 真界面给页面的外观与固定文字：[vars] 是 `--mika-*` 变量名到 CSS 值，[strings] 是组件库 FALLBACK 的那些键。
+     * [style] 不是 `"auto"` 时设置 `data-theme` 并自动挂载离线 `themes.css`（`"custom"` 完全交给页面自定义），
+     * 不再把宿主配色强行盖在 `:root` 上；[safeTopDp]/[safeBottomDp] 供沉浸式网页避开状态栏与导航栏。
+     */
+    data class Look(
+        val vars: Map<String, String>,
+        val strings: Map<String, String>,
+        val style: String = "auto",
+        val chrome: String = "standard",
+        val safeTopDp: Int = 0,
+        val safeBottomDp: Int = 0,
+    )
 
     /** [appId] 只用来记日志：桥自己认小应用。[look] 只给真界面（试跑不放主题与文字）。 */
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
@@ -183,19 +194,50 @@ object MiniAppWebSetup {
     internal fun lookScript(look: Look): String {
         val vars = JsonObject(look.vars.mapValues { JsonPrimitive(it.value) })
         val strings = JsonObject(look.strings.mapValues { JsonPrimitive(it.value) })
+        val style = JsonPrimitive(look.style)
+        val chrome = JsonPrimitive(look.chrome)
+        val themesHref = JsonPrimitive("https://$LIB_HOST/1/themes.css")
         return """
             (function () {
               var VARS = $vars;
+              var STYLE = $style;
+              var CHROME = $chrome;
+              var SAFE_TOP = '${look.safeTopDp}px';
+              var SAFE_BOTTOM = '${look.safeBottomDp}px';
+              var THEMES_HREF = $themesHref;
               try { Object.defineProperty(window, 'mikaStrings', { value: Object.freeze($strings), writable: false, configurable: false }); } catch (e) {}
+              function ensureThemesCss() {
+                if (STYLE === 'auto' || STYLE === 'custom') return true;
+                var head = document.head || document.documentElement;
+                if (!head) return false;
+                if (document.querySelector('link[data-mika-themes]') || document.querySelector('link[href*="themes.css"]')) return true;
+                var link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = THEMES_HREF;
+                link.setAttribute('data-mika-themes', '1');
+                head.appendChild(link);
+                return true;
+              }
               function apply() {
                 var el = document.documentElement;
                 if (!el) return false;
-                Object.keys(VARS).forEach(function (k) { el.style.setProperty(k, VARS[k]); });
+                el.style.setProperty('--mika-safe-top', SAFE_TOP);
+                el.style.setProperty('--mika-safe-bottom', SAFE_BOTTOM);
+                if (CHROME) el.dataset.chrome = CHROME;
+                if (STYLE && STYLE !== 'auto') {
+                  el.dataset.theme = STYLE;
+                } else {
+                  Object.keys(VARS).forEach(function (k) { el.style.setProperty(k, VARS[k]); });
+                }
+                ensureThemesCss();
                 return true;
               }
               if (!apply()) {
                 var mo = new MutationObserver(function () { if (apply()) mo.disconnect(); });
                 mo.observe(document, { childList: true });
+              }
+              if (STYLE !== 'auto' && STYLE !== 'custom') {
+                document.addEventListener('DOMContentLoaded', ensureThemesCss, { once: true });
               }
             })();
         """.trimIndent()

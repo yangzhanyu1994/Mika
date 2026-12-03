@@ -237,7 +237,14 @@ internal fun ChatDrawer(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MikaLogo(36.dp, corner = 10.dp)
-            Text("Mika", Modifier.weight(1f), style = MikaType.Title, color = c.ink)
+            Text(
+                stringResource(R.string.drawer_brand_title),
+                Modifier.weight(1f),
+                style = MikaType.Title.copy(fontSize = 15.sp),
+                color = c.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (selecting) HeaderAction(stringResource(R.string.cancel), "drawer-select-cancel", c.ink2, onExitSelect)
             else IconButton(onClick = onNewSideChat, enabled = canSwitch, modifier = Modifier.background(c.accentSoft, CircleShape)) {
                 Icon(MikaIcons.New, stringResource(R.string.drawer_new_side_chat), Modifier.size(20.dp), tint = c.ink)

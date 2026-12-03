@@ -1,0 +1,510 @@
+/*
+ * Mika 空间应用离线网页风格引擎（https://lib.mika.local/1/themes.css）
+ * 7 套高辨识度移动网页设计语言：apple / swiss / glass / editorial / bento / brutal / cyber
+ * 零外部 CDN 依赖；同时美化自定义 HTML 网页布局与内置 <mika-*> 组件。
+ */
+
+:root {
+  --mk-page-bg: var(--mk-bg);
+  --mk-card-bg: var(--mk-surface);
+  --mk-card-border: 1px solid var(--mk-line);
+  --mk-card-shadow: none;
+  --mk-card-blur: none;
+  --mk-muted: color-mix(in srgb, var(--mk-fg) 62%, transparent);
+  --mk-accent-fg: #ffffff;
+  --mk-accent-soft: color-mix(in srgb, var(--mk-accent) 14%, transparent);
+  --mk-font-display: var(--mk-font);
+  --mk-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --mk-btn-radius: var(--mk-radius);
+  --mk-btn-shadow: none;
+}
+
+/* 沉浸式网页安全区：让内容在状态栏与悬浮条下方舒适展开 */
+html[data-chrome="immersive"] :where(body) {
+  padding-top: calc(var(--mika-safe-top, 16px) + 52px);
+  padding-bottom: calc(var(--mika-safe-bottom, 16px) + 28px);
+}
+
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) :where(html),
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) :where(body) {
+  background: var(--mk-page-bg);
+  color: var(--mk-fg);
+  font-family: var(--mk-font);
+  min-height: 100vh;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ============================================================================
+ * 1. 苹果官网风（apple）：极净留白、大字叙事、圆润卡片、克制蓝色胶囊按钮
+ * ========================================================================== */
+html[data-theme="apple"] {
+  --mk-bg: #f5f5f7;
+  --mk-page-bg: linear-gradient(180deg, #ffffff 0%, #f5f5f7 38%, #f5f5f7 100%);
+  --mk-fg: #1d1d1f;
+  --mk-muted: #6e6e73;
+  --mk-accent: #0071e3;
+  --mk-accent-fg: #ffffff;
+  --mk-accent-soft: rgba(0, 113, 227, 0.11);
+  --mk-surface: #ffffff;
+  --mk-card-bg: #ffffff;
+  --mk-line: rgba(0, 0, 0, 0.08);
+  --mk-card-border: 1px solid rgba(0, 0, 0, 0.06);
+  --mk-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --mk-radius: 22px;
+  --mk-btn-radius: 980px;
+  --mk-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --mk-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+  --mk-c1: #0071e3; --mk-c2: #5e5ce6; --mk-c3: #30d158; --mk-c4: #ff9f0a;
+  --mk-c5: #ff375f; --mk-c6: #64d2ff; --mk-c7: #bf5af2; --mk-c8: #8e8e93;
+  color-scheme: light;
+}
+html[data-theme="apple"] :where(h1) {
+  font-family: var(--mk-font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+html[data-theme="apple"] :where(h2) {
+  font-family: var(--mk-font-display);
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+html[data-theme="apple"] .web-gradient-text {
+  background: linear-gradient(120deg, #1d1d1f 0%, #0071e3 52%, #6e56cf 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ============================================================================
+ * 2. 瑞士极简（swiss）：画廊纯白、精细 1px 网格、理性强对比排版
+ * ========================================================================== */
+html[data-theme="swiss"] {
+  --mk-bg: #ffffff;
+  --mk-page-bg: #ffffff;
+  --mk-fg: #111111;
+  --mk-muted: #666666;
+  --mk-accent: #e03131;
+  --mk-accent-fg: #ffffff;
+  --mk-accent-soft: rgba(224, 49, 49, 0.09);
+  --mk-surface: #fafafa;
+  --mk-card-bg: #ffffff;
+  --mk-line: #e4e4e7;
+  --mk-card-border: 1px solid #18181b;
+  --mk-card-shadow: none;
+  --mk-radius: 4px;
+  --mk-btn-radius: 2px;
+  --mk-font: "Helvetica Neue", "Inter", "PingFang SC", system-ui, sans-serif;
+  --mk-font-display: "Helvetica Neue", "Inter", "PingFang SC", system-ui, sans-serif;
+  --mk-c1: #111111; --mk-c2: #e03131; --mk-c3: #1971c2; --mk-c4: #2f9e44;
+  --mk-c5: #f08c00; --mk-c6: #6741d9; --mk-c7: #495057; --mk-c8: #868e96;
+  color-scheme: light;
+}
+html[data-theme="swiss"] :where(h1) {
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  border-bottom: 2px solid #111111;
+  padding-bottom: 10px;
+}
+
+/* ============================================================================
+ * 3. 极光毛玻璃（glass）：柔和多色光晕底、通透磨砂卡片、微光描边
+ * ========================================================================== */
+html[data-theme="glass"] {
+  --mk-bg: #eef4ff;
+  --mk-page-bg:
+    radial-gradient(circle at 12% 10%, rgba(99, 179, 255, 0.42) 0%, transparent 45%),
+    radial-gradient(circle at 88% 18%, rgba(167, 139, 250, 0.36) 0%, transparent 48%),
+    radial-gradient(circle at 50% 92%, rgba(52, 211, 153, 0.28) 0%, transparent 52%),
+    linear-gradient(160deg, #f4f7ff 0%, #eef2ff 50%, #f5f3ff 100%);
+  --mk-fg: #141b2d;
+  --mk-muted: #52607a;
+  --mk-accent: #4f46e5;
+  --mk-accent-fg: #ffffff;
+  --mk-accent-soft: rgba(79, 70, 229, 0.13);
+  --mk-surface: rgba(255, 255, 255, 0.62);
+  --mk-card-bg: rgba(255, 255, 255, 0.64);
+  --mk-line: rgba(255, 255, 255, 0.72);
+  --mk-card-border: 1px solid rgba(255, 255, 255, 0.78);
+  --mk-card-shadow: 0 12px 32px rgba(79, 70, 229, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --mk-card-blur: blur(18px) saturate(160%);
+  --mk-radius: 20px;
+  --mk-btn-radius: 14px;
+  --mk-font: -apple-system, "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --mk-font-display: var(--mk-font);
+  --mk-c1: #4f46e5; --mk-c2: #06b6d4; --mk-c3: #8b5cf6; --mk-c4: #10b981;
+  --mk-c5: #ec4899; --mk-c6: #f59e0b; --mk-c7: #3b82f6; --mk-c8: #64748b;
+  color-scheme: light;
+}
+html[data-theme="glass"] .web-gradient-text {
+  background: linear-gradient(120deg, #3b82f6 0%, #6366f1 50%, #ec4899 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ============================================================================
+ * 4. 报刊杂志（editorial）：温润暖纸底、衬线大标题、双线刊头与阅读节奏
+ * ========================================================================== */
+html[data-theme="editorial"] {
+  --mk-bg: #f6f1e7;
+  --mk-page-bg: #f6f1e7;
+  --mk-fg: #221d17;
+  --mk-muted: #6c6155;
+  --mk-accent: #8f2d2d;
+  --mk-accent-fg: #fdfaf3;
+  --mk-accent-soft: rgba(143, 45, 45, 0.11);
+  --mk-surface: #fbf8f1;
+  --mk-card-bg: #fcfaf4;
+  --mk-line: rgba(34, 29, 23, 0.16);
+  --mk-card-border: 1px solid rgba(34, 29, 23, 0.14);
+  --mk-card-shadow: 0 2px 10px rgba(34, 29, 23, 0.04);
+  --mk-radius: 8px;
+  --mk-btn-radius: 6px;
+  --mk-font: "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --mk-font-display: "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+  --mk-c1: #8f2d2d; --mk-c2: #2f5d50; --mk-c3: #b07d2b; --mk-c4: #3d5a80;
+  --mk-c5: #6d4c41; --mk-c6: #5c6b73; --mk-c7: #9e4770; --mk-c8: #8d8070;
+  color-scheme: light;
+}
+html[data-theme="editorial"] :where(body) {
+  line-height: 1.72;
+}
+html[data-theme="editorial"] :where(h1, h2, h3) {
+  font-family: var(--mk-font-display);
+  letter-spacing: 0.01em;
+}
+html[data-theme="editorial"] :where(h1) {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.22;
+  border-top: 3px double rgba(34, 29, 23, 0.45);
+  border-bottom: 1px solid rgba(34, 29, 23, 0.25);
+  padding: 12px 0;
+}
+
+/* ============================================================================
+ * 5. 暗夜 Bento 看板（bento）：深炭黑底、网格卡片、高对比数据视觉
+ * ========================================================================== */
+html[data-theme="bento"] {
+  --mk-bg: #0b0d12;
+  --mk-page-bg:
+    radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.14) 0%, transparent 40%),
+    radial-gradient(circle at 90% 12%, rgba(129, 140, 248, 0.12) 0%, transparent 38%),
+    #0b0d12;
+  --mk-fg: #f3f5f9;
+  --mk-muted: #94a3b8;
+  --mk-accent: #38bdf8;
+  --mk-accent-fg: #06131f;
+  --mk-accent-soft: rgba(56, 189, 248, 0.16);
+  --mk-surface: #141923;
+  --mk-card-bg: linear-gradient(180deg, rgba(28, 34, 48, 0.92) 0%, rgba(18, 22, 32, 0.96) 100%);
+  --mk-line: rgba(255, 255, 255, 0.09);
+  --mk-card-border: 1px solid rgba(255, 255, 255, 0.09);
+  --mk-card-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --mk-radius: 20px;
+  --mk-btn-radius: 14px;
+  --mk-font: -apple-system, "Inter", "PingFang SC", system-ui, sans-serif;
+  --mk-font-display: var(--mk-font);
+  --mk-danger: #fb7185;
+  --mk-c1: #38bdf8; --mk-c2: #818cf8; --mk-c3: #34d399; --mk-c4: #fbbf24;
+  --mk-c5: #fb7185; --mk-c6: #a78bfa; --mk-c7: #2dd4bf; --mk-c8: #94a3b8;
+  color-scheme: dark;
+}
+html[data-theme="bento"] .web-gradient-text {
+  background: linear-gradient(120deg, #f8fafc 0%, #38bdf8 55%, #818cf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ============================================================================
+ * 6. 波普手账（brutal）：粗黑边框、硬偏移投影、明快色块、活力手感
+ * ========================================================================== */
+html[data-theme="brutal"] {
+  --mk-bg: #fff9e8;
+  --mk-page-bg: #fff9e8;
+  --mk-fg: #141414;
+  --mk-muted: #4a453c;
+  --mk-accent: #ff5a36;
+  --mk-accent-fg: #141414;
+  --mk-accent-soft: #ffe169;
+  --mk-surface: #ffffff;
+  --mk-card-bg: #ffffff;
+  --mk-line: #141414;
+  --mk-card-border: 2px solid #141414;
+  --mk-card-shadow: 4px 4px 0 #141414;
+  --mk-radius: 12px;
+  --mk-btn-radius: 10px;
+  --mk-btn-shadow: 3px 3px 0 #141414;
+  --mk-font: "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --mk-font-display: var(--mk-font);
+  --mk-c1: #ff5a36; --mk-c2: #ffd43b; --mk-c3: #38d9a9; --mk-c4: #4dabf7;
+  --mk-c5: #ff85c0; --mk-c6: #9775fa; --mk-c7: #a9e34b; --mk-c8: #141414;
+  color-scheme: light;
+}
+html[data-theme="brutal"] :where(h1) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+html[data-theme="brutal"] .mk-primary,
+html[data-theme="brutal"] .web-btn {
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 #141414;
+  font-weight: 700;
+}
+html[data-theme="brutal"] .mk-primary:active,
+html[data-theme="brutal"] .web-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #141414;
+}
+
+/* ============================================================================
+ * 7. 赛博终端（cyber）：午夜暗黑、荧光青紫描边、科技等宽排版
+ * ========================================================================== */
+html[data-theme="cyber"] {
+  --mk-bg: #050811;
+  --mk-page-bg:
+    radial-gradient(circle at 80% 0%, rgba(255, 46, 147, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 12% 20%, rgba(0, 240, 255, 0.15) 0%, transparent 44%),
+    linear-gradient(180deg, #050811 0%, #090e1c 100%);
+  --mk-fg: #e2f8ff;
+  --mk-muted: #7aa2b8;
+  --mk-accent: #00f0ff;
+  --mk-accent-fg: #041017;
+  --mk-accent-soft: rgba(0, 240, 255, 0.13);
+  --mk-surface: rgba(11, 18, 34, 0.9);
+  --mk-card-bg: rgba(11, 18, 34, 0.88);
+  --mk-line: rgba(0, 240, 255, 0.28);
+  --mk-card-border: 1px solid rgba(0, 240, 255, 0.34);
+  --mk-card-shadow: 0 0 22px rgba(0, 240, 255, 0.08), inset 0 1px 0 rgba(0, 240, 255, 0.18);
+  --mk-radius: 8px;
+  --mk-btn-radius: 6px;
+  --mk-font: "PingFang SC", -apple-system, system-ui, sans-serif;
+  --mk-font-display: var(--mk-font-mono);
+  --mk-danger: #ff4d6d;
+  --mk-c1: #00f0ff; --mk-c2: #ff2e93; --mk-c3: #70ff00; --mk-c4: #facc15;
+  --mk-c5: #a855f7; --mk-c6: #38bdf8; --mk-c7: #fb7185; --mk-c8: #64748b;
+  color-scheme: dark;
+}
+html[data-theme="cyber"] :where(h1, h2) {
+  font-family: var(--mk-font-display);
+  letter-spacing: 0.02em;
+}
+html[data-theme="cyber"] .web-gradient-text {
+  background: linear-gradient(90deg, #00f0ff 0%, #a855f7 55%, #ff2e93 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ============================================================================
+ * 通用现代移动网页布局原语（供 AI 生成的网页直接使用）
+ * ========================================================================== */
+.web-page {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.web-hero {
+  padding: 20px 18px;
+  border-radius: var(--mk-radius);
+  background: var(--mk-card-bg);
+  border: var(--mk-card-border);
+  box-shadow: var(--mk-card-shadow);
+  backdrop-filter: var(--mk-card-blur);
+  -webkit-backdrop-filter: var(--mk-card-blur);
+}
+html[data-theme="apple"] .web-hero {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 8px 4px 12px;
+}
+
+.web-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mk-accent);
+  margin-bottom: 8px;
+}
+
+.web-title {
+  margin: 0;
+  font-family: var(--mk-font-display);
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+
+.web-sub {
+  margin: 8px 0 0;
+  color: var(--mk-muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.web-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.web-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.web-bento .web-span-2 {
+  grid-column: span 2;
+}
+
+.web-card {
+  padding: 16px;
+  border-radius: var(--mk-radius);
+  background: var(--mk-card-bg);
+  border: var(--mk-card-border);
+  box-shadow: var(--mk-card-shadow);
+  backdrop-filter: var(--mk-card-blur);
+  -webkit-backdrop-filter: var(--mk-card-blur);
+  box-sizing: border-box;
+}
+
+.web-card-accent {
+  background: var(--mk-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--mk-accent) 34%, transparent);
+}
+
+.web-kpi-label {
+  font-size: 0.8125rem;
+  color: var(--mk-muted);
+  margin-bottom: 6px;
+}
+
+.web-kpi-value {
+  font-family: var(--mk-font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--mk-accent-soft);
+  color: var(--mk-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.web-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 20px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--mk-btn-radius);
+  background: var(--mk-accent);
+  color: var(--mk-accent-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--mk-btn-shadow);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+.web-btn:active {
+  transform: scale(0.98);
+  opacity: 0.9;
+}
+
+.web-btn-ghost {
+  background: var(--mk-card-bg);
+  color: var(--mk-fg);
+  border: var(--mk-card-border);
+}
+
+.web-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 2px 0;
+}
+.web-section-head h2, .web-section-head h3 {
+  margin: 0;
+}
+
+.web-divider {
+  height: 1px;
+  background: var(--mk-line);
+  border: 0;
+  margin: 4px 0;
+}
+
+/* ============================================================================
+ * 让内置 <mika-*> 组件在任意风格下都自动换肤
+ * ========================================================================== */
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-list,
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-form,
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-stat,
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-chart,
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-cal,
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-daily {
+  background: var(--mk-card-bg);
+  border: var(--mk-card-border);
+  box-shadow: var(--mk-card-shadow);
+  backdrop-filter: var(--mk-card-blur);
+  -webkit-backdrop-filter: var(--mk-card-blur);
+  border-radius: var(--mk-radius);
+}
+
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-daily {
+  padding: 16px;
+}
+
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-primary {
+  background: var(--mk-accent);
+  color: var(--mk-accent-fg);
+  border-radius: var(--mk-btn-radius);
+}
+
+html[data-theme]:not([data-theme="auto"]):not([data-theme="custom"]) .mk-ask {
+  background: var(--mk-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--mk-accent) 36%, transparent);
+  color: var(--mk-accent);
+  border-radius: var(--mk-btn-radius);
+  padding: 10px 16px;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+@keyframes webFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.web-fade {
+  animation: webFadeUp 0.32s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .web-fade { animation: none; }
+}

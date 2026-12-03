@@ -256,6 +256,6 @@
     <string name="chat_task_cost_partial">%1$s（部分）</string>
     <string name="chat_task_cost_unavailable">费用暂不可估</string>
     <string name="drawer_view_knowledge_graph">查看图谱</string>
-    <string name="drawer_space_builder">空间</string>
+    <string name="drawer_space_builder">空间应用</string>
     <string name="drawer_create_space">新建空间</string>
 </resources>

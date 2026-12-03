@@ -34,7 +34,7 @@ import kotlin.random.Random
 class AuthoringExamplesTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private val names = listOf("ledger", "price-watch", "parcel-codes", "daily-briefing", "order-draft")
+    private val names = listOf("ledger", "price-watch", "parcel-codes", "daily-briefing", "order-draft", "apple-showcase")
     private val dir = "skills/miniapp-authoring"
     private val lib = "https://lib.mika.local/${ComponentLib.VERSION}/"
 

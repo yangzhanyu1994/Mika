@@ -10,6 +10,12 @@ val MiniAppJson = Json { ignoreUnknownKeys = false; encodeDefaults = false }
 /** uses 里能声明的额外能力：ai 调轻量模型、net 页面联网、task 派 Mika 去办、script 脚本动作。 */
 val KNOWN_USES = setOf("ai", "net", "task", "script")
 
+/** 网页空间支持的视觉风格预设：auto 跟随 Mika 主题，custom 完全由页面自定配色与风格。 */
+val KNOWN_STYLES = setOf("auto", "apple", "swiss", "glass", "editorial", "bento", "brutal", "cyber", "custom")
+
+/** 空间容器顶栏形态：standard 标准原生顶栏，immersive 全屏沉浸式网页（悬浮可收起控制条）。 */
+val KNOWN_CHROMES = setOf("standard", "immersive")
+
 /** 小应用的清单 app.json（设计稿 §6.2）。是否合法由 [ManifestCheck] 判断，解析只管形状。 */
 @Serializable
 data class MiniAppManifest(
@@ -26,6 +32,10 @@ data class MiniAppManifest(
     val ui: String = "ui/index.html",
     /** 引用的组件库版本。 */
     val lib: Int = 1,
+    /** 网页视觉风格（见 [KNOWN_STYLES]）。 */
+    val style: String = "auto",
+    /** 空间页面顶栏模式（见 [KNOWN_CHROMES]）。 */
+    val chrome: String = "standard",
 )
 
 @Serializable

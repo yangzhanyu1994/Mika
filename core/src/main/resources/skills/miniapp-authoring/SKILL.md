@@ -2,8 +2,8 @@
 name: miniapp-authoring
 display: 做小应用
 description: 用户要做、改一个能长期用的小工具(账本、清单、追踪器)时用:清单怎么写、界面怎么拼、怎么增量修改
-aliases: ["做空间", "新建空间", "把结果做成空间", "做每日早报", "做小应用", "做个小工具", "做个账本", "做个清单", "做个追踪器", "改小应用", "给小应用加功能", "mini app"]
-terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记录", "盯价", "取件码", "加字段", "改界面"]
+aliases: ["做空间", "新建空间", "新建空间应用", "做空间应用", "做网页空间", "把结果做成空间", "做每日早报", "做小应用", "做个小工具", "做个账本", "做个清单", "做个追踪器", "改小应用", "给小应用加功能", "mini app"]
+terms: ["空间应用", "网页空间", "小应用", "小工具", "账本", "清单", "追踪", "打卡", "记录", "盯价", "取件码", "加字段", "改界面", "苹果官网风", "网页风格"]
 ---
 ## 什么时候做
 
@@ -42,6 +42,8 @@ terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记�
 - feeds:数据来源(没有就不写)。
 - uses:用到的额外能力(没有就不写)。
 - ui:界面入口,默认 ui/index.html。lib:组件库版本,默认 1,不用写。
+- style:网页视觉风格（可选，默认 `"auto"` 跟随 Mika 外观）。内置 7 套高颜值离线风格预设：`"apple"`（苹果官网风）、`"swiss"`（瑞士极简）、`"glass"`（极光毛玻璃）、`"editorial"`（报刊杂志）、`"bento"`（暗夜 Bento 看板）、`"brutal"`（波普手账）、`"cyber"`（赛博终端），以及 `"custom"`（完全自由定制配色与质感）。
+- chrome:容器形态（可选，默认 `"standard"`）。新建网页空间优先写 `"immersive"`，网页铺满手机整屏并配轻盈可收起悬浮条，顶部留白用 `var(--mika-safe-top)` 自动避开状态栏。
 
 ### 列类型
 
@@ -96,31 +98,34 @@ terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记�
 
 导入别人的小应用时,用户会逐项看到这些能力,用不到的别写。
 
-## 界面
+## 界面（沉浸式多风格移动网页）
 
-入口文件(ui/index.html)是一页 HTML,**只用组件库拼**:不引框架,不引别的脚本、字体、图片。骨架:
+入口文件（`ui/index.html`）是一页完整、精致的移动端网页，支持多文件（如 `ui/style.css`、`ui/app.js`）。可以自由使用现代 HTML5、CSS Grid / Flex / Bento 布局、渐变、微动效、内联 SVG 图标与图表，并结合离线主题库 `themes.css` 与 `mika-ui.js` 数据桥：
 
 ```html
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN" data-theme="apple" data-chrome="immersive">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>账本</title>
+  <title>空间名称</title>
   <link rel="stylesheet" href="https://lib.mika.local/1/mika-ui.css">
+  <link rel="stylesheet" href="https://lib.mika.local/1/themes.css">
   <script src="https://lib.mika.local/1/mika-ui.js"></script>
 </head>
 <body>
-  …组件…
+  <main class="web-page">
+    …自由网页布局、Hero 头图、Bento 卡片与组件…
+  </main>
 </body>
 </html>
 ```
 
-- **页面默认不能联网**:只加载得到两个地址,包里自己的文件(https://app.mika.local/)和组件库(https://lib.mika.local/1/ 下的 mika-ui.js、mika-ui.css);别的地址的请求(fetch、CDN、网络图片和字体)一律被拦。页面里的链接点了会交给系统浏览器打开。外面的数据优先写数据来源,让 Mika 去取;页面本身确实要调某个 https 接口时才在 uses 里声明 net,声明后页面能发 https 请求,导入时用户会看到这一项。
-- 颜色、字体、圆角、深浅色跟随 Mika 的主题,不要自己写配色;要排版时少量 CSS 写在页面里,颜色用 var(--mika-fg)、var(--mika-accent) 这类变量。组件里的固定文字由 Mika 按用户的语言给;页面上自己写的标题、标签用用户的语言。
-- 组件的 query 是原始只读 SQL,看到的是库里存的值:**money 列是分**,要显示主单位就在 SQL 里写 amount / 100.0;time 是毫秒。用 action 取的声明动作给的已经是主单位。**组件自己从不换算金额**:mika-list、mika-stat、mika-chart、mika-calendar 显示的就是查询给的数;mika-form 里填的金额是主单位,原样交给写动作。
-- 列表的 query 带上 _id 和 _source:删除和来源标记靠它们。来源标记的「撤销这条」要知道行在哪张表:按 action、delete 动作的表,都没有时按 SQL 最外层 FROM 的表。
-- 组件在数据变了以后自己刷新,不用写刷新代码。组件够用就不写脚本;实在要写,只用下面的 mika 接口,写短。
+- **离线风格引擎（`themes.css`）**：当 `manifest.style` 为 `apple` / `swiss` / `glass` / `editorial` / `bento` / `brutal` / `cyber` 时，宿主会自动挂载 `themes.css` 并设置 `data-theme`，提供对应风格的背景质感、字体栈、卡片材质、圆角阴影与内置布局类（`.web-page`、`.web-hero`、`.web-kicker`、`.web-title`、`.web-sub`、`.web-gradient-text`、`.web-grid`、`.web-bento`、`.web-span-2`、`.web-card`、`.web-card-accent`、`.web-kpi-label`、`.web-kpi-value`、`.web-pill`、`.web-btn`、`.web-btn-ghost`、`.web-section-head`、`.web-fade`），同时自动美化全部 `<mika-*>` 组件。
+- **完全自由定制（`style: "custom"`）**：宿主不覆盖页面配色，你可在 `<style>` 中完全自主设计背景、色彩系统、字体层级、SVG 装饰与交互动效；务必兼顾手机端触控热区（按钮高度 ≥ 44px）与文字可读对比度。
+- **纯网页 vs 数据应用**：展示页、计算器、海报、倒计时、互动演示等可不声明 `tables`/`actions`，纯 HTML + CSS + JS 即可；需要长期记录与跨会话同步的数据才建 SQLite 表，既可直接拼 `<mika-*>` 组件，也可以用自定义 HTML/SVG 界面调 `window.mika.query()` / `window.mika.run()` / `window.mika.onChange()` 渲染出更有设计感的交互页面（所有动态文字一律用 `textContent` 防 XSS）。
+- **页面默认不能联网**：只加载包内文件（`https://app.mika.local/`）和内置库（`https://lib.mika.local/1/` 下的 `mika-ui.js`、`mika-ui.css`、`themes.css`）；不要引用外部 CDN、网络字体或网络图片（除非确实需要并在 `uses` 声明 `net`）。页面里的链接点了会交给系统浏览器打开。
+- **安全区与数据换算**：`chrome: "immersive"` 时 `themes.css` 已自动为 `body` 加顶部/底部安全留白；若自己重写 `body` 内边距，请保留 `padding-top: calc(var(--mika-safe-top, 16px) + 52px)`。组件的 `query` 是原始只读 SQL：**money 列是分**，显示主单位在 SQL 里写 `amount / 100.0`；`time` 是毫秒。用 `action` 取的声明动作给的已经是主单位。列表的 `query` 带上 `_id` 和 `_source` 以支持删除和来源标记。
 
 ### 组件
 
@@ -177,10 +182,13 @@ terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记�
 4. 返回版本冲突说明中途被别处改过:重新 open,在新版本上重做这次改动。
 5. 存好后告诉用户改了什么。
 
-## 三个完整例子
+## 完整例子
 
 每份都是一次新建用的 `miniapp_save` 完整参数(manifest + files + note),用 `skill_read` 带 file_path 读。做之前先读和要做的最像的那份,照着写。
 
+- examples/apple-showcase.json:苹果官网风沉浸式焦点目标看板。演示 `style: "apple"`、`chrome: "immersive"`、`themes.css` 与 `.web-hero`/`.web-gradient-text`/`.web-page` 搭配本地数据的现代移动网页做法。
+- examples/daily-briefing.json:每日早报快照空间。
+- examples/order-draft.json:订货助手本地报价与草稿空间。
 - examples/ledger.json:账本。一张表、记一笔 / 删除 / 汇总三个动作、银行扣款通知自动记账;界面是本月花销数字、记账表单、分类饼图、明细列表。
 - examples/price-watch.json:价格盯梢。两张表用 ref 关联、查询和汇总动作、每天定时派 Mika 去看现价、「现在去看」按钮(ask_mika);界面有带现价的商品列表、折线和柱状图。
 - examples/parcel-codes.json:取件码面板。快递通知自动记取件码(正则取码,ai 补取件地点)、只许改 picked 的「取了」动作;界面是待取数、打勾清单和手动补记的表单。
@@ -190,5 +198,5 @@ terms: ["小应用", "小工具", "账本", "清单", "追踪", "打卡", "记�
 - 金额:动作参数和声明动作的结果是主单位(如 12.5);原始 SQL(组件的 query、mika.query、`miniapp_query` 的 sql、脚本的 inputs)里是分。
 - 每个动作都要 title;写动作要 table;filters、orderBy、groupBy 里的列都要在表里(可以用 _id、_created、_updated、_source)。
 - ask_mika 的 goal、ai 的 prompt 里每个 {{名字}} 都要在 params 里。
-- 没声明 net 时页面里不要请求外部地址(fetch、CDN、网络图片);不要自己写颜色。
+- 没声明 net 时页面里不要请求外部地址(fetch、CDN、网络图片);所有动态拼到 DOM 的文本必须用 `textContent` 转义，禁止拼进 `innerHTML`。
 - forMika 写清什么时候用哪个动作,别只重复 description。

@@ -1,0 +1,31 @@
+{
+  "manifest": {
+    "name": "焦点目标看板",
+    "description": "苹果官网风的沉浸式个人目标与里程碑展示网页。",
+    "forMika": "焦点目标空间。用 add 添加目标，用 done 标记完成，用 remove 删除。",
+    "style": "apple",
+    "chrome": "immersive",
+    "tables": {
+      "goals": {
+        "columns": {
+          "title": { "type": "text", "required": true },
+          "category": { "type": "enum", "values": ["工作", "健康", "学习", "生活"], "default": "工作" },
+          "progress": { "type": "number", "default": 0 },
+          "done": { "type": "bool", "default": false }
+        }
+      }
+    },
+    "actions": {
+      "add": { "title": "新增目标", "kind": "insert", "table": "goals" },
+      "toggle": { "title": "更新进度", "kind": "update", "table": "goals", "params": ["done", "progress"] },
+      "remove": { "title": "移除目标", "kind": "delete", "table": "goals" }
+    }
+  },
+  "files": [
+    {
+      "path": "ui/index.html",
+      "content": "<!doctype html>\n<html lang=\"zh-CN\" data-theme=\"apple\" data-chrome=\"immersive\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>焦点目标看板</title>\n  <link rel=\"stylesheet\" href=\"https://lib.mika.local/1/mika-ui.css\">\n  <link rel=\"stylesheet\" href=\"https://lib.mika.local/1/themes.css\">\n  <script src=\"https://lib.mika.local/1/mika-ui.js\" defer></script>\n  <style>\n    .hero-copy { text-align: center; padding: 14px 8px 6px; }\n    .hero-copy .web-title { font-size: 2.15rem; }\n    .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }\n    .stats-row mika-stat { margin: 0; }\n  </style>\n</head>\n<body>\n  <main class=\"web-page\">\n    <section class=\"web-hero hero-copy web-fade\">\n      <div class=\"web-kicker\">FOCUS STUDIO</div>\n      <h1 class=\"web-title\">把重要的事，<span class=\"web-gradient-text\">做到极致。</span></h1>\n      <p class=\"web-sub\">清晰追踪每一个关键里程碑，轻盈而有节奏。</p>\n    </section>\n    <section class=\"stats-row web-fade\">\n      <mika-stat label=\"进行中\" format=\"number\" query=\"SELECT count(*) FROM goals WHERE done = 0\"></mika-stat>\n      <mika-stat label=\"已完成\" format=\"number\" query=\"SELECT count(*) FROM goals WHERE done = 1\"></mika-stat>\n    </section>\n    <section class=\"web-fade\">\n      <div class=\"web-section-head\"><h2>新增焦点</h2><span class=\"web-pill\">本地保存</span></div>\n      <mika-form table=\"goals\" action=\"add\" fields=\"title,category,progress\" labels=\"目标名称,领域,当前进度(%)\"></mika-form>\n    </section>\n    <section class=\"web-fade\">\n      <div class=\"web-section-head\"><h2>目标清单</h2></div>\n      <mika-list delete=\"remove\" item=\"{{title}} · {{category}} · {{progress}}%\" query=\"SELECT _id, _source, title, category, progress, done FROM goals ORDER BY done ASC, _id DESC\"></mika-list>\n    </section>\n  </main>\n</body>\n</html>"
+    }
+  ],
+  "note": "新建苹果官网风沉浸式焦点目标看板"
+}

@@ -60,6 +60,37 @@ class MiniAppLookTest {
         assertTrue(js.contains("writable: false"))
     }
 
+    @Test fun lookScriptInjectsPresetStyleAndSafeAreaWithoutOverridingRootVars() {
+        val js = MiniAppWebSetup.lookScript(
+            MiniAppWebSetup.Look(
+                vars = mapOf("--mika-bg" to "#ffffff"),
+                strings = mapOf("undo" to "Undo"),
+                style = "apple",
+                chrome = "immersive",
+                safeTopDp = 36,
+                safeBottomDp = 24,
+            ),
+        )
+        assertTrue(js.contains("var STYLE = \"apple\";"))
+        assertTrue(js.contains("var CHROME = \"immersive\";"))
+        assertTrue(js.contains("var SAFE_TOP = '36px';"))
+        assertTrue(js.contains("var SAFE_BOTTOM = '24px';"))
+        assertTrue(js.contains("https://lib.mika.local/1/themes.css"))
+        assertTrue(File("src/main/assets/miniapp-lib/1/themes.css").isFile)
+    }
+
+    @Test fun creatorPromptRoutesToWorkAndIncludesStyleDirective() {
+        val prompt = com.wangzan101.mika.miniapp.ui.SpaceStyles.buildCreationPrompt(
+            idea = "个人年度目标展示页",
+            styleId = "apple",
+            kind = com.wangzan101.mika.miniapp.ui.SpaceKind.WebOnly,
+        )
+        assertTrue(prompt, com.wangzan101.mika.chat.isExplicitSpaceRequest(prompt))
+        assertTrue(prompt, prompt.contains("\"style\": \"apple\""))
+        assertTrue(prompt, prompt.contains("\"chrome\": \"immersive\""))
+        assertTrue(prompt, prompt.contains("themes.css"))
+    }
+
     @Test fun pagesWithoutNetOnlyReachTheirOwnHosts() {
         val csp = MiniAppWebSetup.contentSecurityPolicy(net = false)
         assertFalse(csp.contains("'self'"))
