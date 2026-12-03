@@ -41,13 +41,11 @@ internal fun isExplicitSpaceRequest(question: String): Boolean {
 }
 
 private val explicitSpaceCreate = Regex(
-    """^(?:(?:请|帮我|给我|你来|替我|麻烦你)[，, ]*)*(?:新建|创建|制作|做|生成|建|搭(?:建)?)(?:一个|一份|个|一套)?[：: ]*(?:小应用|空间(?=[：:，, ]|$))|^(?:please\s+)?(?:build|create|make)\s+(?:(?:me\s+)?an?\s+)(?:mini[- ]?app|space)(?:\s+for|\s+called|[.:]|$)""",
+    """^(?:(?:请|帮我|给我|你来|替我|麻烦你)[，, ]*)*(?:新建|创建|制作|做|生成|建|搭(?:建)?)(?:一个|一份|个|一套)?[：: ]*(?:小应用|空间(?=[：:，, ]|$))|^(?:please\s+)?(?:build|create|make)\s+(?:(?:me\s+)?an?\s+)(?:mini[- ]?app|space)(?:\s+for\b|\s+called\b|[.:]|$)""",
     RegexOption.IGNORE_CASE,
 )
 private val explicitSpaceArtifact = Regex(
-    """(?:(?:把|将)[^
-]{1,240}(?:做|保存|建|整理)成(?:一个|个|一份)?(?:空间|小应用)|(?:turn|save|make)\s+[^
-]{1,240}\s+(?:into|as)\s+(?:a\s+)?(?:space|mini[- ]?app))""",
+    """(?:(?:把|将)[^\n]{1,240}(?:做|保存|建|整理)成(?:一个|个|一份)?(?:空间|小应用)|(?:turn|save|make)\s+[^\n]{1,240}\s+(?:into|as)\s+(?:a\s+)?(?:space|mini[- ]?app)\b)""",
     RegexOption.IGNORE_CASE,
 )
 

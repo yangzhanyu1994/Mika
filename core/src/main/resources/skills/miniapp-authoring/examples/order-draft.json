@@ -39,5 +39,6 @@
       "path": "ui/index.html",
       "content": "<!doctype html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>订货助手</title>\n<link rel=\"stylesheet\" href=\"https://lib.mika.local/1/mika-ui.css\">\n<script src=\"https://lib.mika.local/1/mika-ui.js\" defer></script></head>\n<body><main><h1>订货助手</h1><p>只算报价并保存草稿，不会下单。</p>\n<mika-stat label=\"草稿合计\" format=\"money\" query=\"SELECT coalesce(sum(quantity * unit_price),0) / 100.0 FROM lines\"></mika-stat>\n<mika-form table=\"lines\" action=\"add\" fields=\"product,quantity,unit_price\" labels=\"产品,数量,单价\"></mika-form>\n<mika-list delete=\"remove\" item=\"{{product}} · {{quantity}} 件 · 小计 {{total}}\"\n query=\"SELECT _id,_source,product,quantity,round(quantity * unit_price / 100.0,2) AS total FROM lines ORDER BY _id DESC\"></mika-list>\n</main></body></html>"
     }
-  ]
+  ],
+  "note": "新建订货助手草稿"
 }

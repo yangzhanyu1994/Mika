@@ -54,5 +54,6 @@
       "path": "ui/index.html",
       "content": "<!doctype html>\n<html lang=\"zh-CN\"><head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>每日早报</title>\n<link rel=\"stylesheet\" href=\"https://lib.mika.local/1/mika-ui.css\">\n<script defer src=\"https://lib.mika.local/1/mika-ui.js\"></script>\n<style>\nmain{max-width:38rem;margin:auto;padding:1.2rem;line-height:1.65}\nh1{letter-spacing:.025em;margin:0;font-size:1.75rem}\nheader p{opacity:.75;margin:.3rem 0 1rem}\nmika-daily{display:block;padding:1rem 0}\ntime{font-variant-numeric:tabular-nums;opacity:.7}\n.mk-daily-body{padding-top:.7rem}\n</style></head>\n<body><main><header><h1>每日早报</h1><p>只显示今天的最新一期</p></header>\n<mika-ask action=\"refresh\"></mika-ask>\n<mika-daily query=\"SELECT published_on, body FROM edition LIMIT 1\"></mika-daily>\n</main></body></html>"
     }
-  ]
+  ],
+  "note": "新建每日早报空间"
 }
