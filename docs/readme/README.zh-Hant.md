@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ 4a858b1fe27c -->
+<!-- translated-from: README.md @ e80fb35cda5e -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -37,6 +37,8 @@
 </div>
 
 ## 必讀
+
+v0.2.46：側欄新增「知識圖譜」和「空間構建」。前者直達圖譜和記憶管理；後者直接列出最近使用的小應用，可開啟或新增空間。新增只預填對話草稿。簽署建置見 GitHub Actions，Samsung W25 仍待實機驗證。
 
 2026-11-25 19:19（UTC+8）：v0.2.25 已發布，可覆蓋 v0.2.24。同一屏上已經看清的連續操作會按順序做，頁面變化、失敗、取消和確認會停住。看不清仍會看圖。關於應用裡的更新記錄是中文。沒有三星真機結果。
 

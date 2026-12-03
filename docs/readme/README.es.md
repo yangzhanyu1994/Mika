@@ -1,4 +1,4 @@
-<!-- translated-from: README.md @ 4a858b1fe27c -->
+<!-- translated-from: README.md @ e80fb35cda5e -->
 <div align="center">
 
 <img src="../media/logo.png" alt="Mika" width="88" />
@@ -37,6 +37,8 @@ Trabaja en una pantalla en segundo plano que no ves, así que puedes seguir usan
 </div>
 
 ## Imprescindible
+
+v0.2.46 añade el grafo de conocimiento y el creador de espacios a la barra lateral. Desde ahí puedes abrir el grafo, gestionar la memoria, acceder a las miniaplicaciones recientes o crear un espacio. La creación solo rellena un borrador de chat. Consulta la compilación firmada en GitHub Actions. La prueba en un Samsung W25 sigue pendiente.
 
 2026-11-25 19:19 (UTC+8): v0.2.25 ya esta publicada y puede instalarse sobre v0.2.24. Las acciones seguidas en la misma pantalla avanzan en orden y se detienen si cambia la pagina, falla, se cancela o hace falta confirmacion. El historial esta en chino. No hay resultado en un Samsung real.
 
