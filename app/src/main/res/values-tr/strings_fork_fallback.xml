@@ -344,7 +344,7 @@
     <string name="settings_row_a11y">Accessibility</string>
     <string name="settings_row_overlay">Floating window</string>
     <string name="settings_row_run">How tasks run</string>
-    <string name="skill_suspended">This skill hasn’t been working lately, so it’s paused</string>
+    <string name="skill_suspended">Bu beceri son zamanlarda iyi çalışmadığı için duraklatıldı: %1$s</string>
     <string name="tool_wechat_owner">Send to my WeChat</string>
     <string name="voice_hint">Mika can read answers aloud and say a line with your own speech model. Text is sent to the service you pick.</string>
     <string name="web_fetch_enabled">Enable page fetching</string>

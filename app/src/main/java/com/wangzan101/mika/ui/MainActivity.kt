@@ -1278,10 +1278,6 @@ private fun MikaRoot(
         Route.Teach -> TeachScreen(
             app.teach,
             onBack = { nav.back() },
-            onOpenDrafts = {
-                memoryRuntime.requestOpen(MemoryOpen(app.teach.ui.value.session?.draftId))
-                nav.push(Route.Memory)
-            },
         )
         Route.Screens -> ScreensScreen(app.taskState, onBack = back, onOpenConversation = {
             app.chat.openConversation(it)
