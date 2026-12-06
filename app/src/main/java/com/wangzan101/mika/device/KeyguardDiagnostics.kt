@@ -18,6 +18,11 @@ internal object KeyguardDiagnostics {
     ): String = "window[index=$index,focused=$focused,password_nodes=$passwordNodes,digits=$digits," +
         "pad_keys=$padKeys,pin_layout=$pinLayout]"
 
+    /** 凭据页取自哪份列表,以及各份列表的大小:分辨「整份窗口列表为空」「屏号不对」「活动窗口不是 SystemUI」。 */
+    fun source(source: String, displayIds: List<Int>, legacyWindows: Int, activeRootPackage: CharSequence?): String =
+        "keyguard_source[source=$source,display_ids=${displayIds.joinToString("/").ifEmpty { "none" }}," +
+            "legacy_windows=$legacyWindows,active_root=${activeRootPackage?.let(::name) ?: "none"}]"
+
     fun windowInfo(
         index: Int,
         type: Int,
@@ -25,6 +30,9 @@ internal object KeyguardDiagnostics {
         focused: Boolean,
         active: Boolean,
     ): String = "window_info[index=$index,type=$type,package=${name(packageName)},focused=$focused,active=$active]"
+
+    fun probe(matches: Int, detected: CredentialKind?, ready: Boolean): String =
+        "credential_probe[matches=$matches,detected=${detected?.name?.lowercase() ?: "none"},ready=$ready]"
 
     fun field(
         id: CharSequence?,
@@ -70,7 +78,7 @@ internal object KeyguardDiagnostics {
     }
 
     private fun explainUnsupported(diagnostics: List<String>): String {
-        val summary = diagnostics.take(5).joinToString("; ")
+        val summary = diagnostics.take(8).joinToString("; ")
         val detail = when {
             "accessibility_unavailable" in diagnostics -> "无障碍服务当前不可用，无法读取锁屏控件"
             "keyguard_not_active" in diagnostics -> "唤醒后未处于标准激活锁屏态"

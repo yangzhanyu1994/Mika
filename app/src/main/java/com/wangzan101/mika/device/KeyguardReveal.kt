@@ -8,23 +8,72 @@ internal object KeyguardReveal {
         val area get() = width.toLong() * height.toLong()
     }
 
-    data class Candidate(val bounds: Bounds, val clickable: Boolean, val digit: Boolean)
+    data class Candidate(val bounds: Bounds, val clickable: Boolean, val digit: Boolean, val viewId: String = "", val label: String = "")
 
     /**
-     * 从 SystemUI 窗口的候选中挑一个最可能是「切换到凭据输入」的大面积点击目标:
-     * 排除数字键和不可点节点,只留覆盖窗口 [minAreaFraction] 以上的大目标,取其中面积最大者。
-     * 「使用密码」这类大按钮能被选中,而「取消」「紧急呼叫」这类小文字链接被排除。
-     * 没有符合条件的目标时返回 null——宁可不动,也不乱点。
+     * 从 SystemUI 窗口的候选中挑一个最可能是「切换到凭据输入」的点击目标：
+     * 1) 优先识别生物识别引导页上的显式凭据切换按钮（按 viewId / 文案语义，排除取消/紧急呼叫/相机等干扰按钮）；
+     * 2) 无显式命中时，沿用几何兜底：排除数字键和不可点节点，只留覆盖窗口 [minAreaFraction] 以上的大目标，取面积最大者。
+     * 没有符合条件的目标时返回 null——宁可不动，也不乱点。
      */
-    fun fallbackTarget(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Bounds? {
+    fun fallbackTarget(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Bounds? =
+        fallbackCandidate(candidates, window, minAreaFraction)?.bounds
+
+    fun fallbackCandidate(candidates: List<Candidate>, window: Bounds, minAreaFraction: Float): Candidate? {
         if (!valid(window)) return null
+        val eligible = candidates.filter { candidate ->
+            candidate.clickable && !candidate.digit && valid(candidate.bounds) &&
+                inside(candidate.bounds, window) && !isExcluded(candidate)
+        }
+        val minExplicitArea = window.area * MIN_EXPLICIT_AREA_FRACTION
+        val maxExplicitArea = window.area * MAX_EXPLICIT_AREA_FRACTION
+        val explicit = eligible.filter { candidate ->
+            val area = candidate.bounds.area.toFloat()
+            area >= minExplicitArea && area <= maxExplicitArea && isCredentialButton(candidate)
+        }.minByOrNull { it.bounds.area }
+        if (explicit != null) return explicit
+
         val minArea = window.area * minAreaFraction
-        return candidates
-            .filter { it.clickable && !it.digit && valid(it.bounds) && inside(it.bounds, window) }
-            .filter { it.bounds.area >= minArea }
+        val maxArea = window.area * MAX_FALLBACK_AREA_FRACTION
+        return eligible
+            .filter { candidate ->
+                val area = candidate.bounds.area.toFloat()
+                area >= minArea && area <= maxArea
+            }
             .maxByOrNull { it.bounds.area }
-            ?.bounds
     }
+
+    private fun isExcluded(candidate: Candidate): Boolean {
+        val id = candidate.viewId.lowercase()
+        val text = candidate.label.lowercase()
+        return EXCLUDED_TOKENS.any { token -> token in id || token in text }
+    }
+
+    private fun isCredentialButton(candidate: Candidate): Boolean {
+        val id = candidate.viewId.lowercase()
+        val text = candidate.label.lowercase()
+        return CREDENTIAL_VIEW_IDS.any { it in id } || CREDENTIAL_LABELS.any { it in text }
+    }
+
+    private const val MIN_EXPLICIT_AREA_FRACTION = 0.002f
+    private const val MAX_EXPLICIT_AREA_FRACTION = 0.40f
+    private const val MAX_FALLBACK_AREA_FRACTION = 0.85f
+
+    private val EXCLUDED_TOKENS = listOf(
+        "sim", "emergency", "紧急", "sos", "cancel", "取消", "dismiss",
+        "camera", "phone", "dialer", "flashlight", "torch", "media", "相机", "电话", "手电筒",
+    )
+
+    private val CREDENTIAL_VIEW_IDS = listOf(
+        "use_pin", "use_password", "use_credential", "biometric_fallback",
+        "credential_button", "fallback_button", "button_use_credential", "bouncer",
+    )
+
+    private val CREDENTIAL_LABELS = listOf(
+        "使用密码", "使用 pin", "使用pin", "密码解锁", "输入密码", "改用密码", "改用 pin", "改用pin",
+        "数字密码", "混合密码", "use pin", "use password", "use passcode",
+        "enter pin", "enter password", "unlock with pin", "unlock with password",
+    )
 
     fun center(bounds: Bounds): Pair<Int, Int> = (bounds.left + bounds.right) / 2 to (bounds.top + bounds.bottom) / 2
 

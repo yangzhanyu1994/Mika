@@ -41,4 +41,24 @@ class KeyguardRevealTest {
     @Test fun centerIsTheMidpoint() {
         assertEquals(540 to 2000, KeyguardReveal.center(b(200, 1800, 880, 2200)))
     }
+
+    @Test fun explicitCredentialButtonCanBeSmallerThanGeometricThresholdAndWinsOverLargeCard() {
+        val bigCard = KeyguardReveal.Candidate(b(80, 300, 1000, 900), clickable = true, digit = false,
+            viewId = "com.android.systemui:id/notification_stack")
+        val usePin = KeyguardReveal.Candidate(b(390, 1980, 690, 2080), clickable = true, digit = false,
+            viewId = "com.android.systemui:id/use_pin_button", label = "使用密码")
+        val emergency = KeyguardReveal.Candidate(b(380, 2120, 700, 2220), clickable = true, digit = false,
+            viewId = "com.android.systemui:id/emergency_call_button", label = "紧急呼叫")
+        assertEquals(usePin.bounds, KeyguardReveal.fallbackTarget(listOf(bigCard, usePin, emergency), window, 0.08f))
+    }
+
+    @Test fun emergencyCancelAndCameraButtonsAreNeverPickedEvenWhenLarge() {
+        val emergency = KeyguardReveal.Candidate(b(100, 1600, 980, 2000), clickable = true, digit = false,
+            viewId = "com.android.systemui:id/emergency_call", label = "紧急呼叫")
+        val cancel = KeyguardReveal.Candidate(b(100, 1600, 980, 2000), clickable = true, digit = false,
+            label = "取消")
+        val camera = KeyguardReveal.Candidate(b(100, 1600, 980, 2000), clickable = true, digit = false,
+            viewId = "com.android.systemui:id/camera_button", label = "相机")
+        assertNull(KeyguardReveal.fallbackTarget(listOf(emergency, cancel, camera), window, 0.08f))
+    }
 }

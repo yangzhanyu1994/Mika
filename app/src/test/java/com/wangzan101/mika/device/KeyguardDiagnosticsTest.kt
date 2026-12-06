@@ -69,5 +69,27 @@ class KeyguardDiagnosticsTest {
             detectedKind = CredentialKind.Pin,
         )!!
         assertTrue("密码" in mismatch && "数字 PIN" in mismatch)
+
+        val sourceDiag = KeyguardDiagnostics.source("active_root", listOf(0, 2), 1, "com.android.systemui秘密")
+        assertTrue("source=active_root" in sourceDiag && "display_ids=0/2" in sourceDiag)
+        assertFalse("秘密" in sourceDiag)
+
+        val probeDiag = KeyguardDiagnostics.probe(1, CredentialKind.Pin, true)
+        assertEquals("credential_probe[matches=1,detected=pin,ready=true]", probeDiag)
+
+        val withNavigationPrefix = KeyguardDiagnostics.explainFailure(
+            "unsupported_keyguard",
+            diagnostics = listOf(
+                "reveal_credential_from_lockscreen[sent=false,elapsed_ms=750,attempts=1]",
+                "dismiss[sent=true,elapsed_ms=20,attempts=1]",
+                "reveal_credential[sent=true,elapsed_ms=30,attempts=1]",
+                "reveal_credential_fallback[sent=false,elapsed_ms=5,attempts=1]",
+                "display_windows=1",
+                "systemui_windows=1",
+                "window[index=0,focused=true,password_nodes=0,digits=0,pad_keys=0,pin_layout=false]",
+            ),
+        )!!
+        assertTrue("息屏/生物识别引导页" in withNavigationPrefix)
+        assertTrue("window[index=0" in withNavigationPrefix)
     }
 }

@@ -1,9 +1,12 @@
 package com.wangzan101.mika.cap.phone.shell
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
+import android.graphics.Rect
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.Display
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
@@ -33,10 +36,11 @@ internal class DeviceUnlockInput(private val context: Context, private val injec
     fun reveal(): Boolean {
         val target = systemUiUid ?: return false
         if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false
-        val bounds = runCatching { context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds }.getOrNull() ?: return false
-        val x = bounds.exactCenterX()
-        val startY = bounds.top + bounds.height() * 0.78f
-        val endY = bounds.top + bounds.height() * 0.26f
+        val bounds = defaultDisplayBounds() ?: return false
+        // x 放在左侧 25% 避开屏下指纹图标同时远离侧边手势区；更快更长的一段上滑以稳定触发厂商解锁上滑阈值。
+        val x = bounds.left + bounds.width() * 0.25f
+        val startY = bounds.top + bounds.height() * 0.75f
+        val endY = bounds.top + bounds.height() * 0.20f
         val downAt = SystemClock.uptimeMillis()
         fun send(action: Int, at: Long, y: Float): Boolean {
             val event = MotionEvent.obtain(downAt, at, action, x, y, 0)
@@ -50,10 +54,10 @@ internal class DeviceUnlockInput(private val context: Context, private val injec
         if (!send(MotionEvent.ACTION_DOWN, downAt, startY)) return false
         var completed = false
         try {
-            repeat(10) { step ->
+            repeat(8) { step ->
                 if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false
-                SystemClock.sleep(22)
-                val progress = (step + 1) / 10f
+                SystemClock.sleep(18)
+                val progress = (step + 1) / 8f
                 if (!send(MotionEvent.ACTION_MOVE, SystemClock.uptimeMillis(), startY + (endY - startY) * progress)) return false
             }
             if (!power.isInteractive || !keyguard.isKeyguardLocked || !keyguard.isDeviceLocked) return false
@@ -62,6 +66,19 @@ internal class DeviceUnlockInput(private val context: Context, private val injec
         } finally {
             if (!completed) send(MotionEvent.ACTION_CANCEL, SystemClock.uptimeMillis(), endY)
         }
+    }
+
+    /** 优先从 DisplayManagerGlobal 读取主屏实时逻辑尺寸，避免折叠屏切换或后台 ShellContext 缓存旧尺寸。 */
+    @SuppressLint("PrivateApi")
+    private fun defaultDisplayBounds(): Rect? {
+        val fromDisplayInfo = runCatching {
+            val global = Class.forName("android.hardware.display.DisplayManagerGlobal").getMethod("getInstance").invoke(null)!!
+            val info = global.javaClass.getMethod("getDisplayInfo", Int::class.java).invoke(global, Display.DEFAULT_DISPLAY)!!
+            val w = info.javaClass.getField("logicalWidth").getInt(info)
+            val h = info.javaClass.getField("logicalHeight").getInt(info)
+            if (w > 0 && h > 0) Rect(0, 0, w, h) else null
+        }.getOrNull()
+        return fromDisplayInfo ?: runCatching { context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds }.getOrNull()
     }
 
     /** 对 SystemUI 做一次定向点击,用于点「用密码解锁」这类回退按钮;不含凭据。 */
