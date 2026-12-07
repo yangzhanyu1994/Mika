@@ -22,7 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.wangzan101.mika.core.agent.AttachmentLines
-import com.wangzan101.mika.core.cap.sandbox.sandboxRunner
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -454,11 +453,12 @@ class ToolDispatcher internal constructor(
      */
     suspend fun attachmentImages(text: String, maxImages: Int = 4): List<Part.Image> {
         if (!seesImages) return emptyList()
-        val runner = ctx.sandboxRunner ?: return emptyList()
         val paths = AttachmentLines.parse(text).files.map { it.first }.distinct().take(maxImages)
         if (paths.isEmpty()) return emptyList()
         return withContext(Dispatchers.IO) {
-            paths.mapNotNull { path -> runner.readAttachedImage(path)?.let { modelImage(it, null) } }
+            paths.mapNotNull { path ->
+                capabilities.firstNotNullOfOrNull { it.attachedImage(path) }?.let { modelImage(it, null) }
+            }
         }
     }
 
