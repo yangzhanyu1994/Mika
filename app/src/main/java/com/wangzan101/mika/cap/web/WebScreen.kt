@@ -3,6 +3,7 @@ package com.wangzan101.mika.cap.web
 import android.util.Log
 import android.view.KeyEvent
 import com.wangzan101.mika.core.cap.web.cdp.CdpGeometry
+import com.wangzan101.mika.core.cap.web.segment
 import com.wangzan101.mika.core.tool.StepTimer
 import com.wangzan101.mika.core.uistate.CdpKeys
 import com.wangzan101.mika.core.cap.web.cdp.CdpSession
@@ -782,11 +783,10 @@ class WebScreen(
             val status = tab.httpErrorStatus
             val pageUrl = d.url.ifEmpty { url(tab).orEmpty() }
             val check = WebBarrier.classify(PageDigest.barrierFacts(d, status, WebUrlPolicy.host(pageUrl)))
-            val start = req.offset.coerceIn(0, r.text.length)
-            val end = min(r.text.length, start + req.maxChars)
+            val seg = req.segment(r.text)
             return PageText(
-                url = pageUrl, title = d.title, text = r.text.substring(start, end), links = r.links, images = d.images,
-                truncated = end < r.text.length, nextOffset = end.takeIf { it < r.text.length },
+                url = pageUrl, title = d.title, text = seg.text, links = r.links, images = d.images,
+                truncated = seg.truncated, nextOffset = seg.nextOffset,
                 quality = PageDigest.quality(d, r, check, status),
             )
         } finally {

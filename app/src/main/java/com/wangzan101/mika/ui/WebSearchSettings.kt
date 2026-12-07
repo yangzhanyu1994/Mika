@@ -52,6 +52,7 @@ internal object WebSearchCopy {
         WebSearchProvider.TinyFish -> "TinyFish"
         WebSearchProvider.DeepSeek -> "DeepSeek"
         WebSearchProvider.SearXNG -> "SearXNG"
+        WebSearchProvider.Ollama -> "Ollama"
     }
 
     /** 选中这一家时,服务商下面那一行:它怎么用、要填什么。 */
@@ -65,6 +66,7 @@ internal object WebSearchCopy {
             WebSearchProvider.TinyFish -> R.string.web_search_note_tinyfish
             WebSearchProvider.DeepSeek -> R.string.web_search_note_deepseek
             WebSearchProvider.SearXNG -> R.string.web_search_note_searxng
+            WebSearchProvider.Ollama -> R.string.web_search_note_ollama
         },
     )
 
@@ -100,6 +102,7 @@ internal object WebSearchCopy {
         WebSearchProvider.Keirolabs -> "https://platform.keirolabs.cloud/dashboard/keys"
         WebSearchProvider.TinyFish -> "https://agent.tinyfish.ai/api-keys"
         WebSearchProvider.DeepSeek -> "https://platform.deepseek.com/api_keys"
+        WebSearchProvider.Ollama -> "https://ollama.com/settings/keys"
         else -> null
     }
 

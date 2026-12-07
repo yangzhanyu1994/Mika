@@ -16,7 +16,6 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Bundle
 import android.util.Log
@@ -30,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.wangzan101.mika.R
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
+import com.wangzan101.mika.device.MainScreen
 import com.wangzan101.mika.i18n.tr
 
 /** One instance per TaskService; all sensors and windows are managed on the main thread. */
@@ -141,7 +141,7 @@ class PocketGuardManager(private val context: Context) : SensorEventListener, Gu
 
     private fun isCovered(): Boolean = monitoring && !distance.isNaN() && !lux.isNaN() &&
         proximity != null && distance < proximity.maximumRange && lux < 5f
-    private fun needsLock(): Boolean = context.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+    private fun needsLock(): Boolean = MainScreen(context).on &&
         context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
 
     suspend fun onTaskResumed() = withContext(Dispatchers.Main.immediate) {

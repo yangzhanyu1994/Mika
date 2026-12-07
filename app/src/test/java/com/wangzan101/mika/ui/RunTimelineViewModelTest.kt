@@ -184,6 +184,23 @@ class RunTimelineViewModelTest {
         assertEquals(ToolLabels(knownTools()).label("phone_tap"), ui.steps.single().tool)
     }
 
+    /** 这一步的详情按单元截到 80 个:切点落在 emoji 中间时退一格,不以半个代理结尾。 */
+    @Test fun aStepDetailIsNotCutInsideAnEmoji() {
+        val id = run("发消息") {
+            event(RunEvent.TaskStarted(clock, "发消息", "m1"))
+            event(RunEvent.ModelReply(clock, 1, "", "phone_type_text", """{"text":"${"字".repeat(79)}🎉还有"}""", 10, 1, null))
+            event(RunEvent.ToolResult(clock, 1, "phone_type_text", """{"ok":true}""", true, null))
+            event(RunEvent.TaskEnded(clock, "succeeded", "好了"))
+        }
+        assertEquals("字".repeat(79) + "…", ready(id).steps.single().detail)
+    }
+
+    /** 这一步出错的说明按单元截到 240 个（不带省略号）:切点落在 emoji 中间时退一格,不以半个代理结尾。 */
+    @Test fun anErrorMessageIsNotCutInsideAnEmoji() {
+        val message = "字".repeat(239) + "🎉还有"
+        assertEquals("出错:" + "字".repeat(239), RunTimelineViewModel.failureLabel("""{"ok":false,"error":"odd_code","message":"$message"}"""))
+    }
+
     @Test fun stepTimingIncludesModelRetryAndToolWithoutCountingBatchChildrenTwice() {
         val id = run("连续操作") {
             event(RunEvent.ModelReply(clock, 1, "", "phone_observe", "{}", null, null, null,

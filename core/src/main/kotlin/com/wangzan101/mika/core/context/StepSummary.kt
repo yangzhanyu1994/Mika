@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.context
 
+import com.wangzan101.mika.core.context.StepSummary
+import com.wangzan101.mika.core.model.takeWhole
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -70,7 +72,7 @@ data class StepSummary(
 
         fun clip(s: String): String {
             val one = s.replace('\n', ' ').trim()
-            return if (one.length <= CLIP) one else one.take(CLIP) + "…"
+            return if (one.length <= CLIP) one else one.takeWhole(CLIP) + "…"
         }
     }
 }

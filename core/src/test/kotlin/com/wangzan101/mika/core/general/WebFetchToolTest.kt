@@ -93,4 +93,22 @@ class WebFetchToolTest {
         assertEquals("local_url", dispatcher.execute(call("""{"url":"http://127.0.0.1/page"}"""), ActionPass()).content.text("error"))
         assertTrue(fetch.calls.isEmpty())
     }
+
+    @Test fun pageLinksAndOffsetPaginationWorkWithWholeCharacters() = runTest {
+        val fetch = FakeFetch(
+            WebFetchResult.Success(WebPage("https://example.com/", "https://example.com/", "", "012🎉6789", listOf("https://example.com/x"))),
+        )
+        val dispatcher = toolDispatcher(FakeScreen(), webFetch = fetch)
+        val first = dispatcher.execute(call("""{"url":"https://example.com/","maxChars":4}"""), ActionPass()).content
+        assertNull(first["title"])
+        assertTrue(first.text("text").contains("012"))
+        assertFalse(first.text("text").contains("🎉"))
+        assertEquals("3", first.text("nextOffset"))
+        assertTrue(first.text("links").contains("https://example.com/x"))
+
+        val rest = dispatcher.execute(call("""{"url":"https://example.com/","offset":3,"maxChars":100}"""), ActionPass()).content
+        assertTrue(rest.text("text").contains("🎉6789"))
+        assertNull(rest["nextOffset"])
+        assertNull(rest["links"])
+    }
 }

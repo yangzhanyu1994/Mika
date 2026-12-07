@@ -49,6 +49,7 @@ class DeviceAccessTest {
         var readyTarget = true
         var suspendInput = false
         var falselyReportsWake = false
+        var wakeReturns = true
         var revealWorks = true
         var revealSuccessAfter = 1
         var probeReturnsNull = false
@@ -74,7 +75,7 @@ class DeviceAccessTest {
             wakes++
             if (!falselyReportsWake) current = current.copy(interactive = true)
             wakeHook()
-            return true
+            return wakeReturns
         }
         override suspend fun dismiss(): Boolean {
             dismisses++
@@ -238,6 +239,24 @@ class DeviceAccessTest {
         val p = Port().apply { falselyReportsWake = true }
         assertEquals("wake_failed", access(p, Store(), 10, 30).wake().status)
         assertEquals(0, p.entries)
+    }
+
+    /** 亮屏请求报失败不等于没亮:有的 ROM 上 wake() 返回 false,屏幕却稍后亮起。成败只按系统状态判。 */
+    @Test fun wakeReturnValueIsNotTheScreenState() = runTest {
+        fun lateLight() = Port().apply {
+            wakeReturns = false; falselyReportsWake = true
+            wakeHook = { launch { delay(300); current = current.copy(interactive = true) } }
+        }
+        assertEquals("awake", access(lateLight(), Store()).wake().status)
+        val p = lateLight()
+        assertEquals("unlocked", access(p, Store()).unlock().status)
+        assertEquals(1, p.entries)
+        // 报失败且始终没亮:等满时限再报 wake_failed
+        val dark = Port().apply { wakeReturns = false; falselyReportsWake = true }
+        val start = testScheduler.currentTime
+        assertEquals("wake_failed", access(dark, Store(), 10, 30).unlock().status)
+        assertTrue(testScheduler.currentTime - start >= 30)
+        assertEquals(0, dark.entries)
     }
 
     @Test fun swipeLockNeedsNoCredential() = runTest {

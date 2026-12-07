@@ -24,6 +24,7 @@ import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.calls.instructions.CallInstructionStore
 import com.wangzan101.mika.calls.tasks.CallTaskStore
+import com.wangzan101.mika.device.MainScreen
 import com.wangzan101.mika.shell.IMikaShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -376,7 +377,7 @@ class CallRuntime(private val app: MikaApp) {
     private fun interactiveForeground(): Boolean = runCatching {
         CallStandbyPolicy.interactiveForeground(
             visible = app.foreground.visible.value,
-            interactive = app.getSystemService(PowerManager::class.java)?.isInteractive == true,
+            interactive = MainScreen(app).on,
             keyguardShowing = app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false,
         )
     }.getOrDefault(false)
@@ -1203,7 +1204,8 @@ class CallRuntime(private val app: MikaApp) {
         val channel = withContext(NonCancellable + Dispatchers.IO) {
             val result = helper.openCallAudio(w.config.audioMode.wire, w.audioOwner)
             if (result?.getBoolean("ready") != true) {
-                throw CallProblem(result?.getString("reason")?.take(160)?.takeIf { it.isNotBlank() } ?: "此设备未建立双向电话音频")
+                // 原因里带着每条后端失败时的收发设备与采样率,留够长度别把路由截掉
+                throw CallProblem(result?.getString("reason")?.take(OPEN_FAILURE_MAX_CHARS)?.takeIf { it.isNotBlank() } ?: "此设备未建立双向电话音频")
             }
             val down = result.fd("downlink")
             val up = result.fd("uplink")
@@ -1239,7 +1241,7 @@ class CallRuntime(private val app: MikaApp) {
                             runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull()
                         }
                         if (stats?.getBoolean("active") != true) {
-                            throw CallMediaFailure(shellAudioStopDiagnostic(stats?.getString("reason"))
+                            throw CallMediaFailure(shellAudioStopMessage(stats, "设备已停止双向音频，电话由系统处理")
                                 ?: "设备已停止双向音频，电话由系统处理")
                         }
                         val bytes = stats.getLong("downBytes")
@@ -1384,7 +1386,7 @@ class CallRuntime(private val app: MikaApp) {
     private suspend fun shellAudioFailure(w: Work): String? = withContext(Dispatchers.IO) {
         val helper = w.audioHelper ?: return@withContext null
         val stats = runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull() ?: return@withContext null
-        if (stats.getBoolean("active")) null else shellAudioStopDiagnostic(stats.getString("reason"))
+        if (stats.getBoolean("active")) null else shellAudioStopMessage(stats, null)
     }
 
     private suspend fun restoreAudio(w: Work): Boolean {
@@ -1793,6 +1795,7 @@ class CallRuntime(private val app: MikaApp) {
         const val MAX_MEDIA_DIAGNOSTICS = 4
         const val STANDBY_START_MS = 5_000L
         const val MUTE_ACK_MS = 2_000L
+        const val OPEN_FAILURE_MAX_CHARS = 600
         const val CALL_CHANGED = "指定通话已变化或结束，请重新读取电话状态"
         private const val FAREWELL_ENDING = "通话已收尾，正在结束通话"
         const val TOKEN = "com.wangzan101.mika.CALL_REQUEST_TOKEN"
@@ -1824,4 +1827,12 @@ internal class CallStopReason {
     fun refine(expected: String, reason: String) {
         if (value == expected) value = reason
     }
+}
+
+/** 停止原因按白名单翻译,再附上助手最后看到的收发设备类型和采集格式(只取数值字段),看得出走了哪条路由。 */
+internal fun shellAudioStopMessage(stats: Bundle?, fallback: String?): String? {
+    val text = shellAudioStopDiagnostic(stats?.getString("reason")) ?: fallback ?: return null
+    if (stats == null) return text
+    return "$text " + shellAudioRoute(stats.getInt("mode", -1), stats.getInt("rxDevice", -1), stats.getInt("txDevice", -1),
+        stats.getInt("deviceRate", -1), stats.getInt("deviceChannels", -1))
 }

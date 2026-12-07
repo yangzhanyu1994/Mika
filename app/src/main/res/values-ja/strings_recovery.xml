@@ -21,4 +21,9 @@
     <string name="rec_not_recovered">前回の起動時に自動で再接続できませんでした。信頼済みの Wi-Fi に接続して、ワイヤレス デバッグがオンになっているか確認してください。Mika が接続します。</string>
     <string name="rec_needs_pairing">ワイヤレス デバッグのペア設定後にだけ使えます。ヘルパーは USB コマンドで起動したため、スマホの再起動後はもう一度コマンドを実行してください。</string>
     <string name="rec_shizuku_no_wireless">Shizuku 選択中はワイヤレスデバッグを使いません。Shizuku が動き出せば Mika は Shizuku 経由で再接続します。</string>
+    <string name="rec_failed_reason">理由：%1$s</string>
+    <string name="rec_restart_failed">ユーザー補助サービスを自動で再起動できませんでした。</string>
+    <string name="rec_hint_oplus">OPPO・OnePlus・realme のスマホ：開発者向けオプションで「権限監視を無効にする」をオンにしてから、もう一度お試しください。</string>
+    <string name="rec_hint_xiaomi">Xiaomi・Redmi・POCO のスマホ：開発者向けオプションで「USB デバッグ（セキュリティ設定）」をオンにしてから、もう一度お試しください。</string>
+    <string name="rec_hint_generic">開発者向けオプションに、USB デバッグや権限監視に関するセキュリティのスイッチ（「USB デバッグ（セキュリティ設定）」「権限監視を無効にする」など）がないか確認し、デバッグからの権限付与を許可してからもう一度お試しください。</string>
 </resources>

@@ -1,8 +1,11 @@
 package com.wangzan101.mika.settings
 
 import com.wangzan101.mika.core.search.DeepSeekSearch
+import com.wangzan101.mika.core.search.DirectFetch
+import com.wangzan101.mika.core.fetch.FallbackFetch
 import com.wangzan101.mika.core.search.ExaSearch
 import com.wangzan101.mika.core.search.JinaSearch
+import com.wangzan101.mika.core.search.OllamaSearch
 import com.wangzan101.mika.core.search.SearxngSearch
 import com.wangzan101.mika.core.search.TinyFishSearch
 import com.wangzan101.mika.core.search.WebSearch
@@ -127,6 +130,22 @@ class WebSearchSettingsTest {
         settings(prefs).set(WebSearchConfig(true, WebSearchProvider.DeepSeek, mapOf(WebSearchProvider.DeepSeek to WebSearchEntry(apiKey = "deepseek-key"))))
         assertTrue(settings(prefs).service() is DeepSeekSearch)
         assertEquals("deepseek-key", settings(prefs).get().entries[WebSearchProvider.DeepSeek]!!.apiKey)
+    }
+
+    @Test fun ollamaSearchesAndReadsPagesThroughOllamaFirst() {
+        val prefs = MemoryPrefs()
+        // 没开或选的别家:读网页直接取
+        assertTrue(settings(prefs).fetch() is DirectFetch)
+        settings(prefs).set(WebSearchConfig(true, WebSearchProvider.Ollama, mapOf(WebSearchProvider.Ollama to WebSearchEntry(apiKey = "ollama-key"))))
+        assertTrue(settings(prefs).service() is OllamaSearch)
+        assertTrue(settings(prefs).fetch() is FallbackFetch)
+        settings(prefs).set(settings(prefs).get().copy(enabled = false))
+        assertTrue(settings(prefs).fetch() is DirectFetch)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun ollamaCannotBeSavedWithoutAKey() {
+        settings().set(WebSearchConfig(true, WebSearchProvider.Ollama))
     }
 
     @Test(expected = IllegalArgumentException::class)

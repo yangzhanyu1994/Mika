@@ -1,6 +1,7 @@
 package com.wangzan101.mika.core.agent
 
 import com.wangzan101.mika.core.model.Author
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
@@ -189,6 +190,6 @@ class StopSummary(
         /** 材料里自带的标签去掉,免得它提前收口、把后面的话装成写的人的输入。 */
         private fun untag(s: String) = s.replace(TAG, "")
 
-        private fun String.clip(max: Int) = if (length <= max) this else take(max) + "…"
+        private fun String.clip(max: Int) = if (length <= max) this else takeWhole(max) + "…"
     }
 }

@@ -21,4 +21,9 @@
     <string name="rec_not_recovered">تعذرت إعادة الاتصال تلقائيًا عند بدء التشغيل الأخير. تأكد من اتصالك بشبكة Wi-Fi موثوقة ومن تشغيل تصحيح الأخطاء لاسلكيًا، وستتصل Mika.</string>
     <string name="rec_needs_pairing">لا يعمل إلا بعد إقران تصحيح الأخطاء لاسلكيًا. بدأ المساعد باستخدام أمر USB، لذا أعد تشغيل الأمر بعد إعادة تشغيل الهاتف.</string>
     <string name="rec_shizuku_no_wireless">لا يُستخدم التصحيح اللاسلكي أثناء اختيار Shizuku. يعيد Mika الاتصال عبر Shizuku بمجرد أن يعمل Shizuku.</string>
+    <string name="rec_failed_reason">السبب: %1$s</string>
+    <string name="rec_restart_failed">تعذّرت إعادة تشغيل خدمة تسهيل الاستخدام تلقائيًا.</string>
+    <string name="rec_hint_oplus">في هواتف OPPO وOnePlus وrealme: افتح خيارات المطور وفعّل «تعطيل مراقبة الأذونات»، ثم حاول مجددًا.</string>
+    <string name="rec_hint_xiaomi">في هواتف Xiaomi وRedmi وPOCO: افتح خيارات المطور وفعّل «تصحيح USB (إعدادات الأمان)»، ثم حاول مجددًا.</string>
+    <string name="rec_hint_generic">ابحث في خيارات المطور عن مفتاح أمان متعلق بتصحيح USB أو مراقبة الأذونات (مثل «تصحيح USB (إعدادات الأمان)» أو «تعطيل مراقبة الأذونات»)، واسمح لتصحيح الأخطاء بمنح الأذونات، ثم حاول مجددًا.</string>
 </resources>

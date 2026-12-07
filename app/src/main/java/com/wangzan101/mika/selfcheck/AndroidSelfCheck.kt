@@ -45,7 +45,9 @@ import com.wangzan101.mika.core.selfcheck.CheckOutcome
 import com.wangzan101.mika.core.selfcheck.CheckStatus
 import com.wangzan101.mika.core.selfcheck.DeviceFacts
 import com.wangzan101.mika.core.selfcheck.SelfCheck
+import com.wangzan101.mika.core.selfcheck.SelfCheckDiagnostics
 import com.wangzan101.mika.core.selfcheck.SelfCheckPort
+import com.wangzan101.mika.device.MainScreen
 import com.wangzan101.mika.core.shell.BuiltinShellStatus
 import com.wangzan101.mika.core.shell.PhoneSetupFlow
 import com.wangzan101.mika.core.uistate.ActionResult
@@ -130,7 +132,8 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val displays = app.getSystemService(DisplayManager::class.java)
         val power = app.getSystemService(PowerManager::class.java)
         val keyguard = app.getSystemService(KeyguardManager::class.java)
-        fun screenOff() = displays.getDisplay(Display.DEFAULT_DISPLAY)?.state == Display.STATE_OFF
+        val mainScreen = MainScreen(app)
+        fun screenOff() = !mainScreen.on
         fun lockedAndOff() = screenOff() && keyguard.isDeviceLocked
         val armed = AtomicBoolean()
         val invalidated = AtomicBoolean()
@@ -326,7 +329,10 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
             AccessibilityState.EnabledNotRunning -> "enabled, not bound"
             AccessibilityState.Off -> "off"
         } + ", notifications " + (if (s.notificationsAllowed) "allowed" else "blocked") +
-            ", battery " + when (battery) { true -> "unrestricted"; false -> "restricted"; null -> "unreadable" }
+            ", battery " + when (battery) { true -> "unrestricted"; false -> "restricted"; null -> "unreadable" } +
+            // 无障碍没在运行、上次自动重启又是写系统设置失败的:带上系统给的原因
+            (phone.recovery.accessibilityRepair.last.value?.takeIf { s.accessibility != AccessibilityState.On && !it.restarted }?.error
+                ?.let { ", auto restart failed: $it" }.orEmpty())
         return when {
             s.accessibility == AccessibilityState.Off -> CheckOutcome.fail(detail, Advice.TurnOnAccessibility)
             s.accessibility == AccessibilityState.EnabledNotRunning -> CheckOutcome.fail(detail, Advice.RestartAccessibility)
@@ -636,10 +642,16 @@ class AndroidSelfCheck(context: Context, private val status: () -> SystemStatus)
         val echoOk = echo.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "ok" } == true
         val py = run(listOf("python3", "-c", "print(1+1)"))
         val pyOk = py.getOrNull()?.let { it.exitCode == 0 && it.output.trim() == "2" } == true
-        fun what(r: Result<CommandResult>) = r.fold(
-            { if (it.timedOut) "timed out" else "exit ${it.exitCode}, ${it.durationMs} ms" }, { "error ${it.javaClass.simpleName}" },
+        // 失败时带上输出末尾(打码、限长):退出码 0 却没输出预期内容时,只看退出码看不出原因
+        fun what(r: Result<CommandResult>, ok: Boolean) = r.fold(
+            {
+                val head = if (it.timedOut) "timed out" else "exit ${it.exitCode}, ${it.durationMs} ms"
+                val output = if (ok) "" else SelfCheckDiagnostics.tail(it.output)?.let { o -> ", output: $o" } ?: ", no output"
+                head + output
+            },
+            { "error ${it.javaClass.simpleName}" },
         )
-        val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py)})"
+        val detail = "echo ${if (echoOk) "ok" else "failed"} (${what(echo, echoOk)}), python3 ${if (pyOk) "ok" else "failed"} (${what(py, pyOk)})"
         return when {
             echoOk && pyOk -> CheckOutcome.pass(detail)
             echoOk -> CheckOutcome.partial(detail, Advice.SandboxFailed)

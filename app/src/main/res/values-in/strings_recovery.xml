@@ -21,4 +21,9 @@
     <string name="rec_not_recovered">Gagal menyambung kembali otomatis saat mulai terakhir. Pastikan Anda berada di Wi-Fi tepercaya dengan Proses debug nirkabel aktif, dan Mika akan menyambung.</string>
     <string name="rec_needs_pairing">Hanya bekerja setelah memasangkan Proses debug nirkabel. Pembantu dimulai dengan perintah USB, jadi jalankan lagi perintahnya setelah ponsel dimulai ulang.</string>
     <string name="rec_shizuku_no_wireless">Wireless debugging tidak digunakan saat Shizuku dipilih. Mika tersambung kembali melalui Shizuku begitu Shizuku berjalan.</string>
+    <string name="rec_failed_reason">Alasan: %1$s</string>
+    <string name="rec_restart_failed">Gagal memulai ulang layanan aksesibilitas secara otomatis.</string>
+    <string name="rec_hint_oplus">Di ponsel OPPO, OnePlus, dan realme: di Opsi pengembang, aktifkan “Nonaktifkan pemantauan izin”, lalu coba lagi.</string>
+    <string name="rec_hint_xiaomi">Di ponsel Xiaomi, Redmi, dan POCO: di Opsi pengembang, aktifkan “Debugging USB (Setelan keamanan)”, lalu coba lagi.</string>
+    <string name="rec_hint_generic">Di Opsi pengembang, cari sakelar keamanan yang terkait dengan debugging USB atau pemantauan izin (misalnya “Debugging USB (Setelan keamanan)” atau “Nonaktifkan pemantauan izin”), izinkan debugging memberi izin, lalu coba lagi.</string>
 </resources>
