@@ -105,6 +105,18 @@ interface SignInBrowser {
     fun page(failure: String?): String
 }
 
+/** 校验服务商接口地址：空、协议非 http/https、或格式非法时返回提示。 */
+internal fun baseUrlProblem(raw: String): String? {
+    val trimmed = raw.trim()
+    return when {
+        trimmed.isEmpty() -> tr(R.string.model_need_url)
+        !trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true) ->
+            tr(R.string.model_url_scheme)
+        Provider.cleanBaseUrl(trimmed) == null -> tr(R.string.provider_url_invalid)
+        else -> null
+    }
+}
+
 /**
  * 「添加服务商」表单。[noList] 为真时上次测试没列出模型:要先填 [model](手填的模型名),再测试就用它试调用。
  * [manual] 为真是用户点了「手动填写模型名」(或列模型出错后自动展开):随时都能填,填了就用它试调用,列表有没有、
@@ -136,11 +148,7 @@ data class AddForm(
     val urlEditable: Boolean get() = isCustom || isSelfHosted
 
     val urlProblem: String?
-        get() = when {
-            baseUrl.isBlank() -> tr(R.string.model_need_url)
-            !baseUrl.trim().startsWith("http://") && !baseUrl.trim().startsWith("https://") -> tr(R.string.model_url_scheme)
-            else -> null
-        }
+        get() = baseUrlProblem(baseUrl)
 
     /** 明文 http 又不在本机、局域网的地址:提醒一句,不拦着(见 [LocalHosts])。 */
     val unencryptedWarning: String?
@@ -469,7 +477,7 @@ class ModelSetupViewModel(
         _state.update { it.copy(form = it.form.copy(test = ListState.Running), probeNote = null, pickToProbe = null) }
         testJob = scope.launch {
             val key = f.apiKey.trim()
-            val baseUrl = f.baseUrl.trim()
+            val baseUrl = Provider.cleanBaseUrl(f.baseUrl) ?: f.baseUrl.trim()
             val typed = f.typedModel
             val models = when (val r = withContext(io) { store.listModels(f.kind, baseUrl, key.ifEmpty { null }, f.sessionHeader) }) {
                 is ModelListResult.Ok -> r.models
@@ -554,7 +562,7 @@ class ModelSetupViewModel(
         _state.update { it.copy(form = it.form.copy(test = ListState.Running), probeNote = null, pickToProbe = null) }
         testJob = scope.launch {
             val key = f.apiKey.trim()
-            val baseUrl = f.baseUrl.trim()
+            val baseUrl = Provider.cleanBaseUrl(f.baseUrl) ?: f.baseUrl.trim()
             val typed = f.typedModel
             val saved = withContext(io) {
                 store.connect(
@@ -1135,6 +1143,17 @@ class ModelSetupViewModel(
     }
 
     // ---------- 一个服务商 ----------
+
+    /** 就地修改这家的接口地址；改好后取消旧的列表请求并按新地址重新拉取。 */
+    fun updateBaseUrl(providerId: String, baseUrl: String): com.wangzan101.mika.settings.BaseUrlUpdate {
+        val result = store.updateProviderBaseUrl(providerId, baseUrl)
+        if (result == com.wangzan101.mika.settings.BaseUrlUpdate.Updated) {
+            refreshJobs.remove(providerId)?.cancel()
+            _state.update { snapshot(it) }
+            refresh(providerId)
+        }
+        return result
+    }
 
     /** 重新列一次这个服务商的模型并记下;失败时记下原因。 */
     fun refresh(providerId: String) {

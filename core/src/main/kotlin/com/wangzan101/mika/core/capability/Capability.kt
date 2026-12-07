@@ -116,6 +116,9 @@ internal interface Capability : PromptSections {
      * 核查前再看一眼这个能力此刻的样子(不改模型手里的任何东西);[withImage] 时连同一帧画面。没有可看的为 null。
      */
     suspend fun freshLook(ctx: ToolContext, withImage: Boolean): Look? = null
+
+    /** 按用户消息附件里的路径读取图片字节(只有工作区/沙箱这类保存附件的能力实现;不支持或读不到时为 null)。 */
+    fun attachedImage(rawPath: String): ByteArray? = null
 }
 
 /**

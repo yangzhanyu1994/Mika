@@ -886,34 +886,6 @@ fun SandboxScreen(onBack: () -> Unit) {
     PageScaffold(stringResource(R.string.settings_sandbox), onBack) { AdvancedSettings() }
 }
 
-/** 设置 › 记住的操作路线:[count] 条,可以全部清除(先确认);[count] 为空表示还没读出来。 */
-@Composable
-fun RoutesScreen(count: Int?, onClear: () -> Unit, onBack: () -> Unit) {
-    var confirmClear by remember { mutableStateOf(false) }
-    PageScaffold(stringResource(R.string.settings_routes), onBack) {
-        GroupCard {
-            ListRow(
-                MikaIcons.Route, stringResource(R.string.routes_saved),
-                if (count == null) stringResource(R.string.loading) else trPlural(R.plurals.routes_count, count), first = true,
-            ) {
-                if (count != null && count > 0) Text(
-                    stringResource(R.string.routes_clear_all), Modifier.clickable { confirmClear = true }.padding(4.dp),
-                    style = MikaType.Value, color = MikaTheme.colors.bad,
-                )
-            }
-        }
-    }
-    if (confirmClear) {
-        MikaDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.routes_clear_title)) },
-            text = { Text(stringResource(R.string.routes_clear_body)) },
-            confirmButton = { TextButton({ confirmClear = false; onClear() }) { Text(stringResource(R.string.clear)) } },
-            dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}
-
 /** 设置 › 恢复与修复:手机操作的几个授权开关,下面是兼容性自检的入口。 */
 @Composable
 fun RecoveryScreen(onBack: () -> Unit, onOpenSelfCheck: () -> Unit = {}) {

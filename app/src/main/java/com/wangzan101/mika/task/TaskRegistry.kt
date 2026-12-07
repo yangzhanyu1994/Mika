@@ -47,9 +47,13 @@ class TaskCenter<R : Any>(
     val takeoverQueue get() = resources.takeoverQueue
 
     @Synchronized
+    /**
+     * [epoch] 是创建/入队这一刻对话的持久代次(由调用方从 ConversationStore 取),随运行账本一起存下;
+     * 对话随后被删时它的代次加一,这次运行的收尾写回就成了过期的,不会再写回来。
+     */
     fun tryStart(conversationId: String, goal: String, queueInConversation: Boolean = false,
         channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
-        followUp: QueuedFollowUp? = null): StartResult<R> {
+        followUp: QueuedFollowUp? = null, epoch: Long = 0): StartResult<R> {
         if (channelMessageId != null && store.all().any {
             it.channelMessageId == channelMessageId && it.channelPeer == channelPeer
         }) return StartResult.DuplicateChannelMessage
@@ -65,7 +69,7 @@ class TaskCenter<R : Any>(
         }
         val run = create(conversationId, goal)
         val record = StoredRun(RunId(keyOf(run)), conversationId, goal, RunPhase.Preparing,
-            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id)
+            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id, epoch = epoch)
         return if (!sameConversation && running.size < limit().max) {
             store.save(record)
             running += run

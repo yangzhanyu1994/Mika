@@ -19,6 +19,9 @@ import com.wangzan101.mika.core.vision.ImageOps
 import com.wangzan101.mika.core.vision.ModelImage
 import com.wangzan101.mika.core.vision.VisionService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.wangzan101.mika.core.agent.AttachmentLines
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -443,6 +446,21 @@ class ToolDispatcher internal constructor(
 
     /** 发给主模型的一张图,按 [ModelImage] 统一编码;[screenshotId] 是屏幕画面的回看编号。 */
     fun modelImage(img: ByteArray, screenshotId: Int?): Part.Image = ModelImage.part(img, imageOps, screenshotId)
+
+    /**
+     * 把用户消息里附带的沙箱图片([AttachmentLines])编成 [Part.Image] 交给主模型直观看图,
+     * 避免主模型开局只看到路径文字而误判自己看不到图片。只取前 [maxImages] 张以防撑爆请求。
+     */
+    suspend fun attachmentImages(text: String, maxImages: Int = 4): List<Part.Image> {
+        if (!seesImages) return emptyList()
+        val paths = AttachmentLines.parse(text).files.map { it.first }.distinct().take(maxImages)
+        if (paths.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            paths.mapNotNull { path ->
+                capabilities.firstNotNullOfOrNull { it.attachedImage(path) }?.let { modelImage(it, null) }
+            }
+        }
+    }
 
     /**
      * 主模型能看图时此刻在用的那个地方的一帧画面和它的编号(可回看);受保护页面、付款页不给,还什么都没打开、拿不到时为 null。

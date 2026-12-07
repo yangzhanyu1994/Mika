@@ -578,6 +578,8 @@ private fun VoiceCustomSettings(
                 onClick = { select(choice.copy(protocol = TtsProtocol.OpenAiSpeech)) })
             RadioRow(tr(R.string.voice_protocol_gemini), choice.protocol == TtsProtocol.GeminiTts, enabled = !busy,
                 onClick = { select(choice.copy(protocol = TtsProtocol.GeminiTts)) })
+            RadioRow(tr(R.string.voice_protocol_chat_completions_audio), choice.protocol == TtsProtocol.ChatCompletionsAudio, enabled = !busy,
+                onClick = { select(choice.copy(protocol = TtsProtocol.ChatCompletionsAudio)) })
         }
     }
 }

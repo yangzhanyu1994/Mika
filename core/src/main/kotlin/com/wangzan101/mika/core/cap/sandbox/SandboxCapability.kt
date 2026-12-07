@@ -83,6 +83,8 @@ internal class SandboxCapability(
 
     override fun guard(): OffScreenGuard = SandboxGuard()
 
+    override fun attachedImage(rawPath: String): ByteArray? = runner?.readAttachedImage(rawPath)
+
     companion object {
         val KEY = CapabilityKey<SandboxCapability>(SANDBOX)
 

@@ -217,6 +217,7 @@
     <string name="voice_protocol">接口</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Chat Completions 语音</string>
     <string name="voice_name">音色</string>
     <string name="voice_speed">语速</string>
     <string name="voice_auto_read">每条回答自动朗读</string>
@@ -285,4 +286,9 @@
     <string name="voice_hub_notif_headset_reply">朗读已开 · 仅耳机与语音回复</string>
     <string name="voice_hub_notif_headset">朗读已开 · 仅耳机</string>
     <string name="voice_hub_notif_readout_on">离线朗读已开</string>
+    <string name="provider_edit_url_title">修改接口地址</string>
+    <string name="provider_url_edit_hint">例如：http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">请填写有效的 http:// 或 https:// 地址</string>
+    <string name="provider_url_duplicate">已存在使用这个地址的服务商</string>
+    <string name="provider_url_save_failed">接口地址没存下来，请重试</string>
 </resources>

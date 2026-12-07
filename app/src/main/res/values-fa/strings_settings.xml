@@ -193,6 +193,9 @@
     <string name="mcp_servers_help">درباره</string>
     <string name="mcp_servers_help_text">سرورهای MCP خارجی از بخش «اتصال رایانه» جدا هستند. ابزارهای آن‌ها با منبع MCP در کارها نمایش داده می‌شوند. به‌طور پیش‌فرض فقط HTTPS مجاز است؛ HTTP محلی به انتخاب گزینه نیاز دارد. توکن‌ها در این گوشی می‌مانند.</string>
     <string name="mcp_servers_delete">حذف</string>
+    <string name="mcp_manage_clear_token">پاک کردن توکن ذخیره‌شده</string>
+    <string name="mcp_clear_token_title">توکن دسترسی ذخیره‌شده پاک شود؟</string>
+    <string name="mcp_clear_token_body">توکن دسترسی ذخیره‌شده برای این سرور را از این گوشی حذف می‌کند. درخواست‌های بعدی بدون توکن متصل می‌شوند.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">فرایند محلی</string>

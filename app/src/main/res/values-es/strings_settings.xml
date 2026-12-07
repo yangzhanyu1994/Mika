@@ -186,6 +186,9 @@
     <string name="mcp_servers_help">Acerca de</string>
     <string name="mcp_servers_help_text">Los servidores MCP externos son independientes de «Conectar un ordenador». Sus herramientas aparecen como MCP en las tareas. Solo HTTPS por defecto; HTTP local requiere la casilla. Los tokens se quedan en este teléfono.</string>
     <string name="mcp_servers_delete">Eliminar</string>
+    <string name="mcp_manage_clear_token">Borrar token guardado</string>
+    <string name="mcp_clear_token_title">¿Borrar el token de acceso guardado?</string>
+    <string name="mcp_clear_token_body">Quita de este teléfono el token de acceso guardado para este servidor. Las próximas solicitudes se conectarán sin token.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">Proceso local</string>

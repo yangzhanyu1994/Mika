@@ -190,6 +190,9 @@
     <string name="mcp_servers_help">О функции</string>
     <string name="mcp_servers_help_text">Внешние MCP-серверы не связаны с «Подключить компьютер». Их инструменты появляются в задачах с источником MCP. По умолчанию только HTTPS; для локального HTTP нужна галочка. Токены остаются на этом телефоне.</string>
     <string name="mcp_servers_delete">Удалить</string>
+    <string name="mcp_manage_clear_token">Очистить сохранённый токен</string>
+    <string name="mcp_clear_token_title">Очистить сохранённый токен доступа?</string>
+    <string name="mcp_clear_token_body">Удаляет сохранённый токен доступа для этого сервера с этого телефона. Следующие запросы будут выполняться без токена.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">Локальный процесс</string>

@@ -1,6 +1,7 @@
 package com.wangzan101.mika.ui
 
 import com.wangzan101.mika.i18n.ChineseTexts
+import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.ListFailure
@@ -19,6 +20,7 @@ import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.settings.AesGcmKeyCipher
 import com.wangzan101.mika.settings.ClientSetup
 import com.wangzan101.mika.settings.ProviderConfig
+import com.wangzan101.mika.settings.BaseUrlUpdate
 import com.wangzan101.mika.settings.ProviderPresets
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.RoleChoice
@@ -1040,5 +1042,131 @@ class ModelSetupViewModelTest {
         assertEquals("列过的列表留着", listOf("deepseek-chat", "deepseek-reasoner", "deepseek-coder"), after.models!!.map { it.id })
         assertEquals(setOf("deepseek-chat"), after.verifiedModels)
         assertFalse("核实过的模型让这家不算没测过", after.savedUntested)
+    }
+
+    @Test fun updateBaseUrlUpdatesStateAndRefreshesModelsFromNewHost() = runTest {
+        val s = store()
+        val p = s.connect(
+            "Ollama", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:11434/v1", "k1",
+            listOf(ListedModel("llama3")),
+        )
+        listing["http://machine.local:11434/v1"] = ModelListResult.Ok(listOf(ListedModel("qwen3")))
+        val vm = vm(s)
+        runCurrent()
+
+        assertEquals(BaseUrlUpdate.Updated, vm.updateBaseUrl(p.id, "http://machine.local:11434/v1/"))
+        assertEquals("http://machine.local:11434/v1", vm.state.value.providers.single().baseUrl)
+        runCurrent()
+
+        assertEquals(listOf("http://machine.local:11434/v1"), listCalls.map { it.second })
+        assertEquals(listOf("qwen3"), vm.state.value.providers.single().models?.map { it.id })
+    }
+
+    @Test fun updateBaseUrlRejectsInvalidAndDuplicateWithoutRefreshing() = runTest {
+        val s = store()
+        val a = s.connect("Ollama", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:11434/v1", "k1", emptyList())
+        val b = s.connect("Ollama", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.20:11434/v1", "k2", emptyList())
+        val vm = vm(s)
+        runCurrent()
+
+        assertEquals(BaseUrlUpdate.Invalid, vm.updateBaseUrl(a.id, "ftp://invalid"))
+        assertEquals(BaseUrlUpdate.Duplicate, vm.updateBaseUrl(b.id, "http://192.168.1.10:11434/v1"))
+        runCurrent()
+
+        assertTrue(listCalls.isEmpty())
+        assertEquals("http://192.168.1.10:11434/v1", s.provider(a.id)!!.baseUrl)
+        assertEquals("http://192.168.1.20:11434/v1", s.provider(b.id)!!.baseUrl)
+    }
+
+    @Test fun baseUrlProblemAcceptsLanHostnamesAndFlagsMalformedUrls() {
+        assertNull(baseUrlProblem("http://machine.local:11434/v1"))
+        assertNull(baseUrlProblem("http://nas:8000/v1"))
+        assertEquals(tr(com.wangzan101.mika.R.string.model_url_scheme), baseUrlProblem("machine.local:11434"))
+        assertEquals(tr(com.wangzan101.mika.R.string.provider_url_invalid), baseUrlProblem("http://"))
+        assertEquals(tr(com.wangzan101.mika.R.string.provider_url_invalid), baseUrlProblem("http://bad host/v1"))
+        for (bad in listOf(
+            "http://nas.local:11434/v1?profile=lan",
+            "http://nas.local:11434/v1?",
+            "http://nas.local:11434/v1#api",
+            "http://nas.local:11434/v1#",
+        )) {
+            assertEquals(bad, tr(com.wangzan101.mika.R.string.provider_url_invalid), baseUrlProblem(bad))
+            val form = AddForm.of(ProviderPresets.custom).copy(baseUrl = bad, apiKey = "k")
+            assertFalse(bad, form.canTest)
+            assertFalse(bad, form.canSaveUntested)
+        }
+    }
+
+    @Test fun updateBaseUrlClearsCachedEndpointsEvenWhenRefreshFails() = runTest {
+        val s = store()
+        val p = s.connect(
+            "Gateway", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:8080/v1", "k1",
+            listOf(ListedModel("m1", endpoint = ModelEndpoint(ModelProtocol.ChatCompletions, "http://192.168.1.10:8080/inference/v1"))),
+        )
+        assertTrue(s.use(ModelRole.Main, p.id, "m1", Capabilities(toolCalls = true, vision = false, contextTokens = 64_000, reasoning = false)))
+        listing["http://192.168.1.20:8080/v1"] = ModelListResult.Failed(ListFailure.Network)
+        val vm = vm(s)
+        runCurrent()
+
+        assertEquals(BaseUrlUpdate.Updated, vm.updateBaseUrl(p.id, "http://192.168.1.20:8080/v1"))
+        runCurrent()
+
+        val updatedModel = s.provider(p.id)!!.models!!.single()
+        assertNull(updatedModel.endpoint)
+        assertTrue(vm.state.value.listing[p.id] is ListState.Failed)
+        assertEquals(
+            ProviderConfig.Kind.OpenAiCompat to "http://192.168.1.20:8080/v1",
+            ProviderStore.adapterFor(s.configFor(ModelRole.Main)!!, updatedModel.endpoint),
+        )
+    }
+
+    @Test fun addFormDeduplicatesAgainstLegacyMixedCaseDefaultPortProvider() = runTest {
+        val s = store()
+        val legacy = s.connect("Ollama", ProviderConfig.Kind.OpenAiCompat, "http://NAS.local:80/v1", "k1", emptyList())
+        val legacyCustom = s.connect("api.example.com", ProviderConfig.Kind.OpenAiCompat, "https://API.Example.com:443/v1", "k2", emptyList())
+        val reloaded = store()
+        listing["http://nas.local/v1"] = ModelListResult.Ok(listOf(ListedModel("llama3", toolCalls = true)))
+        val vm = vm(reloaded)
+        runCurrent()
+
+        vm.openForm()
+        vm.selectPreset("Ollama")
+        vm.setBaseUrl("http://nas.local/v1")
+        vm.testAndSave()
+        runCurrent()
+
+        assertEquals(2, reloaded.providers.value.size)
+        assertEquals(legacy.id, reloaded.providers.value.first().id)
+
+        vm.openForm()
+        vm.selectPreset(ProviderPresets.custom.label)
+        vm.setBaseUrl("https://api.example.com/v1")
+        vm.setApiKey("k2-new")
+        vm.saveWithoutTest()
+        runCurrent()
+
+        assertEquals(2, reloaded.providers.value.size)
+        assertEquals("k2-new", reloaded.providerKey(legacyCustom.id))
+    }
+
+    @Test fun updateBaseUrlAppliesAndClearsPresetSessionHeaderOnImmediateRefresh() = runTest {
+        val go = ProviderPresets.all.first { it.sessionHeader != null }
+        val goHeader = go.sessionHeader!!
+        val s = store()
+        val p = s.connect("Gateway", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:8080/v1", "k1", emptyList())
+        listing[go.baseUrl] = ModelListResult.Ok(listOf(ListedModel("m1")))
+        listing["http://192.168.1.20:8080/v1"] = ModelListResult.Ok(listOf(ListedModel("m2")))
+        val vm = vm(s)
+        runCurrent()
+
+        assertEquals(BaseUrlUpdate.Updated, vm.updateBaseUrl(p.id, go.baseUrl))
+        runCurrent()
+        assertEquals(goHeader, s.provider(p.id)!!.sessionHeader)
+        assertEquals(listOf("m1"), s.provider(p.id)!!.models?.map { it.id })
+
+        assertEquals(BaseUrlUpdate.Updated, vm.updateBaseUrl(p.id, "http://192.168.1.20:8080/v1"))
+        runCurrent()
+        assertNull(s.provider(p.id)!!.sessionHeader)
+        assertEquals(listOf("m2"), s.provider(p.id)!!.models?.map { it.id })
     }
 }

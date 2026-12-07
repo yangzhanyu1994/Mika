@@ -178,6 +178,9 @@
     <string name="mcp_servers_help">說明</string>
     <string name="mcp_servers_help_text">外部 MCP 伺服器和「連接電腦」是兩回事。它提供的工具會以 MCP 來源出現在任務裡。預設只允許 HTTPS；本機/區域網路 HTTP 要勾選。權杖只保存在本機。</string>
     <string name="mcp_servers_delete">刪除</string>
+    <string name="mcp_manage_clear_token">清空已儲存權杖</string>
+    <string name="mcp_clear_token_title">清空已儲存的存取權杖？</string>
+    <string name="mcp_clear_token_body">會從本機移除此伺服器已儲存的存取權杖。之後的請求將不帶權杖連線。</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">本機程序</string>

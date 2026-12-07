@@ -178,6 +178,9 @@
     <string name="mcp_servers_help">정보</string>
     <string name="mcp_servers_help_text">외부 MCP 서버는 ‘컴퓨터 연결’과 별개입니다. 도구는 MCP 출처로 작업에 표시됩니다. 기본은 HTTPS만 허용하며 로컬 HTTP는 선택해야 합니다. 토큰은 이 기기에만 저장됩니다.</string>
     <string name="mcp_servers_delete">삭제</string>
+    <string name="mcp_manage_clear_token">저장된 토큰 지우기</string>
+    <string name="mcp_clear_token_title">저장된 액세스 토큰을 지울까요?</string>
+    <string name="mcp_clear_token_body">이 서버용으로 이 기기에 저장된 액세스 토큰을 제거합니다. 이후 요청은 토큰 없이 연결됩니다.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">로컬 프로세스</string>

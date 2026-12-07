@@ -214,6 +214,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Chat Completions 음성</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -282,4 +283,9 @@
     <string name="voice_hub_notif_headset_reply">읽기 켜짐 · 이어폰 및 음성 답장</string>
     <string name="voice_hub_notif_headset">읽기 켜짐 · 이어폰 전용</string>
     <string name="voice_hub_notif_readout_on">음성 읽기 켜짐</string>
+    <string name="provider_edit_url_title">기본 URL 편집</string>
+    <string name="provider_url_edit_hint">예: http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">유효한 http:// 또는 https:// URL을 입력하세요</string>
+    <string name="provider_url_duplicate">이 주소를 사용하는 공급자가 이미 있습니다</string>
+    <string name="provider_url_save_failed">URL을 저장하지 못했습니다. 다시 시도하세요</string>
 </resources>

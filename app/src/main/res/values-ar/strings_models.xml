@@ -236,6 +236,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">صوت Chat Completions</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -304,4 +305,9 @@
     <string name="voice_hub_notif_headset_reply">القراءة مفعلة · سماعة ورد صوتي</string>
     <string name="voice_hub_notif_headset">القراءة مفعلة · سماعة فقط</string>
     <string name="voice_hub_notif_readout_on">قراءة الإشعارات مفعلة</string>
+    <string name="provider_edit_url_title">تعديل عنوان URL الأساسي</string>
+    <string name="provider_url_edit_hint">مثال: http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">أدخل عنوان http:// أو https:// صالحًا</string>
+    <string name="provider_url_duplicate">يوجد موفر بهذا العنوان بالفعل</string>
+    <string name="provider_url_save_failed">تعذّر حفظ عنوان URL، يرجى المحاولة مرة أخرى</string>
 </resources>

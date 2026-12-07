@@ -15,6 +15,7 @@ import com.wangzan101.mika.core.model.ApiKeyText
 import com.wangzan101.mika.core.model.BearerToken
 import com.wangzan101.mika.core.model.Capabilities
 import com.wangzan101.mika.core.model.Author
+import com.wangzan101.mika.core.model.ChatCompletionsAudioTtsModel
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.ClientHeaders
 import com.wangzan101.mika.core.model.GeminiModel
@@ -173,7 +174,32 @@ data class Provider(
      */
     fun untested(model: String): Boolean =
         kind != ProviderConfig.Kind.ChatGpt && kind != ProviderConfig.Kind.Xai && models?.isEmpty() == true && model !in verifiedModels
+
+    companion object {
+        /** 整理用户填的服务商接口地址:去掉首尾空白与结尾多余斜杠,校验为带主机名且不含查询参数或片段的 http/https 地址;非法返回 null。 */
+        fun cleanBaseUrl(raw: String): String? {
+            val trimmed = raw.trim().ifEmpty { return null }
+            if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+            if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) return null
+            val afterScheme = trimmed.substringAfter("://")
+            if (afterScheme.isEmpty() || afterScheme.startsWith("/") || afterScheme.startsWith("\\")) return null
+            val url = trimmed.toHttpUrlOrNull() ?: return null
+            if (url.host.isBlank()) return null
+            if (url.query != null || url.fragment != null) return null
+            return url.toString().trimEnd('/')
+        }
+    }
 }
+
+/**
+ * 这家能否就地改接口地址:账号授权登录的服务商(ChatGPT、xAI、OAuth 登录的如 OpenRouter)由登录流程托管地址,不能改。
+ * [ProviderStore.updateProviderBaseUrl] 和详情页地址行是否可点都只看这一处。
+ */
+val Provider.canEditBaseUrl: Boolean
+    get() = kind != ProviderConfig.Kind.ChatGpt && kind != ProviderConfig.Kind.Xai && signIn == null
+
+/** 就地修改服务商接口地址的结果。 */
+enum class BaseUrlUpdate { Updated, Unchanged, Invalid, Unsupported, Duplicate, SaveFailed }
 
 /** OkHttp 把超时换算为 Int 毫秒，秒数必须在换算后仍能存下。 */
 internal val MODEL_READ_TIMEOUT_SECONDS = 1..(Int.MAX_VALUE / 1_000)
@@ -660,6 +686,49 @@ class ProviderStore(
         return true
     }
 
+    /**
+     * 就地修改已保存服务商的接口地址;保留服务商 id、Key 池、模型选择、备援链与模型级设置,
+     * 同步清理旧缓存模型条目上绑定的单模型端点,并按新地址重算预设会话头。
+     * 不能改地址的服务商见 [canEditBaseUrl]。
+     */
+    fun updateProviderBaseUrl(providerId: String, rawBaseUrl: String): BaseUrlUpdate {
+        val clean = Provider.cleanBaseUrl(rawBaseUrl) ?: return BaseUrlUpdate.Invalid
+        return synchronized(this) {
+            val current = provider(providerId) ?: return BaseUrlUpdate.Unsupported
+            if (!current.canEditBaseUrl) return BaseUrlUpdate.Unsupported
+            if (ProviderConnection.normalizeUrl(current.baseUrl) == clean) {
+                return BaseUrlUpdate.Unchanged
+            }
+            val oldHost = current.baseUrl.trim().toHttpUrlOrNull()?.host
+            val newHost = clean.toHttpUrlOrNull()?.host
+            val updatedName = if (oldHost != null && newHost != null && current.name == oldHost) newHost else current.name
+            val nextKey = ProviderConnection.keyOf(current.kind, clean, updatedName)
+            if (_providers.value.any { it.id != providerId && it.key == nextKey && it.signIn == current.signIn }) {
+                return BaseUrlUpdate.Duplicate
+            }
+            val updatedModels = current.models?.map { if (it.endpoint != null) it.copy(endpoint = null) else it }
+            val updatedSessionHeader = ProviderPresets.forBaseUrl(clean)?.sessionHeader
+            val updatedProvider = current.copy(
+                baseUrl = clean,
+                name = updatedName,
+                models = updatedModels,
+                sessionHeader = updatedSessionHeader,
+            )
+            val updatedProviders = _providers.value.map { if (it.id == providerId) updatedProvider else it }
+            val updatedConfigs = _configs.value.map { c ->
+                if (c.providerId == providerId) c.copy(baseUrl = clean, name = updatedName) else c
+            }
+            try {
+                writeAtomically(configFile, configJson(providers = updatedProviders, configs = updatedConfigs))
+            } catch (_: Exception) {
+                return BaseUrlUpdate.SaveFailed
+            }
+            _providers.value = updatedProviders
+            _configs.value = updatedConfigs
+            BaseUrlUpdate.Updated
+        }
+    }
+
     /** 记下用户说的 [model] 能不能看图(见 [Provider.visionOverrides]);服务商不存在时返回 false。 */
     @Synchronized
     fun setModelVision(providerId: String, model: String, sees: Boolean): Boolean {
@@ -945,6 +1014,7 @@ class ProviderStore(
         return when (choice.protocol) {
             TtsProtocol.OpenAiSpeech -> OpenAiSpeechModel(p.baseUrl, key, choice.model, capabilities, client, header)
             TtsProtocol.GeminiTts -> GeminiTtsModel(p.baseUrl, key.orEmpty(), choice.model, capabilities, client, header)
+            TtsProtocol.ChatCompletionsAudio -> ChatCompletionsAudioTtsModel(p.baseUrl, key, choice.model, capabilities, client, header)
             TtsProtocol.DeepSeekTts, TtsProtocol.DoubaoTts -> null
         }
     }
@@ -1412,7 +1482,7 @@ class ProviderStore(
 
     private fun writeConfig() = writeAtomically(configFile, configJson())
 
-    private fun configJson(providers: List<Provider> = _providers.value): String {
+    private fun configJson(providers: List<Provider> = _providers.value, configs: List<ProviderConfig> = _configs.value): String {
         val root = buildJsonObject {
             putJsonArray("services") {
                 providers.forEach { p ->
@@ -1463,7 +1533,7 @@ class ProviderStore(
                 }
             }
             putJsonArray("providers") {
-                _configs.value.forEach { c ->
+                configs.forEach { c ->
                     addJsonObject {
                         put("id", c.id); put("providerId", c.providerId); put("name", c.name); put("kind", c.kind.name)
                         put("baseUrl", c.baseUrl); put("model", c.model)

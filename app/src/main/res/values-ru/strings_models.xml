@@ -228,6 +228,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Аудио Chat Completions</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -296,4 +297,9 @@
     <string name="voice_hub_notif_headset_reply">Озвучка вкл · Наушники и голос</string>
     <string name="voice_hub_notif_headset">Озвучка вкл · Только наушники</string>
     <string name="voice_hub_notif_readout_on">Озвучка уведомлений вкл</string>
+    <string name="provider_edit_url_title">Изменить базовый URL</string>
+    <string name="provider_url_edit_hint">напр., http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">Введите корректный URL http:// или https://</string>
+    <string name="provider_url_duplicate">Провайдер с этим адресом уже существует</string>
+    <string name="provider_url_save_failed">Не удалось сохранить URL; попробуйте снова</string>
 </resources>

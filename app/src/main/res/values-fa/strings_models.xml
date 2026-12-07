@@ -220,6 +220,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">صدای Chat Completions</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -288,4 +289,9 @@
     <string name="voice_hub_notif_headset_reply">خواندن روشن · هدفون و پاسخ صوتی</string>
     <string name="voice_hub_notif_headset">خواندن روشن · فقط هدفون</string>
     <string name="voice_hub_notif_readout_on">خواندن اعلان‌ها روشن</string>
+    <string name="provider_edit_url_title">ویرایش نشانی پایه</string>
+    <string name="provider_url_edit_hint">مثال: http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">یک نشانی معتبر http:// یا https:// وارد کنید</string>
+    <string name="provider_url_duplicate">ارائه‌دهنده‌ای با این نشانی از قبل وجود دارد</string>
+    <string name="provider_url_save_failed">نشانی ذخیره نشد؛ دوباره تلاش کنید</string>
 </resources>

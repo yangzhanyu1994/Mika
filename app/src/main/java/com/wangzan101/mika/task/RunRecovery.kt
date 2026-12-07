@@ -113,7 +113,9 @@ class RunRecovery(
             if (!recorded && outbox.get(noticeId) == null) {
                 val reason = tr(R.string.recover_interrupted_turn)
                 val summary = interruptedSummary(run, said)
-                conversations.append(run.threadId, Turn(said, listOfNotNull(reason, summary).joinToString("\n"), "failed", runId = turnRunId))
+                // 带上运行创建时的对话代次:对话删过(代次已加一)的,这次补写不把它写回来
+                conversations.append(run.threadId, Turn(said, listOfNotNull(reason, summary).joinToString("\n"), "failed", runId = turnRunId),
+                    runEpoch = run.epoch)
             }
             outbox.deliver(channel, peer, Delivery.Notice(noticeId, run.threadId,
                 tr(R.string.recover_interrupted, said.takeWhole(40))))

@@ -216,6 +216,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Chat Completions 音声</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -284,4 +285,9 @@
     <string name="voice_hub_notif_headset_reply">読み上げオン · イヤホン・音声返信</string>
     <string name="voice_hub_notif_headset">読み上げオン · イヤホン限定</string>
     <string name="voice_hub_notif_readout_on">読み上げオン</string>
+    <string name="provider_edit_url_title">ベース URL を編集</string>
+    <string name="provider_url_edit_hint">例: http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">有効な http:// または https:// URL を入力してください</string>
+    <string name="provider_url_duplicate">このアドレスのプロバイダーはすでに存在します</string>
+    <string name="provider_url_save_failed">URL を保存できませんでした。もう一度お試しください</string>
 </resources>

@@ -224,6 +224,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Audio de Chat Completions</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -292,4 +293,9 @@
     <string name="voice_hub_notif_headset_reply">Lectura activa · Auriculares y voz</string>
     <string name="voice_hub_notif_headset">Lectura activa · Solo auriculares</string>
     <string name="voice_hub_notif_readout_on">Lectura de avisos activa</string>
+    <string name="provider_edit_url_title">Editar URL base</string>
+    <string name="provider_url_edit_hint">p. ej. http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">Introduce una URL http:// o https:// válida</string>
+    <string name="provider_url_duplicate">Ya existe un proveedor con esta dirección</string>
+    <string name="provider_url_save_failed">No se pudo guardar la URL; inténtalo de nuevo</string>
 </resources>
