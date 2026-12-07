@@ -1212,6 +1212,7 @@ class TaskRun(
         personaLabel: String?,
     ): ChildAgentRunner = ChildAgentRunner(
         create = { childSpec ->
+            val (childSearch, childFetch) = resolveWebSearchAndFetch()
             val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
                 deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
                 clock = true,
@@ -1223,6 +1224,7 @@ class TaskRun(
                 sandbox = sandbox, workspace = { conversationId }, runSpec = childSpec,
                 conversationId = conversationId, inlineScreen = speed.inlineScreen,
                 adaptiveVision = speed.adaptiveVision,
+                webSearch = childSearch, webFetch = childFetch,
                 miniapps = miniApps)
             AgentLoop(model, childTools, basePrompt, maxSteps = childSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
                 // 子任务跟着询问 / 自主;询问时它也过关卡,子任务里花钱的一步一律不做
@@ -1269,7 +1271,19 @@ class TaskRun(
         val onSmsLogin: (com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin) -> Unit,
     )
 
-    private fun createMainTools(a: MainToolsArgs): ToolDispatcher = toolDispatcher(
+    /** 组合网页搜索与直读抓取:保留外配抓取优先，否则按 Ollama 或内置直读兜底。 */
+    private fun resolveWebSearchAndFetch(): Pair<com.wangzan101.mika.core.search.WebSearch?, com.wangzan101.mika.core.fetch.WebFetch> {
+        val searchSettings = com.wangzan101.mika.settings.WebSearchSettings.get(service)
+        val externalFetch = com.wangzan101.mika.settings.WebFetchSettings.get(service).service()
+        val fetch = externalFetch?.let {
+            com.wangzan101.mika.core.fetch.FallbackFetch(it, com.wangzan101.mika.core.search.DirectFetch())
+        } ?: searchSettings.fetch()
+        return searchSettings.service() to fetch
+    }
+
+    private fun createMainTools(a: MainToolsArgs): ToolDispatcher = run {
+        val (resolvedSearch, resolvedFetch) = resolveWebSearchAndFetch()
+        toolDispatcher(
         a.privatePhone, a.model.capabilities.vision, a.catalog, recordFrames = true,
         vision = a.vision?.let { VisionService(it, BitmapImageOps) },
         smsLogin = if (provenance.origin == RunOrigin.Ui && !conditionCheck && !a.runSpec.readOnly) {
@@ -1330,8 +1344,8 @@ class TaskRun(
             (service.application as MikaApp).proactive.otpSource()
         } else null,
         mcpServers = mcpEndpoints(),
-        webSearch = com.wangzan101.mika.settings.WebSearchSettings.get(service).service(),
-        webFetch = com.wangzan101.mika.settings.WebFetchSettings.get(service).service(),
+        webSearch = resolvedSearch,
+        webFetch = resolvedFetch,
         skillFetch = com.wangzan101.mika.skills.SkillSources.fetch,
         root = phoneServices.shellManager.root.takeIf { !conditionCheck && it.commandsAllowed() }
             ?.let { r -> RootCommands(RootShell::su, r::commandsAllowed) { a1 -> if (a1 == null) r.suGone() else r.commandsDenied(a1) } },
@@ -1341,6 +1355,7 @@ class TaskRun(
         pluginArgsDir = java.io.File(service.cacheDir, "plugin-args"),
         miniapps = a.miniApps,
     )
+    }
 
     private class AgentLoopArgs(
         val model: ChatModel,

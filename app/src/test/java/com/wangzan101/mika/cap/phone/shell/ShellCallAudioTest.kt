@@ -1,5 +1,6 @@
 package com.wangzan101.mika.cap.phone.shell
 
+import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -143,5 +144,15 @@ class ShellCallAudioTest {
         assertEquals(-1L, stats.playbackHeadFrames)
         stats.recordPlaybackHead(0)
         assertEquals(0L, stats.playbackHeadFrames)
+    }
+
+    /** 失败原因里的设备摘要:类型码、设备名、支持的采样率;还没路由到设备时明说。 */
+    @Test
+    fun routeDeviceNamesTypeNameAndRates() {
+        assertEquals("type ${AudioDeviceInfo.TYPE_TELEPHONY} 'Telephony Tx' 44100/48000Hz",
+            ShellCallAudio.routeDevice(AudioDeviceInfo.TYPE_TELEPHONY, " Telephony Tx ", intArrayOf(44100, 48000)))
+        assertEquals("type ${AudioDeviceInfo.TYPE_BUILTIN_SPEAKER} any rate",
+            ShellCallAudio.routeDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "", intArrayOf()))
+        assertEquals("none", ShellCallAudio.routeDevice(null, null, null))
     }
 }

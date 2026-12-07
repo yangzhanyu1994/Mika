@@ -21,4 +21,9 @@
     <string name="rec_not_recovered">지난 시작 때 자동으로 다시 연결하지 못했어요. 신뢰한 Wi-Fi에 연결되어 있고 무선 디버깅이 켜져 있는지 확인하면 Mika가 연결해요.</string>
     <string name="rec_needs_pairing">무선 디버깅을 페어링한 뒤에만 쓸 수 있어요. 도우미를 USB 명령으로 시작했다면 휴대전화를 재부팅한 뒤 그 명령을 다시 실행하세요.</string>
     <string name="rec_shizuku_no_wireless">Shizuku가 선택된 동안에는 무선 디버깅을 사용하지 않습니다. Shizuku가 실행되면 Mika는 Shizuku를 통해 다시 연결됩니다.</string>
+    <string name="rec_failed_reason">이유: %1$s</string>
+    <string name="rec_restart_failed">접근성 서비스를 자동으로 다시 시작하지 못했어요.</string>
+    <string name="rec_hint_oplus">OPPO·OnePlus·realme 휴대전화: 개발자 옵션에서 ‘권한 모니터링 사용 중지’를 켠 뒤 다시 시도하세요.</string>
+    <string name="rec_hint_xiaomi">Xiaomi·Redmi·POCO 휴대전화: 개발자 옵션에서 ‘USB 디버깅(보안 설정)’을 켠 뒤 다시 시도하세요.</string>
+    <string name="rec_hint_generic">개발자 옵션에서 USB 디버깅이나 권한 모니터링과 관련된 보안 스위치(예: ‘USB 디버깅(보안 설정)’, ‘권한 모니터링 사용 중지’)가 있는지 확인하고, 디버깅으로 권한을 줄 수 있게 바꾼 뒤 다시 시도하세요.</string>
 </resources>

@@ -39,8 +39,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import com.wangzan101.mika.core.shell.DevtoolsSocket
+import com.wangzan101.mika.core.shell.HelperHandoff
 import com.wangzan101.mika.core.uistate.AppCopies
 import com.wangzan101.mika.core.uistate.PressKeys
+import com.wangzan101.mika.device.MainScreen
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Method
@@ -139,20 +141,44 @@ class ShellService(
     /** 自成一组的虚拟屏一直不睡,见 [DisplayAwake]。 */
     private val awake by lazy {
         val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "mika-display-awake").apply { isDaemon = true } }
-        DisplayAwake(::pokeDisplay) { r ->
+        DisplayAwake(::pokeDisplay, { r ->
             val f = timer.scheduleWithFixedDelay(r, 0, DisplayAwake.PERIOD_MS, TimeUnit.MILLISECONDS)
             return@DisplayAwake { f.cancel(false) }
-        }
+        }, wake = ::wakeOwnDisplay, mainOn = { mainScreen.on }, now = SystemClock::uptimeMillis, pause = SystemClock::sleep)
+    }
+
+    /** 用户的主屏亮没亮(不看 Mika 虚拟屏那一组),见 [MainScreen]。 */
+    private val mainScreen by lazy { MainScreen(context) }
+
+    /**
+     * 只唤醒 Mika 自己这块虚拟屏所在的组,主屏不动,见 [DisplayWake]。主屏和别人的屏不碰;
+     * 系统没有按屏号唤醒的接口时返回 false,不退回会点亮主屏的全局唤醒。
+     */
+    private fun wakeOwnDisplay(displayId: Int): Boolean =
+        displayId > Display.DEFAULT_DISPLAY && ownDisplay(displayId) &&
+            DisplayWake.wake(powerService, wakeWithDisplay, context.opPackageName, SystemClock.uptimeMillis(), displayId)
+
+    /** 系统的 IPowerManager;拿不到为 null。 */
+    @get:SuppressLint("PrivateApi")
+    private val powerService: Any? by lazy {
+        runCatching {
+            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "power")
+            Class.forName("android.os.IPowerManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
+        }.onFailure { Log.w(TAG, "IPowerManager unavailable: ${it.message}") }.getOrNull()
     }
 
     /** IPowerManager 和它按屏报用户操作的方法;拿不到为 null(只记一次,屏照常用,只是没人替它续亮)。 */
-    @get:SuppressLint("PrivateApi")
     private val userActivity: Pair<Any, Method>? by lazy {
         runCatching {
-            val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "power")
-            val power = Class.forName("android.os.IPowerManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)!!
+            val power = powerService ?: error("no IPowerManager")
             power to (DisplayAwake.userActivityMethod(power.javaClass) ?: error("no per-display userActivity"))
         }.onFailure { Log.w(TAG, "display keep-awake unavailable: ${it.message}") }.getOrNull()
+    }
+
+    /** IPowerManager 上按屏号唤醒的方法,见 [DisplayWake];没有为 null。 */
+    private val wakeWithDisplay: Method? by lazy {
+        powerService?.let { DisplayWake.method(it.javaClass) }
+            .also { if (it == null) Log.i(TAG, "no wakeUpWithDisplayId: legacy main-screen wake, no per-display wake") }
     }
 
     private fun pokeDisplay(displayId: Int): Boolean {
@@ -173,6 +199,15 @@ class ShellService(
         val info = global.javaClass.getMethod("getDisplayInfo", Int::class.java).invoke(global, displayId)!!
         info.javaClass.getField("displayGroupId").getInt(info)
     }.getOrNull()
+
+    /**
+     * 往 [displayId] 启动用的 ActivityOptions。主屏灭着时先唤醒 Mika 这块屏所在的组(见 [DisplayAwake.beforeUse]),
+     * 不然 App 落在睡着的屏上,启动后点不动。
+     */
+    private fun launchOptions(displayId: Int): ActivityOptions {
+        if (awakeStarted) awake.beforeUse(displayId)
+        return ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+    }
 
     /** 只往这个服务自己建的虚拟屏上启动,调用方传错屏号(比如主屏)也不会打扰用户。 */
     private fun ownDisplay(displayId: Int): Boolean = synchronized(displays) { displayId in displays }
@@ -273,7 +308,7 @@ class ShellService(
         if (resumeKept(displayId, packageName, userId)) return START_OK
         val intent = launchIntent(packageName, userId) ?: return START_NOT_FOUND
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        val options = launchOptions(displayId).toBundle()
         // 另一份用户里的先走桌面打开图标的那条路:有的系统对程序启动的另一份先弹「用哪一个打开」,桌面这条路不弹
         val component = intent.component
         if (userId != myUser && component != null && startAsLauncher(component, userId, options)) return START_OK
@@ -488,7 +523,7 @@ class ShellService(
             return START_ERROR
         }
         candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        val options = launchOptions(displayId).toBundle()
         val ok = try {
             val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
             val result = start.invoke(
@@ -524,7 +559,7 @@ class ShellService(
             return START_ERROR
         }
         candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        val options = launchOptions(displayId).toBundle()
         val ok = try {
             val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
             val result = start.invoke(
@@ -558,7 +593,7 @@ class ShellService(
             return START_ERROR
         }
         candidates.singleOrNull()?.let { (pkg, cls) -> intent.component = ComponentName(pkg, cls) }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        val options = launchOptions(displayId).toBundle()
         val ok = try {
             val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
             val result = start.invoke(
@@ -595,7 +630,7 @@ class ShellService(
             Log.e(TAG, "cannot inspect main-screen tasks", t)
             return START_ERROR
         }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+        val options = launchOptions(displayId)
         val asShell = try {
             val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
             val result = start.invoke(
@@ -635,7 +670,7 @@ class ShellService(
         if (component.className != SystemIntents.OWN_PAGE_CLASS || (mine.isNotEmpty() && component.packageName !in mine)) return START_INVALID_LINK
         // 每次都从头开一页:旧的那一页连同它的任务清掉,新的一定在 Mika 屏的最上面
         val page = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        val options = launchOptions(displayId).toBundle()
         val ok = try {
             val start = taskManager.javaClass.methods.first { it.name == "startActivityAsUser" && it.parameterTypes.size == 12 }
             val result = start.invoke(
@@ -1595,6 +1630,26 @@ class ShellService(
 
     override fun identity(): IntArray = intArrayOf(Process.myUid(), Process.myPid())
 
+    /**
+     * 本服务是 root 时(Shizuku 的 root 模式下 UserService 跟着 Shizuku 是 uid 0)起一个内置助手:它也是 root,
+     * 入口里照 adbd 是 root 时的做法降成 shell 再起(见 HelperProcess.relaunchAsShell),交接和无线调试起的一样。
+     * 本进程不能自己降:Binder 认的是打开 /dev/binder 时的身份,而且降了这个服务就没法再用。
+     */
+    override fun startShellHelper(apkPath: String, packageName: String, appUid: Int, certPin: String, nonce: String): Boolean {
+        if (!HelperHandoff.mustDropRoot(Process.myUid())) return false
+        return try {
+            val p = ProcessBuilder(HelperHandoff.helperArgs(packageName, appUid, certPin))
+                .apply { environment()["CLASSPATH"] = apkPath }
+                .redirectOutput(File("/dev/null")).redirectError(File("/dev/null"))
+                .start()
+            p.outputStream.use { it.write(HelperHandoff.stdinLine(nonce)) }
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "could not start a shell helper", t)
+            false
+        }
+    }
+
     override fun runSystemCommand(displayId: Int, command: String): Bundle {
         if (!ownDisplay(displayId)) return commandResult(-1, "No task display is active.")
         return exec(command, displayId)
@@ -1612,7 +1667,8 @@ class ShellService(
     private val deviceUnlock by lazy { DeviceUnlockInput(context,
         inject = { inject(it, Display.DEFAULT_DISPLAY, waitForFinish = true) },
         injectTo = { event, uid -> injectTo(event, Display.DEFAULT_DISPLAY, uid) },
-        command = { exec(*it.toTypedArray()) == 0 }) }
+        command = { exec(*it.toTypedArray()) == 0 },
+        wakeMain = { DisplayWake.wake(powerService, wakeWithDisplay, context.opPackageName, SystemClock.uptimeMillis(), Display.DEFAULT_DISPLAY) }) }
 
     override fun wakeDevice(): Boolean = deviceUnlock.wake()
     override fun dismissDeviceKeyguard(): Boolean = deviceUnlock.dismiss()
@@ -1759,6 +1815,7 @@ class ShellService(
 
     @SuppressLint("PrivateApi")
     private fun inject(event: InputEvent, displayId: Int, waitForFinish: Boolean = false): Boolean = try {
+        if (awakeStarted) awake.beforeUse(displayId)
         setDisplayIdMethod.invoke(event, displayId)
         injectInputEventMethod.invoke(inputManagerInstance, event, injectMode(event is KeyEvent, waitForFinish)) as Boolean
     } catch (t: Throwable) {
@@ -1773,6 +1830,7 @@ class ShellService(
      */
     @SuppressLint("PrivateApi")
     private fun injectTo(event: InputEvent, displayId: Int, targetUid: Int): Boolean = try {
+        if (awakeStarted) awake.beforeUse(displayId)
         setDisplayIdMethod.invoke(event, displayId)
         injectInputEventTargetedMethod.invoke(inputManagerInstance, event, INJECT_MODE_WAIT_FOR_FINISH, targetUid) as Boolean
     } catch (t: Throwable) {

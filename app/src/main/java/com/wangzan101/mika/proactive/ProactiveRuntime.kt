@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.text.format.DateUtils
@@ -21,6 +20,7 @@ import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
 import com.wangzan101.mika.core.observation.Untrusted
 import com.wangzan101.mika.core.proactive.AlertUrgency
+import com.wangzan101.mika.device.MainScreen
 import com.wangzan101.mika.core.proactive.CatchUp
 import com.wangzan101.mika.core.proactive.GrantResult
 import com.wangzan101.mika.core.proactive.GraphEntityHint
@@ -103,12 +103,12 @@ class ProactiveRuntime(
     private val prefs = ProactivePrefs(app.getSharedPreferences(ProactivePrefs.FILE, Context.MODE_PRIVATE))
     // 上次选了「不读」、名单文件却没写成的 App:先照办,再做别的(下面没有哪一步在这之前读名单)
     init { AllowEdits.replay(allowed, prefs) }
-    private val power = app.getSystemService(PowerManager::class.java)
+    private val mainScreen = MainScreen(app)
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
     private val component = ComponentName(app, NoticeListenerService::class.java)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-    private val lock = ProactiveLockWatch({ ProactiveLockWatch.Reading(power.isInteractive, keyguard.isKeyguardLocked) }, scope)
+    private val lock = ProactiveLockWatch({ ProactiveLockWatch.Reading(mainScreen.on, keyguard.isKeyguardLocked) }, scope)
 
     val inbox = NoticeInbox()
     private val dedup: NoticeDedup = NoticeDedup.decode(prefs.dedup)
@@ -200,6 +200,8 @@ class ProactiveRuntime(
     /** 在跑(功能开着,且不在「完全退出」期间)时才有的看守:锁屏广播与状态收集。 */
     private var watching: Job? = null
     private var receiver: BroadcastReceiver? = null
+    /** 别的显示组醒着时主屏灭了没有 SCREEN_OFF:看主屏自己的状态变化补上。 */
+    private var unwatchMain: (() -> Unit)? = null
 
     /** 总开关:入口在设置首页,每个版本都看得到、关得掉。 */
     private fun wanted(): Boolean = flags.proactive()
@@ -731,6 +733,7 @@ class ProactiveRuntime(
             app.registerReceiver(r, filter)
         }
         receiver = r
+        unwatchMain = mainScreen.watch { scope.launch { lock.refresh() } }
         lock.start()
         var handled = lock.locked.value
         if (handled && lockListeningKept()) {
@@ -775,6 +778,8 @@ class ProactiveRuntime(
         lock.stop()
         receiver?.let { runCatching { app.unregisterReceiver(it) } }
         receiver = null
+        unwatchMain?.invoke()
+        unwatchMain = null
     }
 
     private fun readLocked(): Boolean {

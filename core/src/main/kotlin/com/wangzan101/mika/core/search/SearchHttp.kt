@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.search
 
+import com.wangzan101.mika.core.model.ApiKeyText
 import com.wangzan101.mika.core.net.JsonHttp
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -29,6 +30,11 @@ internal object SearchHttp {
     )
 
     fun text(o: JsonObject, name: String): String = JsonHttp.text(o, name)
+
+    fun unusableKey(key: String): WebSearchResult.Failure? =
+        if (key.isEmpty() || !ApiKeyText.isHeaderLegal(key)) {
+            WebSearchResult.Failure("authentication_failed", "The configured API key is empty or contains unusable characters.")
+        } else null
 
     /** 没有网址的结果不要;摘要截短。 */
     fun hit(title: String, url: String, snippet: String): WebSearchHit? =

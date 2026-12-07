@@ -4,6 +4,7 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunMetrics
+import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.record.RunStore
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -225,7 +226,7 @@ class RunTimelineViewModel(
             else -> duration(ms)
         }
 
-        private fun clipSaid(s: String) = if (s.length <= SAID_MAX) s else s.take(SAID_MAX) + "…"
+        private fun clipSaid(s: String) = if (s.length <= SAID_MAX) s else s.takeWhole(SAID_MAX) + "…"
 
         private val DETAIL_KEYS = listOf("text", "package", "query", "key", "direction", "ref", "answer", "reason")
 
@@ -246,7 +247,7 @@ class RunTimelineViewModel(
             val code = (parsed?.get("error") as? JsonPrimitive)?.contentOrNull
                 ?: ERROR.find(json)?.groupValues?.get(1)
             val message = (parsed?.get("message") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-            val reason = ERROR_LABELS[code] ?: message?.let { com.wangzan101.mika.core.record.Redactor.text(it).take(240) }
+            val reason = ERROR_LABELS[code] ?: message?.let { com.wangzan101.mika.core.record.Redactor.text(it).takeWhole(240) }
                 ?: code?.takeIf { it.isNotBlank() }?.take(100)
             return reason?.let { tr(R.string.result_error_detail, it) }
         }

@@ -7,6 +7,8 @@ import java.nio.file.Files
 object SandboxPaths {
     const val WORKSPACE = "/workspace"
     const val SKILLS = "/opt/mika/skills"
+    /** 用户家目录:宿主上放在根文件系统之外,换运行环境时保留(见 app 的 SandboxDirs.home)。 */
+    const val HOME = "/root"
 
     /** 单个文件名:不含路径分隔符、控制字符、格式字符(改写方向、零宽等,能让显示的名字和实际的对不上)与行/段分隔符。 */
     fun plainName(n: String): Boolean =
