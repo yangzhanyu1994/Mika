@@ -365,4 +365,50 @@ class ModelSetupScreenTest {
         compose.onNodeWithText(ModelsCopy.CHATGPT_SIGN_OUT).performScrollTo().performClick()
         assertEquals(listOf("main", "out"), got)
     }
+
+    @Test fun providerDetailEditsBaseUrlInPlaceAndShowsErrors() {
+        var provider by mutableStateOf(
+            Provider("p-lan", "Ollama", ProviderConfig.Kind.OpenAiCompat, "http://192.168.1.10:11434/v1"),
+        )
+        var outcome = com.wangzan101.mika.settings.BaseUrlUpdate.Updated
+        val submitted = mutableListOf<String>()
+        val ui = ModelSetupUi(form, providers = listOf(provider))
+        compose.setContent {
+            MikaTheme {
+                ProviderDetailContent(
+                    ui.copy(providers = listOf(provider)),
+                    provider,
+                    ProviderDetailActions(
+                        updateBaseUrl = { raw ->
+                            submitted += raw
+                            if (outcome == com.wangzan101.mika.settings.BaseUrlUpdate.Updated) {
+                                provider = provider.copy(baseUrl = Provider.cleanBaseUrl(raw) ?: raw)
+                            }
+                            outcome
+                        },
+                    ),
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("provider-base-url").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("provider-url-input").assertIsDisplayed()
+
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://")
+        compose.onNodeWithTag("provider-url-save").assertIsNotEnabled()
+        compose.onNode(hasText(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.provider_url_invalid)) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertIsDisplayed()
+
+        outcome = com.wangzan101.mika.settings.BaseUrlUpdate.Duplicate
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://192.168.1.20:11434/v1")
+        compose.onNodeWithTag("provider-url-save").assertIsEnabled().performClick()
+        compose.onNode(hasText(com.wangzan101.mika.i18n.tr(com.wangzan101.mika.R.string.provider_url_duplicate)) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertIsDisplayed()
+        compose.onNodeWithTag("provider-url-input").assertIsDisplayed()
+
+        outcome = com.wangzan101.mika.settings.BaseUrlUpdate.Updated
+        compose.onNodeWithTag("provider-url-input").performTextReplacement("http://machine.local:11434/v1")
+        compose.onNodeWithTag("provider-url-save").assertIsEnabled().performClick()
+        compose.onNodeWithTag("provider-url-input").assertDoesNotExist()
+        assertEquals(listOf("http://192.168.1.20:11434/v1", "http://machine.local:11434/v1"), submitted)
+        compose.onNodeWithText(ModelsCopy.shortUrl("http://machine.local:11434/v1")).assertIsDisplayed()
+    }
 }

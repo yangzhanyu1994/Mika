@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.run.RunPhase
 import com.wangzan101.mika.core.run.StoredRun
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 
@@ -50,6 +51,22 @@ class FileRunStateStoreTest {
             assertEquals(null, store.get(RunId("run-1"))?.userText)
             store.save(store.get(RunId("run-1"))!!.copy(phase = RunPhase.Ended))
             assertFalse(file.readText().contains("\"context\""))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** 运行创建时记下的对话代次随账本落盘,重启后还在;这一项之前写下的旧记录按 0 读。 */
+    @Test fun conversationEpochSurvivesReopenAndOldRecordsReadAsZero() {
+        val dir = Files.createTempDirectory("mika-run-store").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            FileRunStateStore(file).save(StoredRun(RunId("run-new"), "thread-1", "任务原话", RunPhase.Running, epoch = 2))
+            assertEquals(2L, FileRunStateStore(file).get(RunId("run-new"))?.epoch)
+            assertTrue(file.readText().contains("\"epoch\":2"))
+
+            file.writeText("""[{"id":"run-old","threadId":"t","goal":"g","phase":"running"}]""")
+            assertEquals(0L, FileRunStateStore(file).get(RunId("run-old"))?.epoch)
         } finally {
             dir.deleteRecursively()
         }

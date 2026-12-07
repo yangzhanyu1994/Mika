@@ -15,6 +15,7 @@ internal const val DOUBAO_VOICE_KEY_GUIDE = "https://docs.volcengine.com/docs/do
 
 internal fun modelKeyWebsite(baseUrl: String): String? = when (baseUrl.trim().toHttpUrlOrNull()?.host) {
     "api.deepseek.com" -> "https://platform.deepseek.com/api_keys"
+    "token-plan.cn-beijing.maas.aliyuncs.com" -> "https://bailian.console.aliyun.com/cn-beijing/subscription/token-plan/personal"
     "api.openai.com" -> "https://platform.openai.com/api-keys"
     "ark.cn-beijing.volces.com" -> "https://ark.volcengine.com/region:cn-beijing/openManagement?advancedActiveKey=model"
     else -> null

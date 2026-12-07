@@ -191,6 +191,7 @@ fun ModelSetupScreen(
                 },
                 useAsMain = { vm.useAsMain(provider.id) },
                 setDailyBudget = { vm.setDailyTokenBudget(provider.id, it) },
+                updateBaseUrl = { vm.updateBaseUrl(provider.id, it) },
             )
             if (allModels) {
                 BackHandler { allModels = false }

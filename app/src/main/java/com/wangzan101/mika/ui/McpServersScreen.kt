@@ -143,6 +143,9 @@ internal fun McpServerDialog(
     var testing by remember { mutableStateOf(false) }
     var signingIn by remember { mutableStateOf(false) }
     var savedId by remember { mutableStateOf(initial?.id) }
+    var confirmingClearToken by remember(initial?.id) { mutableStateOf(false) }
+    val savedTokenIds by store.savedTokenIds.collectAsState()
+    val hasSavedToken = savedId != null && savedId in savedTokenIds
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val signInLabel = stringResource(R.string.mcp_servers_sign_in)
@@ -169,11 +172,22 @@ internal fun McpServerDialog(
     fun save(): McpServerConfig? {
         val cfg = config()
         val result = if (savedId == null) {
-            store.add(cfg, token.ifBlank { null }).onSuccess { savedId = it.id }
+            val initialToken = token.takeIf { it.isNotBlank() && cfg.transport != "stdio" && cfg.auth != "oauth" }
+            store.add(cfg, initialToken).onSuccess { savedId = it.id }
         } else {
             store.update(cfg).also {
-                if (it.isSuccess && token.isNotBlank()) store.setToken(cfg.id, token)
-                if (it.isSuccess && !oauth && initial?.auth == "oauth") store.clearOAuth(cfg.id)
+                if (it.isSuccess) {
+                    when {
+                        cfg.transport == "stdio" || cfg.auth == "oauth" -> {
+                            store.clearToken(cfg.id)
+                            if (cfg.transport == "stdio") store.clearOAuth(cfg.id)
+                        }
+                        else -> {
+                            store.clearOAuth(cfg.id)
+                            if (token.isNotBlank()) store.setToken(cfg.id, token)
+                        }
+                    }
+                }
             }
         }
         result.exceptionOrNull()?.let { error = it.message; return null }
@@ -206,9 +220,19 @@ internal fun McpServerDialog(
                     if (!oauth) {
                         OutlinedTextField(
                             token, { token = it }, label = { Text(stringResource(R.string.mcp_servers_token)) },
+                            placeholder = if (hasSavedToken) ({ Text(stringResource(R.string.models_key_saved)) }) else null,
                             singleLine = true, visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
+                        if (hasSavedToken) {
+                            TextButton(
+                                onClick = { confirmingClearToken = true },
+                                enabled = !testing && !signingIn,
+                                modifier = Modifier.testTag("mcp-manage-clear-token"),
+                            ) {
+                                Text(stringResource(R.string.mcp_manage_clear_token), color = com.wangzan101.mika.ui.theme.MikaTheme.colors.bad)
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -271,6 +295,26 @@ internal fun McpServerDialog(
             }) { Text(stringResource(R.string.mcp_servers_save_test)) }
         },
     )
+    if (confirmingClearToken && hasSavedToken && savedId != null) {
+        MikaDialog(
+            onDismissRequest = { confirmingClearToken = false },
+            title = { Text(stringResource(R.string.mcp_clear_token_title)) },
+            text = { Text(stringResource(R.string.mcp_clear_token_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.clearToken(savedId!!)
+                        token = ""
+                        confirmingClearToken = false
+                    },
+                    modifier = Modifier.testTag("mcp-clear-token-confirm"),
+                ) { Text(stringResource(R.string.clear), color = com.wangzan101.mika.ui.theme.MikaTheme.colors.bad) }
+            },
+            dismissButton = {
+                TextButton({ confirmingClearToken = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 }
 
 @Composable

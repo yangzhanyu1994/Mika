@@ -198,6 +198,9 @@
     <string name="mcp_servers_help">حول</string>
     <string name="mcp_servers_help_text">خوادم MCP الخارجية منفصلة عن «توصيل كمبيوتر». تظهر أدواتها بمصدر MCP في المهام. يُسمح بـ HTTPS فقط افتراضيًا؛ ويتطلب HTTP المحلي تحديد خانة الاختيار. تبقى الرموز على هذا الهاتف.</string>
     <string name="mcp_servers_delete">حذف</string>
+    <string name="mcp_manage_clear_token">مسح الرمز المحفوظ</string>
+    <string name="mcp_clear_token_title">مسح رمز الوصول المحفوظ؟</string>
+    <string name="mcp_clear_token_body">يزيل رمز الوصول المحفوظ لهذا الخادم من هذا الهاتف. ستتصل الطلبات القادمة دون رمز.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">عملية محلية</string>

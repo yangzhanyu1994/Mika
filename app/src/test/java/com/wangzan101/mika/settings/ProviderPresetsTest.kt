@@ -84,6 +84,15 @@ class ProviderPresetsTest {
         assertNotEquals(standard.baseUrl, coding.baseUrl)
     }
 
+    /** 百炼 Token Plan 的 sk-sp- Key 只认它自己的地址:填进按量计费的地址会走错通道,预设要落在 Token Plan 的兼容端点上。 */
+    @Test fun bailianTokenPlanUsesItsOwnDocumentedEndpoint() {
+        val standard = preset("通义千问")
+        val plan = preset("阿里云百炼 Token Plan")
+        assertEquals("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", plan.baseUrl)
+        assertEquals(ProviderConfig.Kind.OpenAiCompat, plan.kind)
+        assertNotEquals(standard.baseUrl, plan.baseUrl)
+    }
+
     /** 托管多家模型的 OpenAI 兼容网关:不给 familyTokens,地址认得出是它。 */
     @Test fun requestyIsAnOpenAiCompatGateway() {
         val requesty = preset("Requesty")
@@ -91,5 +100,12 @@ class ProviderPresetsTest {
         assertEquals(ProviderConfig.Kind.OpenAiCompat, requesty.kind)
         assertEquals(emptyList<String>(), requesty.familyTokens)
         assertEquals("Requesty", ProviderPresets.forHost("https://router.requesty.ai/v1/")?.label)
+    }
+
+    @Test fun forBaseUrlNormalizesHostCaseAndDefaultPortAndRejectsQueryOrFragment() {
+        val go = preset("OpenCode Go")
+        assertEquals(go, ProviderPresets.forBaseUrl("HTTPS://OPENCODE.AI:443/zen/go/v1/"))
+        assertNull(ProviderPresets.forBaseUrl("https://api.deepseek.com?x=1"))
+        assertNull(ProviderPresets.forBaseUrl("https://api.deepseek.com#x"))
     }
 }

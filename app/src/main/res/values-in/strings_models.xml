@@ -214,6 +214,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Audio Chat Completions</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -282,4 +283,9 @@
     <string name="voice_hub_notif_headset_reply">Pembacaan aktif · Headset &amp; balas suara</string>
     <string name="voice_hub_notif_headset">Pembacaan aktif · Khusus headset</string>
     <string name="voice_hub_notif_readout_on">Pembacaan notifikasi aktif</string>
+    <string name="provider_edit_url_title">Edit URL dasar</string>
+    <string name="provider_url_edit_hint">mis. http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">Masukkan URL http:// atau https:// yang valid</string>
+    <string name="provider_url_duplicate">Penyedia dengan alamat ini sudah ada</string>
+    <string name="provider_url_save_failed">Tidak dapat menyimpan URL; coba lagi</string>
 </resources>

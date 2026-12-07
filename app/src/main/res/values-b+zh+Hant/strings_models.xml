@@ -216,6 +216,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Chat Completions 語音</string>
     <string name="voice_name">Voice</string>
     <string name="voice_speed">Speed</string>
     <string name="voice_auto_read">Read every answer aloud</string>
@@ -284,4 +285,9 @@
     <string name="voice_hub_notif_headset_reply">朗讀已開 · 僅耳機與語音回覆</string>
     <string name="voice_hub_notif_headset">朗讀已開 · 僅耳機</string>
     <string name="voice_hub_notif_readout_on">離線朗讀已開</string>
+    <string name="provider_edit_url_title">修改介面網址</string>
+    <string name="provider_url_edit_hint">例如：http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">請填寫有效的 http:// 或 https:// 網址</string>
+    <string name="provider_url_duplicate">已存在使用這個網址的服務商</string>
+    <string name="provider_url_save_failed">介面網址未儲存，請重試</string>
 </resources>

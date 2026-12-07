@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.core.knowledge.GuideCatalog
+import com.wangzan101.mika.core.replay.Route as LearnedRoute
 import com.wangzan101.mika.core.memory.EntityType
 import com.wangzan101.mika.core.memory.MemoryKind
 import com.wangzan101.mika.core.memory.MemoryRelation
@@ -121,10 +122,12 @@ internal fun rememberMemoryViewModel(runtime: MemoryRuntime): State<MemoryViewMo
 fun MemoryDataScreen(
     vm: MemoryViewModel,
     webSites: WebSitesState,
-    routes: Int?,
+    routes: List<LearnedRoute>?,
     onClearRoutes: () -> Unit,
     onBack: () -> Unit,
     importRequest: SkillImportRequest? = null,
+    /** 收下导入的路线;第二个参数为真表示覆盖本机同一路线。 */
+    onImportRoute: (LearnedRoute, Boolean) -> Unit = { _, _ -> },
 ) {
     var page by rememberSaveable { mutableStateOf(MemoryDataPage.Home) }
     val toHome = { page = MemoryDataPage.Home }
@@ -133,11 +136,11 @@ fun MemoryDataScreen(
         MemoryDataPage.Home -> MemoryScreen(
             vm, onBack,
             webSitesCount = webSites.sites.size, onOpenWebSites = { page = MemoryDataPage.WebSites },
-            routes = routes, onOpenRoutes = { page = MemoryDataPage.Routes },
+            routes = routes?.size, onOpenRoutes = { page = MemoryDataPage.Routes },
             importRequest = importRequest,
         )
         MemoryDataPage.WebSites -> WebSitesScreen(webSites, onBack = toHome)
-        MemoryDataPage.Routes -> RoutesScreen(routes, onClear = onClearRoutes, onBack = toHome)
+        MemoryDataPage.Routes -> RoutesScreen(routes, onClear = onClearRoutes, onBack = toHome, onImport = onImportRoute)
     }
 }
 

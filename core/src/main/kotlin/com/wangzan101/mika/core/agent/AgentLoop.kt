@@ -490,7 +490,7 @@ class AgentLoop(
             knowledge = matched, knowledgeNote = toolsNote(tools.scriptsOffered()), withLinks = flags.deepLinks,
             miniapps = miniapps,
             skillsIndex = index,
-            taskImages = opening.screen?.images.orEmpty(), screens = opening.screen?.details.orEmpty(),
+            taskImages = opening.screen?.images.orEmpty() + tools.attachmentImages(opening.task), screens = opening.screen?.details.orEmpty(),
         )
         val history = start.messages.toMutableList()
         openingMark("context")
@@ -1230,7 +1230,8 @@ class AgentLoop(
             val shown = screens?.render(update.text)
             val words = ownWords(update.text, shown)
             if (words.isNotBlank()) latestWords = words
-            history += Message(Role.User, listOf(Part.Text("$STEER_MARKER\n${shown?.said ?: update.text}")) + shown?.images.orEmpty(), Author.User)
+            val steerText = shown?.said ?: update.text
+            history += Message(Role.User, listOf(Part.Text("$STEER_MARKER\n$steerText")) + shown?.images.orEmpty() + tools.attachmentImages(steerText), Author.User)
             shown?.details?.forEach { (source, body) -> history += ctx.userScreen(source, body) }
             utterances?.add(UserWords.said(shown?.words ?: update.text, tools))
             emit(RunEvent.State(now(), "steer_received", RunEvent.clip(Redactor.text(update.messageId))))

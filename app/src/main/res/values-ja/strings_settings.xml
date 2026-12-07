@@ -178,6 +178,9 @@
     <string name="mcp_servers_help">この機能について</string>
     <string name="mcp_servers_help_text">外部 MCP サーバーは「コンピューターを接続」とは別です。ツールは MCP 由来としてタスクに表示されます。既定では HTTPS のみ、ローカル HTTP はチェックが必要です。トークンはこの端末に保存されます。</string>
     <string name="mcp_servers_delete">削除</string>
+    <string name="mcp_manage_clear_token">保存済みトークンを消去</string>
+    <string name="mcp_clear_token_title">保存済みのアクセストークンを消去しますか？</string>
+    <string name="mcp_clear_token_body">このサーバー用にこの端末へ保存されているアクセストークンを削除します。今後のリクエストはトークンなしで接続します。</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">ローカルプロセス</string>

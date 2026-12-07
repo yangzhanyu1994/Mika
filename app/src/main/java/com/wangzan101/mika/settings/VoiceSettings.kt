@@ -27,7 +27,9 @@ enum class TtsProtocol(val wire: String) {
     /** Gemini TTS:generateContent + responseModalities AUDIO。 */
     GeminiTts("gemini-tts"),
     DeepSeekTts("deepseek-tts"),
-    DoubaoTts("doubao-tts");
+    DoubaoTts("doubao-tts"),
+    /** OpenAI 形状的 chat/completions 音频合成（如小米 MiMo TTS）。 */
+    ChatCompletionsAudio("chat-completions-audio");
 
     companion object {
         fun of(wire: String?): TtsProtocol? = entries.firstOrNull { it.wire == wire }
@@ -142,6 +144,9 @@ class VoiceSettings(private val prefs: SharedPreferences) {
             )
             TtsProtocol.DeepSeekTts -> TtsCapabilities(
                 maxChars = minOf(state.maxCharsPerSpeak, 10_000), formats = setOf("wav"),
+            )
+            TtsProtocol.ChatCompletionsAudio -> TtsCapabilities(
+                maxChars = _state.value.maxCharsPerSpeak, formats = setOf("wav"),
             )
         }
     }

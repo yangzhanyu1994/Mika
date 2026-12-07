@@ -39,6 +39,8 @@ class FileRunStateStore(private val file: File) : RunStore {
                     o["userText"]?.jsonPrimitive?.contentOrNull,
                     o["followUpId"]?.jsonPrimitive?.contentOrNull,
                     o["recordId"]?.jsonPrimitive?.contentOrNull,
+                    // 旧格式没有代次:按 0 读,和从没删过的对话一致
+                    o["epoch"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
                 )
             }
         }.onFailure {
@@ -65,6 +67,7 @@ class FileRunStateStore(private val file: File) : RunStore {
             put("userText", r.userText)
             put("followUpId", r.followUpId)
             put("recordId", r.recordId)
+            put("epoch", r.epoch)
         } }).toString()
         val temp = File(file.parentFile, file.name + ".tmp")
         FileOutputStream(temp).use { out -> out.write(json.toByteArray(Charsets.UTF_8)); out.fd.sync() }

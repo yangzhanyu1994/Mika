@@ -322,6 +322,25 @@ internal class SandboxTools(
         else -> fail(e.code, "$path: ${e.message}", e.recoverable)
     }
 
+    /** 读用户消息附件里的图片(只在模型能看图、工作区路径合法、常见图片格式且不超过 5 MB 时返回字节,失败静默降级为 null)。 */
+    internal fun readAttachedImage(rawPath: String): ByteArray? {
+        if (!visionEnabled) return null
+        val t = resolve(workspace(), rawPath, write = false) ?: return null
+        if (!SandboxPaths.isWritable(t.path)) return null
+        val ext = t.path.substringAfterLast('.', "").lowercase()
+        if (ext !in IMAGE_TYPES) return null
+        return try {
+            sandbox.files.openRead(t.root, t.rel).use { g ->
+                val size = g.size
+                if (size !in 1..MAX_IMAGE) null else g.read(0, size.toInt())
+            }
+        } catch (_: SandboxError) {
+            null
+        } catch (_: java.io.IOException) {
+            null
+        }
+    }
+
     internal fun readFile(a: Args, ws: String): ToolExecution {
         val path = a.str("path", max = 4096)!!
         if (FolderFiles.owns(path)) return readFolder(a, path)

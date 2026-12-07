@@ -19,6 +19,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URI
 import java.util.Base64
 
 /**
@@ -45,10 +46,11 @@ class Transcriber(
         val format = formatOf(mime)
         val request = when (method) {
             TranscribeMethod.AudioTranscriptions -> {
+                val sent = currentOpenAiSttModel(base, model)
                 val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("file", filename, wav.toRequestBody(mime.toMediaType()))
-                    .addFormDataPart("model", model)
-                    .apply { if (!language.isNullOrBlank()) addFormDataPart("language", language) }
+                    .addFormDataPart("model", sent)
+                    .apply { if (!language.isNullOrBlank()) addFormDataPart(languageField(sent), language) }
                     .build()
                 builder("$base/audio/transcriptions", key, gemini).post(body).build()
             }
@@ -174,6 +176,27 @@ class Transcriber(
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        private const val OPENAI_HOST = "api.openai.com"
+        private const val OPENAI_STT_CURRENT = "gpt-transcribe"
+        private val RETIRED_OPENAI_STT = setOf(
+            "whisper-1",
+            "gpt-4o-transcribe",
+            "gpt-4o-mini-transcribe",
+            "gpt-4o-mini-transcribe-2025-12-15",
+        )
+
+        /** OpenAI 下线的转写模型在发送时自动迁至 `gpt-transcribe`，避免已有配置直接报错。 */
+        internal fun currentOpenAiSttModel(baseUrl: String, model: String): String {
+            val host = runCatching { URI(baseUrl.trim()).host }.getOrNull()
+            return if (host.equals(OPENAI_HOST, ignoreCase = true) && model in RETIRED_OPENAI_STT) OPENAI_STT_CURRENT else model
+        }
+
+        /**
+         * 整段转写里指定语言的字段名:gpt-transcribe 一族(含带日期的版本)用数组 `languages[]` 代替单个 `language`,
+         * 两个不能同时发(OpenAI speech-to-text 文档);其它模型照旧 `language`。
+         */
+        internal fun languageField(model: String): String =
+            if (model.startsWith("gpt-transcribe")) "languages[]" else "language"
 
         /** 发给模型的指令:只要原话,不要解释(模型面向英文)。 */
         private const val INSTRUCTION = "Transcribe this recording word for word. Output only the transcript text."

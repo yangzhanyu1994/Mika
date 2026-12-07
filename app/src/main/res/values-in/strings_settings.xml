@@ -178,6 +178,9 @@
     <string name="mcp_servers_help">Tentang</string>
     <string name="mcp_servers_help_text">Server MCP eksternal terpisah dari «Sambungkan komputer». Alatnya muncul dengan sumber MCP di tugas. Bawaan hanya HTTPS; HTTP lokal perlu dicentang. Token tetap di ponsel ini.</string>
     <string name="mcp_servers_delete">Hapus</string>
+    <string name="mcp_manage_clear_token">Hapus token tersimpan</string>
+    <string name="mcp_clear_token_title">Hapus token akses tersimpan?</string>
+    <string name="mcp_clear_token_body">Menghapus token akses tersimpan untuk server ini dari ponsel ini. Permintaan berikutnya akan terhubung tanpa token.</string>
     <string name="mcp_servers_transport_http">HTTP</string>
     <string name="mcp_servers_transport_sse">SSE</string>
     <string name="mcp_servers_transport_stdio">Proses lokal</string>

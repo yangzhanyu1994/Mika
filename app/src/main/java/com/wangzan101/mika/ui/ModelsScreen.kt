@@ -30,11 +30,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.wangzan101.mika.ui.components.MikaDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,12 +55,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wangzan101.mika.core.chatgpt.SignInFailure
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.core.net.LocalHosts
+import com.wangzan101.mika.settings.BaseUrlUpdate
 import com.wangzan101.mika.settings.ModelOption
 import com.wangzan101.mika.settings.ModelOptions
 import com.wangzan101.mika.settings.Provider
@@ -65,6 +71,7 @@ import com.wangzan101.mika.settings.ProviderConfig
 import com.wangzan101.mika.settings.ProviderPresets
 import com.wangzan101.mika.settings.ProviderStore
 import com.wangzan101.mika.settings.RoleChoice
+import com.wangzan101.mika.settings.canEditBaseUrl
 import com.wangzan101.mika.ui.components.BarIconButton
 import com.wangzan101.mika.ui.components.ButtonKind
 import com.wangzan101.mika.ui.components.ButtonSize
@@ -309,6 +316,8 @@ class ProviderDetailActions(
     val setDailyBudget: (Long?) -> Boolean = { false },
     /** 把这家默认的模型设为主模型(账号登录的详情里那一行)。 */
     val useAsMain: () -> Unit = {},
+    /** 就地改这家的接口地址。 */
+    val updateBaseUrl: (String) -> BaseUrlUpdate = { BaseUrlUpdate.Unchanged },
 )
 
 /**
@@ -321,6 +330,7 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
     var changingKey by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf(false) }
+    var editingUrl by remember(p.id) { mutableStateOf(false) }
     var customBudget by remember { mutableStateOf("") }
     var budgetSaveFailed by remember { mutableStateOf(false) }
     var using by remember { mutableStateOf<ModelOption?>(null) }
@@ -342,7 +352,14 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
                     }
                 }
                 ListRow(null, ModelsCopy.KIND) { RowValue(ModelsCopy.kindLabel(p.kind)) }
-                ListRow(null, ModelsCopy.BASE_URL) { RowValue(ModelsCopy.shortUrl(p.baseUrl)) }
+                ListRow(
+                    null, ModelsCopy.BASE_URL,
+                    onClick = if (p.canEditBaseUrl) ({ editingUrl = true }) else null,
+                    modifier = Modifier.testTag("provider-base-url"),
+                ) {
+                    RowValue(ModelsCopy.shortUrl(p.baseUrl))
+                    if (p.canEditBaseUrl) RowChevron()
+                }
                 ListRow(null, ModelsCopy.API_KEY, onClick = { changingKey = true }) {
                     RowValue(if (p.id in ui.keyed) ModelsCopy.KEY_SAVED else ModelsCopy.KEY_NONE)
                     RowValue(ModelsCopy.CHANGE, ValueTone.Link)
@@ -462,6 +479,83 @@ fun ProviderDetailContent(ui: ModelSetupUi, p: Provider, actions: ProviderDetail
             dismissButton = { TextButton({ confirmDelete = false }) { Text(ModelSetupCopy.CANCEL) } },
         )
     }
+    if (editingUrl) {
+        ProviderBaseUrlDialog(
+            current = p.baseUrl,
+            onDismiss = { editingUrl = false },
+            onSave = actions.updateBaseUrl,
+        )
+    }
+}
+
+/** 就地改已保存服务商的接口地址；先做本地校验，保存成功才关掉弹窗。 */
+@Composable
+internal fun ProviderBaseUrlDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> BaseUrlUpdate) {
+    val c = MikaTheme.colors
+    var text by remember { mutableStateOf(current) }
+    var saveError by remember { mutableStateOf<BaseUrlUpdate?>(null) }
+    val problem = baseUrlProblem(text)
+    val errorText = when {
+        problem != null && text.isNotBlank() -> problem
+        saveError == BaseUrlUpdate.Duplicate -> stringResource(R.string.provider_url_duplicate)
+        saveError == BaseUrlUpdate.SaveFailed || saveError == BaseUrlUpdate.Unsupported -> stringResource(R.string.provider_url_save_failed)
+        saveError == BaseUrlUpdate.Invalid -> stringResource(R.string.provider_url_invalid)
+        else -> null
+    }
+    val warnUnencrypted = problem == null && LocalHosts.unencryptedRemote(text)
+    MikaDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.provider_edit_url_title)) },
+        text = {
+            KeyboardDismissArea {
+                Column(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = {
+                            text = it
+                            saveError = null
+                        },
+                        modifier = Modifier.fillMaxWidth().keepsKeyboard().testTag("provider-url-input"),
+                        singleLine = true,
+                        isError = errorText != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                        label = { Text(ModelsCopy.BASE_URL) },
+                        placeholder = { Text(stringResource(R.string.provider_url_edit_hint)) },
+                        trailingIcon = {
+                            if (text.isNotEmpty()) {
+                                IconButton(onClick = { text = ""; saveError = null }) {
+                                    Icon(MikaIcons.Close, stringResource(R.string.clear), Modifier.size(18.dp), tint = c.ink3)
+                                }
+                            }
+                        },
+                        supportingText = errorText?.let { msg -> { Text(msg) } }
+                            ?: if (warnUnencrypted) {
+                                { Text(stringResource(R.string.model_url_unencrypted), color = c.warn) }
+                            } else {
+                                null
+                            },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val result = onSave(text)
+                    if (result == BaseUrlUpdate.Updated || result == BaseUrlUpdate.Unchanged) {
+                        onDismiss()
+                    } else {
+                        saveError = result
+                    }
+                },
+                enabled = problem == null,
+                modifier = Modifier.testTag("provider-url-save"),
+            ) {
+                Text(ModelsCopy.SAVE)
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(ModelSetupCopy.CANCEL) } },
+    )
 }
 
 /**

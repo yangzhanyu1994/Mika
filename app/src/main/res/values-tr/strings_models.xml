@@ -210,6 +210,7 @@
     <string name="voice_protocol">API</string>
     <string name="voice_protocol_openai">OpenAI Speech</string>
     <string name="voice_protocol_gemini">Gemini TTS</string>
+    <string name="voice_protocol_chat_completions_audio">Chat Completions sesi</string>
     <string name="voice_name">Ses</string>
     <string name="voice_speed">Hız</string>
     <string name="voice_auto_read">Her yanıtı sesli oku</string>
@@ -278,4 +279,9 @@
     <string name="voice_hub_notif_headset_reply">Sesli okuma açık · Kulaklık ve yanıt</string>
     <string name="voice_hub_notif_headset">Sesli okuma açık · Yalnızca kulaklık</string>
     <string name="voice_hub_notif_readout_on">Bildirim okuma açık</string>
+    <string name="provider_edit_url_title">Temel URL\'yi düzenle</string>
+    <string name="provider_url_edit_hint">ör. http://machine.local:11434/v1</string>
+    <string name="provider_url_invalid">Geçerli bir http:// veya https:// URL\'si girin</string>
+    <string name="provider_url_duplicate">Bu adrese sahip bir sağlayıcı zaten var</string>
+    <string name="provider_url_save_failed">URL kaydedilemedi; tekrar deneyin</string>
 </resources>

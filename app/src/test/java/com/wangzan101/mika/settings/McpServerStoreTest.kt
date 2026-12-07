@@ -24,6 +24,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -535,5 +536,100 @@ class McpServerStoreTest {
         assertEquals(1, second.failures.size)
         assertEquals(1, closes.get())
         second.close()
+    }
+
+    @Test fun clearTokenRemovesTokenClearsHealthAndStopsAuthHeader() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            val s = store()
+            val addedA = s.add("Demo", "https://localhost/mcp", "secret-token").getOrThrow()
+            val addedB = s.add("Other", "https://other.example/mcp", "other-token").getOrThrow()
+            val configA = addedA.copy(
+                url = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString(),
+                allowLocalHttp = true,
+            )
+            s.update(configA).getOrThrow()
+            assertTrue(s.hasToken(addedA.id))
+            assertEquals("secret-token", s.token(addedA.id))
+            assertTrue(addedA.id in s.savedTokenIds.value)
+            assertTrue(addedB.id in s.savedTokenIds.value)
+
+            scriptTools(server, "private_tool")
+            val before = s.test(configA).getOrThrow()
+            assertEquals(listOf("private_tool"), before.tools)
+            repeat(3) {
+                assertEquals("Bearer secret-token", server.takeRequest().getHeader("Authorization"))
+            }
+            assertTrue(s.health.value.getValue(addedA.id).ok)
+            assertEquals(listOf("private_tool"), s.health.value.getValue(addedA.id).tools)
+
+            s.setToken(addedA.id, "rotated-token")
+            assertEquals("rotated-token", s.token(addedA.id))
+            assertTrue(s.hasToken(addedA.id))
+            assertNull(s.health.value[addedA.id])
+
+            scriptTools(server, "rotated_tool")
+            s.test(configA).getOrThrow()
+            repeat(3) {
+                assertEquals("Bearer rotated-token", server.takeRequest().getHeader("Authorization"))
+            }
+            assertNotNull(s.health.value[addedA.id])
+
+            s.clearToken(addedA.id)
+            assertNull(s.token(addedA.id))
+            assertFalse(s.hasToken(addedA.id))
+            assertFalse(addedA.id in s.savedTokenIds.value)
+            assertNull(s.health.value[addedA.id])
+            assertEquals("other-token", s.token(addedB.id))
+            assertTrue(s.hasToken(addedB.id))
+
+            val secretsBytes = File(tmp.root, "mcp-server-secrets.bin").readBytes()
+            assertFalse(String(secretsBytes, Charsets.UTF_8).contains("rotated-token"))
+
+            val reopened = store()
+            assertNull(reopened.token(addedA.id))
+            assertFalse(reopened.hasToken(addedA.id))
+            assertFalse(addedA.id in reopened.savedTokenIds.value)
+            assertEquals("other-token", reopened.token(addedB.id))
+            assertTrue(addedB.id in reopened.savedTokenIds.value)
+
+            scriptTools(server, "public_tool")
+            val after = reopened.test(configA).getOrThrow()
+            assertEquals(listOf("public_tool"), after.tools)
+            repeat(3) {
+                assertNull(server.takeRequest().getHeader("Authorization"))
+            }
+
+            reopened.remove(addedB.id)
+            assertFalse(addedB.id in reopened.savedTokenIds.value)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun clearTokenAndSavedTokenIdsIgnoreOAuth() {
+        val s = store()
+        val custom = s.add("Custom", "https://custom.example/mcp").getOrThrow()
+
+        val oauthServer = s.add(McpServerConfig(name = "OAuth", url = "https://oauth.example/mcp", auth = "oauth")).getOrThrow()
+        s.setOAuthTokens(
+            oauthServer.id,
+            McpOAuthTokens(accessToken = "oauth-at", clientId = "cid", tokenEndpoint = "https://oauth.example/token"),
+        )
+
+        assertFalse(s.hasToken(oauthServer.id))
+        assertFalse(oauthServer.id in s.savedTokenIds.value)
+
+        s.setToken(custom.id, "first")
+        assertTrue(s.hasToken(custom.id))
+        assertTrue(custom.id in s.savedTokenIds.value)
+
+        s.setToken(custom.id, "   ")
+        assertNull(s.token(custom.id))
+        assertFalse(s.hasToken(custom.id))
+        assertFalse(custom.id in s.savedTokenIds.value)
+
+        s.clearToken(oauthServer.id)
+        assertEquals("oauth-at", s.oauthTokens(oauthServer.id)?.accessToken)
     }
 }
