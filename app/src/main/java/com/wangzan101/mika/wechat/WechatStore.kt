@@ -14,17 +14,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-@Serializable
-data class PendingWechatMessage(
-    val messageId: String,
-    val peer: ChannelPeer,
-    val text: String,
-    val replyToAskId: String? = null,
-    /** Rejected media is a durable notice, never a task with silently missing pictures. */
-    val imageFailure: Boolean = false,
-    /** Null identifies journal records written before image replies were marked explicitly. */
-    val requireMatchingAsk: Boolean? = null,
-)
+typealias PendingWechatMessage = com.wangzan101.mika.channel.PendingChannelMessage
 
 @Serializable
 data class SavedWechatImage(val path: String, val bytes: Long, val sha256: String) : WechatImageSource

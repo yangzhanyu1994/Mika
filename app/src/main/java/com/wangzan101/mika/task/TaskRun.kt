@@ -1058,10 +1058,13 @@ class TaskRun(
         recordRef: () -> RunHandle?,
     ): TaskGate {
         val app = service.application as MikaApp
-        // 微信只使用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
-        val unlockAuthorized = taskUnlockAuthorization(provenance.origin, channelPeer, localUnlockEnabled = { app.deviceAccess.settings.localEnabled }) { peer ->
-            app.wechat.store.canUnlock(peer)
-        }
+        // 远程渠道各自声明能否解锁、各用当前绑定会话的独立授权；仍保留 Channel 来源及原有确认/接管规则。
+        val unlockAuthorized = taskUnlockAuthorization(
+            provenance.origin,
+            channelPeer,
+            localUnlockEnabled = { app.deviceAccess.settings.localEnabled },
+            channelUnlock = app.channels::unlockCheck,
+        )
         var lastUnlockDetail: String? = null
         return TaskGate(states.locked, shellUp,
             refreshLocked = states::refresh,
@@ -1439,7 +1442,7 @@ class TaskRun(
             routes = if (a.speed.replay) RouteMatcher(a.light ?: a.model, a.routeStore, a.knowledge) else null,
             skills = a.catalog,
             memory = a.memory,
-            interaction = service.interaction(conversationId, channelPeer),
+            interaction = service.interaction(conversationId, channelPeer, key),
             profileSnapshot = a.profileSnapshot,
             streamReplies = true,
             userScreens = a.userScreens,

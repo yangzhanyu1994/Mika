@@ -58,7 +58,7 @@
     <string name="task_too_old">کنترل برنامه‌های گوشی به اندروید ۱۲ یا جدیدتر نیاز دارد. گفتگو، وب و کارهای محیط اجرا همچنان در دسترس‌اند.</string>
     <string name="task_shell_died">اتصال برنامهٔ کمکی کنترل گوشی قطع شد و صفحهٔ مجازی بسته شد. پس از اتصال دوباره تلاش کنید.</string>
     <string name="task_running">در حال اجرا</string>
-    <string name="channel_task_accepted">متوجه شدم؛ کار شما ثبت شد.</string>
+    <string name="channel_task_accepted">Mika در حال فکر کردن است…</string>
     <string name="task_step_note">مرحلهٔ %1$d: %2$s</string>
     <string name="task_wait_unlock">در انتظار باز شدن قفل</string>
     <string name="task_wait_unlock_body">پس از باز کردن قفل گوشی ادامه می‌یابد</string>
