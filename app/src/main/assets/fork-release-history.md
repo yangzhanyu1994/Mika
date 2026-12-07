@@ -1,5 +1,11 @@
 ### 近期版本更新说明
 
+#### [v0.2.53](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.53) · 2026-12-07
+
+- **多端私聊远程通道（Telegram / Discord / Slack）**：引入统一的 `RemoteChannels` 共享基础设施，在保留微信通道的同时新增 Telegram Bot、Discord Bot、Slack Socket Mode 私聊接入与设置页引导配对；支持图片与文件双向收发（收图前自动缩放至 `read_file` 5 MiB 预算内、GIF 取首帧、Emoji UTF-16 安全分段与 Markdown 处理），支持按任务替换“正在思考…”占位消息，并遵循严格的主人私聊白名单与默认关闭（fail-closed）的远程解锁授权；同步为通知服务分配互不冲突的前台通知编号并接入备份恢复。
+- **修复聊天附件图片直接发送与识图**：`AgentLoop` 首轮输入及 `steer` 追问注入用户附件图片后，经由受沙箱约束的 `Capability.attachedImage` / `SandboxTools.readAttachedImage`（按对话 `visionEnabled` 开关与 5 MiB 上限校验）直接附带图片字节与 MIME 供多模态模型直接查看，无需绕道脚本解析。
+- **对话生命周期、配置体验与通用技能导入升级**：持久化记录对话 `epoch`，防止已删除对话被滞后写入或定时任务/恢复流程重新复活；支持模型设置中按服务商编辑和重置自定义 Base URL 与预设匹配（含 ChatCompletions Audio TTS 支持）；外部 MCP 服务器弹窗支持查看与清空已保存访问令牌；重构通用路线 / 技能分享与模板文本导入能力，以及明文 HTTP 本地 MCP 地址提示与语音提示增强。
+
 #### [v0.2.52](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.52) · 2026-12-07
 
 - **内置网页直连抓取（`DirectFetch`）与 Ollama 联网搜索**：`web_fetch` 新增默认本机直连抓取与正文/链接提取，已配置的外部抓取服务自动以其作为失败兜底；支持短静态页判断与分页游标续读，并在设置 › 联网搜索新增 Ollama 搜索与抓取引擎（均不自动切换用户已有外部配置）。

@@ -42,6 +42,7 @@ import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.run.Channel
 import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.run.DeliveryState
+import com.wangzan101.mika.core.run.RunDeliveryIds
 import com.wangzan101.mika.core.run.RunId
 import com.wangzan101.mika.core.run.SendOutcome
 import com.wangzan101.mika.core.run.ChannelInteraction
@@ -195,7 +196,7 @@ class TaskService : Service() {
 
     private fun channelFor(peer: ChannelPeer, scheduled: Boolean = false): Channel = when (peer.channelId) {
         LocalChannel.ID -> if (scheduled) scheduledLocalChannel else localChannel
-        else -> checkNotNull((application as com.wangzan101.mika.MikaApp).wechat.channelFor(peer.channelId)) {
+        else -> checkNotNull((application as com.wangzan101.mika.MikaApp).channels.channelFor(peer.channelId)) {
             "unknown channel ${peer.channelId}"
         }
     }
@@ -212,13 +213,13 @@ class TaskService : Service() {
         val peer = run.channelPeer ?: return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             outbox.deliver(channelFor(peer), peer,
-                Delivery.Notice("accepted:${run.key}", peer.threadId, tr(R.string.channel_task_accepted)))
+                Delivery.Notice(RunDeliveryIds.accepted(run.key), peer.threadId, tr(R.string.channel_task_accepted)))
         }
     }
 
-    internal fun interaction(threadId: String, source: ChannelPeer? = null): ChannelInteraction {
+    internal fun interaction(threadId: String, source: ChannelPeer? = null, runKey: String? = null): ChannelInteraction {
         val peer = source ?: ChannelPeer(LocalChannel.ID, "phone-owner", threadId)
-        return ChannelInteraction(outbox, channelFor(peer), peer)
+        return ChannelInteraction(outbox, channelFor(peer), peer, runKey)
     }
 
     /** 任务结束后留在后台的那一页(见 [com.wangzan101.mika.cap.web.PageKeeper]):留着时服务不退,前台通知换成它的。 */
@@ -703,7 +704,7 @@ class TaskService : Service() {
                 if (outcome is ConditionOutcome.Error) {
                     val failure = TaskState.Failed(tr(R.string.task_check_unfinished, outcome.reason), FailKind.Environment)
                     recordTurn(store, run, failure, run.runId.value)
-                    runCatching { notifyResult(run, failure, "condition:${run.key}") }
+                    runCatching { notifyResult(run, failure, RunDeliveryIds.condition(run.key)) }
                         .onFailure { Log.w(TAG, "condition failure notification failed", it) }
                 }
                 center.markDelivered(run)
@@ -711,7 +712,7 @@ class TaskService : Service() {
                 onRunEnded(run, store)
                 return@launch
             }
-            val deliveryId = "result:${run.key}"
+            val deliveryId = RunDeliveryIds.result(run.key)
             run.clearTakeoverStage()
             synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_ATTENTION, run)) }
             // 先发结果通知,再在后台学(提取记忆、记技能结果、起草技能);用进程级作用域,服务退出也做完

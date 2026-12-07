@@ -78,6 +78,9 @@ import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.i18n.AppLanguage
+import com.wangzan101.mika.telegram.TelegramConnectionState
+import com.wangzan101.mika.telegram.ui.TelegramEntryStatus
+import com.wangzan101.mika.telegram.ui.TelegramSettingsScreen
 import com.wangzan101.mika.wechat.WechatConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +89,7 @@ import kotlinx.coroutines.withContext
 private const val SHIZUKU_SETUP_GUIDE_URL = "https://shizuku.rikka.app/guide/setup/"
 
 /** 设置里能进入的子页面;[Home] 是设置首页,[Advanced] 集中放置连接、维护和工程能力。 */
-private enum class SettingsPage { Home, Advanced, VoiceHub, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, DuringWork, Capsule, Language, AssistantAppearance, Notifications, Location, Recommendations, AppLaunch, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
+private enum class SettingsPage { Home, Advanced, VoiceHub, AppAccess, SmsLogin, PhoneOps, Calls, Wechat, Telegram, Discord, Slack, DuringWork, Capsule, Language, AssistantAppearance, Notifications, Location, Recommendations, AppLaunch, Sandbox, Plugins, EnvVars, Recovery, SelfCheck, ComputerAccess, McpServers, Root, Developer, DeviceDirectories, RunStats, Proactive, Backup }
 
 /**
  * 设置页:总状态卡 + 常用 / 我的数据 / 其他。高级与其他只增加一层,各子页返回来时的页面。
@@ -169,6 +172,10 @@ fun SettingsScreen(
     LaunchedEffect(Unit) { root.refresh() }
     val wechat = remember { (context.applicationContext as com.wangzan101.mika.MikaApp).wechat }
     val wechatState by wechat.state.collectAsState()
+    val telegram = remember { (context.applicationContext as com.wangzan101.mika.MikaApp).telegram }
+    val telegramState by telegram.state.collectAsState()
+    val discord = remember { (context.applicationContext as com.wangzan101.mika.MikaApp).discord }
+    val slack = remember { (context.applicationContext as com.wangzan101.mika.MikaApp).slack }
     val flags = remember { FeatureFlags.get(context) }
     var personalStart by remember { mutableStateOf(flags.personalStart()) }
     var splashSkip by remember { mutableStateOf(flags.splashSkip()) }
@@ -333,6 +340,9 @@ fun SettingsScreen(
         add(SettingsSearchEntry("voice-tts", stringResource(R.string.voice_hub_tts_title), stringResource(R.string.role_voice_what), basicGroup, listOf("tts", "kokoro", "melo", "read", "朗读", "声音", "离线朗读", "试听"), MikaIcons.Sound, TileTone.Accent, onOpenVoice))
         add(SettingsSearchEntry("calls", stringResource(R.string.calls_title), stringResource(R.string.calls_entry_sub), basicGroup, listOf("call", "phone", "doubao", "来电", "通话", "电话"), MikaIcons.Phone, TileTone.Ok) { voiceHubChild = false; page = SettingsPage.Calls })
         add(SettingsSearchEntry("wechat", stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), basicGroup, listOf("wechat", "微信"), MikaIcons.Chats, TileTone.Ok) { page = SettingsPage.Wechat })
+        add(SettingsSearchEntry("telegram", stringResource(R.string.telegram_title), "", basicGroup, listOf("telegram", "tg", "电报"), MikaIcons.Message, TileTone.Accent) { page = SettingsPage.Telegram })
+        add(SettingsSearchEntry("discord", stringResource(R.string.discord_title), "", basicGroup, listOf("discord", "dc"), MikaIcons.Message, TileTone.Accent) { page = SettingsPage.Discord })
+        add(SettingsSearchEntry("slack", stringResource(R.string.slack_title), "", basicGroup, listOf("slack"), MikaIcons.Message, TileTone.Accent) { page = SettingsPage.Slack })
         add(SettingsSearchEntry("phone-ops", stringResource(R.string.settings_row_a11y), stringResource(R.string.settings_a11y_sub), privacyGroup, listOf("a11y", "accessibility", "shizuku", "adb", "wireless", "无障碍", "无线调试", "手机操作", "助手"), MikaIcons.Hand, TileTone.Ok) { page = SettingsPage.PhoneOps })
         onOpenBrowser?.let { open ->
             add(SettingsSearchEntry("browser", stringResource(R.string.drawer_browser), "", privacyGroup, listOf("browser", "web", "login", "浏览器", "网页"), MikaIcons.Globe, TileTone.Neutral, open))
@@ -398,6 +408,12 @@ fun SettingsScreen(
             searchEntries = searchEntries,
             wechatState = wechatState, wechatBound = wechat.store.account() != null,
             onOpenWechat = { page = SettingsPage.Wechat },
+            telegramState = telegramState, telegramBound = telegram.store.account() != null,
+            onOpenTelegram = { page = SettingsPage.Telegram },
+            discord = discord,
+            onOpenDiscord = { page = SettingsPage.Discord },
+            slack = slack,
+            onOpenSlack = { page = SettingsPage.Slack },
             onOpenAppAccess = { page = SettingsPage.AppAccess },
             onOpenBrowser = onOpenBrowser,
             onOpenFiles = onOpenFiles,
@@ -451,6 +467,9 @@ fun SettingsScreen(
         SettingsPage.AppAccess -> AppAccessScreen(onBack = toHome)
         SettingsPage.SmsLogin -> SmsLoginSettingsScreen(onBack = toHome)
         SettingsPage.Wechat -> WechatSettingsScreen(wechat, onBack = toHome)
+        SettingsPage.Telegram -> TelegramSettingsScreen(telegram, onBack = toHome)
+        SettingsPage.Discord -> com.wangzan101.mika.discord.ui.DiscordSettingsScreen(discord, onBack = toHome)
+        SettingsPage.Slack -> com.wangzan101.mika.slack.ui.SlackSettingsScreen(slack, onBack = toHome)
         SettingsPage.PhoneOps -> PhoneOpsScreen(
             status, androidRelease, onProblem,
             onRepair = { onFix(Fix.RepairPhoneHelper) }, onUnpair = { onFix(Fix.UnpairPhoneHelper) }, onBack = toHome,
@@ -627,6 +646,13 @@ fun SettingsContent(
     wechatState: WechatConnectionState = WechatConnectionState.NeedsBinding,
     wechatBound: Boolean = false,
     onOpenWechat: () -> Unit = {},
+    telegramState: TelegramConnectionState = TelegramConnectionState.NeedsBinding,
+    telegramBound: Boolean = false,
+    onOpenTelegram: () -> Unit = {},
+    discord: com.wangzan101.mika.discord.DiscordRuntime? = null,
+    onOpenDiscord: () -> Unit = {},
+    slack: com.wangzan101.mika.slack.SlackRuntime? = null,
+    onOpenSlack: () -> Unit = {},
     onOpenAppAccess: () -> Unit = {},
     onOpenSmsLogin: () -> Unit = {},
     onOpenDuringWork: () -> Unit = {},
@@ -712,6 +738,30 @@ fun SettingsContent(
             ListRow(MikaIcons.Chats, stringResource(R.string.wechat_title), stringResource(R.string.wechat_settings_sub), tone = TileTone.Ok, onClick = onOpenWechat) {
                 WechatEntryStatus(wechatState, wechatBound)
                 RowChevron()
+            }
+            ListRow(MikaIcons.Message, stringResource(R.string.telegram_title), onClick = onOpenTelegram) {
+                TelegramEntryStatus(telegramState, telegramBound)
+                RowChevron()
+            }
+            if (discord != null) {
+                ListRow(MikaIcons.Message, stringResource(R.string.discord_title), onClick = onOpenDiscord) {
+                    Text(
+                        com.wangzan101.mika.discord.ui.DiscordEntryStatus(discord),
+                        style = com.wangzan101.mika.ui.theme.MikaType.Caption,
+                        color = MikaTheme.colors.ink3,
+                    )
+                    RowChevron()
+                }
+            }
+            if (slack != null) {
+                ListRow(MikaIcons.Message, stringResource(R.string.slack_title), onClick = onOpenSlack) {
+                    Text(
+                        com.wangzan101.mika.slack.ui.SlackEntryStatus(slack),
+                        style = com.wangzan101.mika.ui.theme.MikaType.Caption,
+                        color = MikaTheme.colors.ink3,
+                    )
+                    RowChevron()
+                }
             }
         }
 

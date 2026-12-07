@@ -6,6 +6,7 @@ import com.wangzan101.mika.cap.sandbox.AndroidSandbox
 import com.wangzan101.mika.cap.sandbox.Attachments
 import com.wangzan101.mika.cap.sandbox.SandboxDirs
 import com.wangzan101.mika.cap.sandbox.SandboxState
+import com.wangzan101.mika.channel.PreparedInboundImage
 import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.wechat.WechatApi
@@ -36,7 +37,7 @@ interface WechatImageFiles {
     suspend fun read(image: Delivery.Image): ByteArray
 }
 
-internal data class PreparedWechatImage(val bytes: ByteArray, val extension: String)
+internal typealias PreparedWechatImage = PreparedInboundImage
 
 internal fun androidWechatImages(context: Context, api: WechatApi): WechatImageFiles {
     val dirs = SandboxDirs(context)

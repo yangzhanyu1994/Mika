@@ -105,6 +105,15 @@ fun SearchField(
     }
 }
 
+/** 页面顶部的一段简短导语。 */
+@Composable
+fun PageIntro(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, modifier.fillMaxWidth().padding(bottom = 12.dp),
+        style = MikaType.Body, color = MikaTheme.colors.ink2,
+    )
+}
+
 /** 空状态:一两句居中的说明。 */
 @Composable
 fun EmptyNote(text: String, modifier: Modifier = Modifier) {

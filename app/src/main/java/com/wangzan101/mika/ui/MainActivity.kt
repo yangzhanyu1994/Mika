@@ -314,6 +314,8 @@ class MainActivity : ComponentActivity() {
         }
         // 电脑连接开着、服务却不在(被系统停过、从后台没能起来):界面在前台时补起来
         (application as MikaApp).mcp.ensureRunning()
+        // 远程渠道的保活服务同理:Android 12+ 后台拉不起来,回到前台一并补上
+        (application as MikaApp).channels.ensureRunning()
         lifecycleScope.launch {
             val scenes = com.wangzan101.mika.automation.SceneStore.get(this@MainActivity)
             val enabled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

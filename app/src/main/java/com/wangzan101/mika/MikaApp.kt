@@ -128,6 +128,32 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
                 com.wangzan101.mika.settings.KeystoreKeyCipher("mika-wechat-account")))
     }
 
+    /** Telegram Bot channel: encrypted token, long-polling monitor, and Channel adapter. */
+    val telegram by lazy {
+        com.wangzan101.mika.telegram.TelegramRuntime(this,
+            com.wangzan101.mika.telegram.TelegramStore(java.io.File(filesDir, "telegram"),
+                com.wangzan101.mika.settings.KeystoreKeyCipher("mika-telegram-account")))
+    }
+
+    /** Discord 渠道：Bot Token、Gateway 监听与渠道适配器；任务仍由 TaskService 执行。 */
+    val discord by lazy { com.wangzan101.mika.discord.DiscordRuntime(this) }
+
+    /** Slack 渠道：Bot/App Token、Socket Mode 监听与渠道适配器；任务仍由 TaskService 执行。 */
+    val slack by lazy { com.wangzan101.mika.slack.SlackRuntime(this) }
+
+    /**
+     * 远程渠道登记表:按 id 找渠道、问能否解锁、启动时拉起、完全退出时停下都走这里。
+     * 新增渠道在这里加一行(再加设置页入口、清单里的服务、备份列表里的加密文件各一行)。
+     */
+    val channels by lazy {
+        com.wangzan101.mika.channel.RemoteChannels(listOf(
+            com.wangzan101.mika.channel.RemoteChannel(com.wangzan101.mika.wechat.WechatChannel.ID) { wechat },
+            com.wangzan101.mika.channel.RemoteChannel(com.wangzan101.mika.telegram.TelegramChannel.ID) { telegram },
+            com.wangzan101.mika.channel.RemoteChannel(com.wangzan101.mika.discord.DiscordChannel.ID) { discord },
+            com.wangzan101.mika.channel.RemoteChannel(com.wangzan101.mika.slack.SlackChannel.ID) { slack },
+        ))
+    }
+
     /** 本机授权的主屏唤醒/解锁；电脑连接和无人值守定时任务共用同一条确定性流程。 */
     val deviceAccess by lazy { com.wangzan101.mika.device.AndroidDeviceAccess(this) { phone.hub.shell.value } }
 
@@ -242,7 +268,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         }
         val local = localChannel(scheduled = false)
         val labels = com.wangzan101.mika.ui.ToolLabels(com.wangzan101.mika.core.assembly.knownTools())
-        RunRecovery(runStore, outbox, { id -> if (id == LocalChannel.ID) local else wechat.channelFor(id) }, object : TriggerOutcomes {
+        RunRecovery(runStore, outbox, { id -> if (id == LocalChannel.ID) local else channels.channelFor(id) }, object : TriggerOutcomes {
             override fun interrupted(key: String, reason: String) = TriggerRuntime.interrupted(app, key, reason)
             override fun delivered(key: String) = TriggerRuntime.delivered(app, key)
             override fun actionFailed(key: String, reason: String) = TriggerRuntime.actionFailed(app, key, reason)
@@ -609,8 +635,8 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         scope.launch { taskRecovery.recover() }
         // 上次进程被杀时没结束的运行:现在就标为中断并告知,不等任务服务起来
         if (!quit) runRecovery.recover().let { if (it.isNotEmpty()) Log.w("MikaTask", "${it.size} runs interrupted by process restart") }
-        // 用户已绑定并打开微信渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
-        wechat.ensureRunning()
+        // 用户已绑定并打开远程渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
+        channels.ensureRunning()
         if (flags.proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
             com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
         ) proactive.start(paused = quit)
@@ -646,7 +672,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         runRecovery.recover()
         RuntimePreparer.ensure(this)
         mcp.ensureRunning()
-        wechat.ensureRunning()
+        channels.ensureRunning()
         if (FeatureFlags.get(this).proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
             com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
         ) proactive.start(paused = false)
