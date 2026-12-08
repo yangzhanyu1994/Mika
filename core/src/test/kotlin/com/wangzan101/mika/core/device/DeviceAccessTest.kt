@@ -59,6 +59,7 @@ class DeviceAccessTest {
         var stateDelayAfterWake = 0L
         var readsAfterWake = 0
         var wakeHook: () -> Unit = {}
+        var dismissHook: () -> Unit = {}
         var targetHook: () -> Unit = {}
         var panelReveal: suspend (Boolean, () -> Boolean) -> Boolean = { _, _ -> false }
         var visibleKind: CredentialKind? = null
@@ -81,6 +82,7 @@ class DeviceAccessTest {
             dismisses++
             delay(dismissDelay)
             if (!current.secure) current = current.copy(keyguardShowing = false, deviceLocked = false)
+            dismissHook()
             return true
         }
         override suspend fun revealCredentialFromLockscreen(afterWake: Boolean, authorized: () -> Boolean) =
@@ -518,6 +520,33 @@ class DeviceAccessTest {
         assertEquals("unlocked", result.status)
         assertEquals(0, p.dismisses + p.reveals + p.fallbacks)
         assertEquals(1, p.entries)
+    }
+
+    @Test fun panelActionWithoutVisibleCredentialsUsesExistingDismissThenProbesAgain() = runTest {
+        val p = Port().apply {
+            current = current.copy(interactive = false)
+            readyTarget = false
+            panelReveal = { _, _ -> true }
+            dismissHook = { readyTarget = true }
+        }
+        val result = access(p, Store().apply { localEnabled = true }).unlockLocal()
+        assertEquals("unlocked", result.status)
+        assertEquals(1, p.wakes)
+        assertEquals(1, p.dismisses)
+        assertEquals(0, p.reveals + p.fallbacks)
+        assertEquals(1, p.entries)
+    }
+
+    @Test fun unsuccessfulPanelNavigationNeverSubmitsIntoAnUnrecognizedScreen() = runTest {
+        val p = Port().apply {
+            readyTarget = false
+            panelReveal = { _, _ -> true }
+        }
+        val s = Store()
+        assertEquals("unsupported_keyguard", access(p, s).unlock().status)
+        assertEquals(1, p.dismisses)
+        assertEquals(0, p.entries)
+        assertFalse(s.attemptBlocked)
     }
 
     @Test fun failedRevealSwipeRetriesOnceBeforeFallbackTap() = runTest {
