@@ -1,5 +1,10 @@
 ### 近期版本更新说明
 
+#### [v0.2.54](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.54) · 2026-12-09
+
+- **修复手机已锁屏时任务可能无法启动**：修正锁屏界面尚未就绪时过早判定成功的问题；无法识别系统输入界面时仍会安全停止。
+- 新增两项回归测试，CI 已通过；三星真机尚未复测。
+
 #### [v0.2.53](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.53) · 2026-12-07
 
 - **多端私聊远程通道（Telegram / Discord / Slack）**：引入统一的 `RemoteChannels` 共享基础设施，在保留微信通道的同时新增 Telegram Bot、Discord Bot、Slack Socket Mode 私聊接入与设置页引导配对；支持图片与文件双向收发（收图前自动缩放至 `read_file` 5 MiB 预算内、GIF 取首帧、Emoji UTF-16 安全分段与 Markdown 处理），支持按任务替换“正在思考…”占位消息，并遵循严格的主人私聊白名单与默认关闭（fail-closed）的远程解锁授权；同步为通知服务分配互不冲突的前台通知编号并接入备份恢复。
