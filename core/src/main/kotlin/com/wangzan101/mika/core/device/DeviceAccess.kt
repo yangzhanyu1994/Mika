@@ -127,10 +127,10 @@ class DeviceAccess(private val port: DeviceAccessPort, private val store: Device
         fun navigationDiagnostics() = steps.map { (name, step) ->
             "$name[sent=${step.sent},elapsed_ms=${step.elapsedMillis},attempts=${step.attempts}]"
         }
-        val panelRevealed = wasSecure && budget.hasTime() && allowed() && navigate("reveal_credential_from_lockscreen") {
+        val panelActionSent = wasSecure && budget.hasTime() && allowed() && navigate("reveal_credential_from_lockscreen") {
             port.revealCredentialFromLockscreen(woke) { budget.hasTime() && allowed() }
         }
-        if (!panelRevealed && !retrying(budget, enabled = woke, ::allowed) { navigate("dismiss", port::dismiss) }) {
+        if (!panelActionSent && !retrying(budget, enabled = woke, ::allowed) { navigate("dismiss", port::dismiss) }) {
             if (!allowed()) return@withLock result("disabled", now)
             return@withLock result("dismiss_failed", read() ?: now, keyguardDiagnostics = navigationDiagnostics())
         }
@@ -144,6 +144,8 @@ class DeviceAccess(private val port: DeviceAccessPort, private val store: Device
         credential.use {
             if (!DeviceCredential.valid(it.kind, it.value)) return@withLock result("credential_unavailable", now)
             var targetReady = false
+            // 发送面板动作不等于系统已显示凭据页。没观察到输入区时，补一次原本跳过的 dismiss。
+            var dismissPending = panelActionSent
             var revealSucceeded = false
             var revealAttempts = 0
             var fallbackTried = false
@@ -165,7 +167,11 @@ class DeviceAccess(private val port: DeviceAccessPort, private val store: Device
                 if (!targetReady) {
                     if (!allowed()) return@withLock result("disabled", current)
                     if (probe != null && budget.elapsedMillis() >= nextNavigationAt) {
-                        if (!revealSucceeded && revealAttempts < 2) {
+                        if (dismissPending && probe.detectedKind == null) {
+                            dismissPending = false
+                            navigate("dismiss", port::dismiss)
+                            nextNavigationAt = budget.elapsedMillis() + pollMs
+                        } else if (!revealSucceeded && revealAttempts < 2) {
                             revealAttempts++
                             val sent = navigate("reveal_credential", port::revealCredential)
                             if (sent) {
