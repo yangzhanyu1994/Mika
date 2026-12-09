@@ -258,4 +258,9 @@
     <string name="drawer_view_knowledge_graph">그래프 보기</string>
     <string name="drawer_space_builder">공간</string>
     <string name="drawer_create_space">새 공간</string>
+    <string name="pip_takeover">제어권 가져오기</string>
+    <string name="pip_takeover_pending">현재 작업이 끝날 때까지 대기 중</string>
+    <string name="pip_hand_back">Mika에게 제어권 돌려주기</string>
+    <string name="pip_takeover_unavailable">지금은 이 화면을 제어할 수 없습니다</string>
+    <string name="pip_control_paused">작은 창을 제어하고 있습니다</string>
 </resources>

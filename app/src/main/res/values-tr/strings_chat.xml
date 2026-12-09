@@ -258,4 +258,9 @@
     <string name="drawer_view_knowledge_graph">Grafiği göster</string>
     <string name="drawer_space_builder">Alanlar</string>
     <string name="drawer_create_space">Alan oluştur</string>
+    <string name="pip_takeover">Kontrolü devral</string>
+    <string name="pip_takeover_pending">Geçerli işlemin bitmesi bekleniyor</string>
+    <string name="pip_hand_back">Kontrolü Mika’ya geri ver</string>
+    <string name="pip_takeover_unavailable">Bu ekran şu anda kontrol edilemiyor</string>
+    <string name="pip_control_paused">Küçük pencereyi kontrol ediyorsunuz</string>
 </resources>

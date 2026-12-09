@@ -269,4 +269,9 @@
     <string name="drawer_view_knowledge_graph">نمایش گراف</string>
     <string name="drawer_space_builder">فضاها</string>
     <string name="drawer_create_space">ایجاد فضا</string>
+    <string name="pip_takeover">به‌دست گرفتن کنترل</string>
+    <string name="pip_takeover_pending">در انتظار پایان اقدام فعلی</string>
+    <string name="pip_hand_back">بازگرداندن کنترل به Mika</string>
+    <string name="pip_takeover_unavailable">فعلاً نمی‌توان این صفحه را کنترل کرد</string>
+    <string name="pip_control_paused">شما در حال کنترل پنجرهٔ کوچک هستید</string>
 </resources>

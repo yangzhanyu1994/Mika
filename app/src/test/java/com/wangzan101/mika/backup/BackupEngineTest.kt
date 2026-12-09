@@ -297,6 +297,31 @@ class BackupEngineTest {
         assertTrue(manifest.entries.any { it.path == "files/settings/provider-keys.json" })
     }
 
+    @Test fun importReportsCompletionOnlyAfterRestoredFilesAreOnDisk() {
+        val source = tmp.newFolder("report-src")
+        source.write("settings/plain.json", "restored")
+        val destination = tmp.newFolder("report-dst")
+        val reports = mutableListOf<BackupManifest>()
+        val e = BackupEngine(destination, tmp.newFolder("report-dst-prefs"), { importCipher },
+            onRestored = { manifest ->
+                assertEquals("restored", File(destination, "settings/plain.json").readText())
+                reports += manifest
+            },
+        )
+        val zip = exportBytes(source, tmp.newFolder("report-src-prefs"))
+        e.inspect(ByteArrayInputStream(zip))
+        e.export(ByteArrayOutputStream())
+        assertTrue(reports.isEmpty())
+        try {
+            e.import(ByteArrayInputStream("not a ZIP".toByteArray()), replace = true)
+            fail("invalid ZIP must be rejected")
+        } catch (_: BackupException) {
+            assertTrue(reports.isEmpty())
+        }
+        val restored = e.import(ByteArrayInputStream(zip), replace = true)
+        assertEquals(listOf(restored), reports)
+    }
+
     private fun readZip(zip: ByteArray): Map<String, ByteArray> {
         val entries = mutableMapOf<String, ByteArray>()
         java.util.zip.ZipInputStream(ByteArrayInputStream(zip)).use { input ->

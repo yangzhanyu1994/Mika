@@ -258,4 +258,9 @@
     <string name="drawer_view_knowledge_graph">查看图谱</string>
     <string name="drawer_space_builder">空间应用</string>
     <string name="drawer_create_space">新建空间</string>
+    <string name="pip_takeover">接管小窗</string>
+    <string name="pip_takeover_pending">等待当前操作结束</string>
+    <string name="pip_hand_back">交还给 Mika</string>
+    <string name="pip_takeover_unavailable">暂时无法接管这块屏幕</string>
+    <string name="pip_control_paused">你正在操作小窗</string>
 </resources>

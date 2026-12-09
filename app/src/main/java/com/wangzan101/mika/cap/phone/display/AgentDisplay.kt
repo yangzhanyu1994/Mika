@@ -55,6 +55,21 @@ class AgentDisplay(
     @Volatile private var released = false
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    @Volatile private var interactive = false
+    private val previewWidthLimit get() = if (interactive) 720 else PREVIEW_SHORT_SIDE
+
+    fun setInteractiveQuality(enabled: Boolean) {
+        if (interactive == enabled || released) return
+        interactive = enabled
+        handler.post {
+            synchronized(frameLock) {
+                val bmp = fullFrame
+                if (!released && hasFrame && bmp != null) {
+                    _frames.value = uprightDisplayFrame(bmp, frameGeometry, frameGeometry.previewWidth(previewWidthLimit), paint)
+                }
+            }
+        }
+    }
 
     private val process = Runnable {
         pending = false
@@ -82,7 +97,7 @@ class AgentDisplay(
     private fun schedule() {
         if (pending || released) return
         pending = true
-        val wait = lastProcessedAt + FRAME_INTERVAL_MS - SystemClock.uptimeMillis()
+        val wait = lastProcessedAt + (if (interactive) 33L else FRAME_INTERVAL_MS) - SystemClock.uptimeMillis()
         if (wait > 0) handler.postDelayed(process, wait) else handler.post(process)
     }
 
@@ -111,7 +126,7 @@ class AgentDisplay(
                 // 限速或线程调度会延后消费，不能把复制位图的时刻记成帧时刻。
                 frameTimestampNanos = image.timestamp
                 frameGeometry = capturedGeometry
-                _frames.value = uprightDisplayFrame(bmp, capturedGeometry, capturedGeometry.previewWidth(PREVIEW_SHORT_SIDE), paint)
+                _frames.value = uprightDisplayFrame(bmp, capturedGeometry, capturedGeometry.previewWidth(previewWidthLimit), paint)
             }
         } finally {
             image.close()

@@ -280,4 +280,9 @@
     <string name="drawer_view_knowledge_graph">Ver grafo</string>
     <string name="drawer_space_builder">Espacios</string>
     <string name="drawer_create_space">Crear espacio</string>
+    <string name="pip_takeover">Tomar el control</string>
+    <string name="pip_takeover_pending">Esperando a que termine la acción actual</string>
+    <string name="pip_hand_back">Devolver el control a Mika</string>
+    <string name="pip_takeover_unavailable">No se puede controlar esta pantalla ahora</string>
+    <string name="pip_control_paused">Estás controlando la ventana flotante</string>
 </resources>

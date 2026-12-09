@@ -215,6 +215,16 @@ class ShizukuShellUserService : IMikaShell.Stub {
     override fun recordSystemAudio(seconds: Int, info: android.os.Bundle): android.os.ParcelFileDescriptor? =
         delegate.recordSystemAudio(seconds, info)
 
+    override fun injectTouchEvent(
+        displayId: Int,
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        pointerIds: IntArray?,
+        xs: FloatArray?,
+        ys: FloatArray?,
+    ): Boolean = delegate.injectTouchEvent(displayId, action, downTime, eventTime, pointerIds, xs, ys)
+
     override fun destroy() {
         runCatching { delegate.releaseAll() }
         exitProcess(0)

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,13 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import com.wangzan101.mika.ui.theme.MikaType
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.wangzan101.mika.core.run.ManualControl
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -297,9 +305,32 @@ private fun PipWindow(
     val outer = RoundedCornerShape(if (pip.expanded) 26.dp else 16.dp)
     val inner = RoundedCornerShape(if (pip.expanded) 22.dp else 13.dp)
     val insetDp = if (pip.expanded) 4.dp else 3.dp
-    // 直接操作:开了开关、小窗展开、有画面、口子还活着时才把点/滑注入到虚拟屏
-    val operate = operateEnabled && pip.expanded && frame != null && pipInput != null
-    val operateInput = pipInput.takeIf { operate }
+    // Only a user action in this expanded phone preview may request actual touch ownership.
+    val controlInput = pipInput.takeIf {
+        operateEnabled && pip.visible && !pip.closed && pip.expanded && pip.mode != PipMode.Done &&
+            !webContent && frame != null
+    }
+    val controlState = controlInput?.controlState?.collectAsState()?.value ?: ManualControl.State.Automatic
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // A cancelled host session can never be revived. Use a fresh token for each request.
+    var activeSession by remember(controlInput) { mutableStateOf<ManualControl.Session?>(null) }
+    val owner = activeSession
+    val operate = controlInput != null && owner?.isCancelled == false && controlState == ManualControl.State.Manual
+    val operateInput = controlInput.takeIf { operate }
+    DisposableEffect(controlInput, owner, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && owner != null) controlInput?.releaseControl(owner)
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (owner != null) controlInput?.releaseControl(owner)
+        }
+    }
+    DisposableEffect(operateInput) {
+        operateInput?.onInteractiveChanged(true)
+        onDispose { operateInput?.onInteractiveChanged(false) }
+    }
     val breath = if (pip.mode == PipMode.NeedsYou && !reduceMotion) {
         rememberInfiniteTransition(label = "breathe").animateFloat(
             1f, 0.55f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "breathe",
@@ -361,7 +392,7 @@ private fun PipWindow(
                     val fit = fittedSize(frame.width, frame.height, w - insetDp * 2, h - insetDp * 2)
                     Box(
                         Modifier.size(fit.first, fit.second).testTag("pip-frame")
-                            .then(if (operateInput != null) operateInputModifier(operateInput, scope) else Modifier),
+                            .then(if (operateInput != null) Modifier.virtualScreenTouch(operateInput) else Modifier),
                     ) {
                         Image(image, stringResource(R.string.pip_screen), Modifier.fillMaxSize(), alignment = Alignment.Center,
                             contentScale = ContentScale.Fit)
@@ -371,11 +402,37 @@ private fun PipWindow(
             if (pip.expanded) {
                 // 左上角:返回(直接操作时)、一次性恢复声音、关掉小画面;不伪造与真实音频无关的开关状态
                 Row(Modifier.align(Alignment.TopStart).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (controlInput != null) {
+                        val unsupported = stringResource(R.string.pip_takeover_unavailable)
+                        val context = LocalContext.current
+                        PipControlButton(
+                            label = stringResource(when {
+                                operate -> R.string.pip_hand_back
+                                controlState == ManualControl.State.Requesting -> R.string.pip_takeover_pending
+                                else -> R.string.pip_takeover
+                            }),
+                            onClick = {
+                                when {
+                                    operate -> controlInput.endControl()
+                                    controlState == ManualControl.State.Automatic -> {
+                                        val request = ManualControl.Session()
+                                        activeSession = request
+                                        scope.launch {
+                                            if (!controlInput.beginControl(request) && !request.isCancelled) {
+                                                Toast.makeText(context, unsupported, Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            tag = if (operate) "pip-hand-back" else "pip-take-over",
+                        )
+                    }
                     if (operateInput != null) {
                         PipButton(
                             icon = MikaIcons.Back,
                             label = stringResource(R.string.pip_back),
-                            onClick = { scope.launch { operateInput.back() } },
+                            onClick = { val version = operateInput.controlVersion; scope.launch { operateInput.back(version) } },
                             tag = "pip-back",
                         )
                     }
@@ -411,6 +468,20 @@ private fun PipWindow(
 }
 
 @Composable
+private fun PipControlButton(label: String, onClick: () -> Unit, tag: String) {
+    Box(
+        Modifier.height(26.dp)
+            .floatShadow(MikaTheme.colors, RoundedCornerShape(13.dp))
+            .background(MikaTheme.colors.glass, RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = MikaType.Caption, color = MikaTheme.colors.ink, maxLines = 1) }
+}
+
+@Composable
 private fun PipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, tag: String) {
     Box(
         Modifier.size(26.dp)
@@ -427,33 +498,4 @@ private fun fittedSize(frameW: Int, frameH: Int, innerW: Dp, innerH: Dp): Pair<D
     val a = frameW.toFloat() / frameH
     val w = if (innerW / a <= innerH) innerW else innerH * a
     return w to w / a
-}
-
-/** 直接操作时小窗画面的触摸:按下没动就点一下,动了就按走过的点滑一笔;坐标按这个框归一化到 0..1。 */
-private fun operateInputModifier(input: PipInput, scope: CoroutineScope): Modifier = Modifier.pointerInput(input) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        down.consume()
-        val points = mutableListOf(down.position)
-        var lastUptime = down.uptimeMillis
-        var moved = false
-        while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            change.consume()
-            points += change.position
-            lastUptime = change.uptimeMillis
-            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-        }
-        val pts = points.map { p ->
-            (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f)
-        }
-        if (!moved) {
-            val (fx, fy) = pts.last()
-            scope.launch { input.tap(fx, fy) }
-        } else {
-            val duration = (lastUptime - down.uptimeMillis).coerceIn(80L, 600L)
-            scope.launch { input.swipe(pts, duration) }
-        }
-    }
 }

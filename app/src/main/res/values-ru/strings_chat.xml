@@ -291,4 +291,9 @@
     <string name="drawer_view_knowledge_graph">Открыть граф</string>
     <string name="drawer_space_builder">Пространства</string>
     <string name="drawer_create_space">Создать пространство</string>
+    <string name="pip_takeover">Взять управление</string>
+    <string name="pip_takeover_pending">Ожидание завершения текущего действия</string>
+    <string name="pip_hand_back">Вернуть управление Mika</string>
+    <string name="pip_takeover_unavailable">Сейчас нельзя управлять этим экраном</string>
+    <string name="pip_control_paused">Вы управляете мини-окном</string>
 </resources>

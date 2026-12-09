@@ -258,4 +258,9 @@
     <string name="drawer_view_knowledge_graph">グラフを表示</string>
     <string name="drawer_space_builder">スペース</string>
     <string name="drawer_create_space">新しいスペース</string>
+    <string name="pip_takeover">操作を引き継ぐ</string>
+    <string name="pip_takeover_pending">現在の操作が終わるまで待機中</string>
+    <string name="pip_hand_back">Mika に操作を戻す</string>
+    <string name="pip_takeover_unavailable">現在この画面は操作できません</string>
+    <string name="pip_control_paused">小窓を操作中です</string>
 </resources>

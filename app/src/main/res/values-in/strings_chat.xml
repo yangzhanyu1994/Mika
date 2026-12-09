@@ -258,4 +258,9 @@
     <string name="drawer_view_knowledge_graph">Lihat grafik</string>
     <string name="drawer_space_builder">Ruang</string>
     <string name="drawer_create_space">Buat ruang</string>
+    <string name="pip_takeover">Ambil alih kendali</string>
+    <string name="pip_takeover_pending">Menunggu tindakan saat ini selesai</string>
+    <string name="pip_hand_back">Kembalikan kendali ke Mika</string>
+    <string name="pip_takeover_unavailable">Layar ini tidak dapat dikendalikan sekarang</string>
+    <string name="pip_control_paused">Anda sedang mengendalikan jendela kecil</string>
 </resources>

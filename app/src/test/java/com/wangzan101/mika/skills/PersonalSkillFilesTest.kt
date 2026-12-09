@@ -100,6 +100,40 @@ class PersonalSkillFilesTest {
         assertTrue(File(tmp.root, "skills/archive").listFiles().orEmpty().isNotEmpty())
     }
 
+    @Test fun restoringImportedSkillReplacesAllFilesAndCanBeUndone() {
+        val f = files()
+        val old = skill("pdf", body = "旧版本").copy(origin = SkillOrigin(
+            kind = SkillOrigin.KIND_GITHUB, url = "https://example.invalid/pdf",
+            importedAt = 1, format = SkillOrigin.FORMAT_STANDARD,
+        ))
+        val newer = old.copy(markdown = old.markdown.replace("旧版本", "新版本"))
+        f.putImported(old, mapOf("old.txt" to byteArrayOf(1), "common.txt" to byteArrayOf(2)))
+        f.putImported(newer, mapOf("scripts/new.py" to byteArrayOf(3), "common.txt" to byteArrayOf(4)))
+        assertTrue("imported/pdf/scripts/new.py" in f.importedFiles())
+
+        assertTrue(f.restore(f.revisions(old.name).first().id))
+        assertEquals(old, f.get(old.name))
+        assertEquals(listOf("common.txt", "old.txt"), f.files(old.name))
+        assertEquals(listOf<Byte>(2), f.readFile(old.name, "common.txt")?.toList())
+        assertFalse("imported/pdf/scripts/new.py" in f.importedFiles())
+
+        assertTrue(f.restore(f.revisions(old.name).first().id))
+        assertEquals(newer, f.get(old.name))
+        assertEquals(listOf("common.txt", "scripts/new.py"), f.files(old.name))
+        assertFalse("imported/pdf/old.txt" in f.importedFiles())
+    }
+
+    @Test fun incompleteArchiveDoesNotReplaceCurrentSkill() {
+        val f = files()
+        f.put(skill("my-trip", body = "旧版本"))
+        val current = skill("my-trip", body = "新版本")
+        f.put(current)
+        val revision = f.revisions(current.name).first().id
+        assertTrue(File(tmp.root, "skills/archive/$revision/SKILL.md").delete())
+        assertFalse(f.restore(revision))
+        assertEquals(current, f.get(current.name))
+    }
+
     @Test fun missingSkillFileStillListed() {
         files().put(skill("lao-ma-msg"))
         File(tmp.root, "skills/personal/lao-ma-msg/SKILL.md").delete()

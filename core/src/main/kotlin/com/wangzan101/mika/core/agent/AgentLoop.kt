@@ -790,6 +790,8 @@ class AgentLoop(
         }
 
         private suspend fun runStep(step: Int): TaskState? {
+            tools.manualControl?.awaitAutomatic()
+            val controlVersion = tools.manualControl?.version
             appendSteers(history, inbox)
             if (maxSteps != Int.MAX_VALUE) TurnPolicy.beforeStep(TurnSnapshot(step, maxSteps))?.let { history += ctx.notice(it.source, it.text) }
             appendRuntimeState(history, place, labels, step)
@@ -840,6 +842,11 @@ class AgentLoop(
             }
             if (routed == null) {
                 keepInterrupted(history, inbox, step)
+                return null
+            }
+            tools.manualControl?.awaitAutomatic()
+            if (controlVersion != tools.manualControl?.version) {
+                history += ctx.notice("manual_control_changed", "The user controlled the screen. Read the current screen before acting.")
                 return null
             }
             var (reply, used) = routed

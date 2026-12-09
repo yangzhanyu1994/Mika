@@ -19,6 +19,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -132,12 +133,33 @@ class PersonalSkillFiles(dir: File) : PersonalSkills {
         if (row["hadPrevious"] != JsonPrimitive(true)) return false
         val name = (row["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(PersonalSkills.NAME::matches) ?: return false
         val before = File(archiveDir, revision)
-        if (!before.isDirectory || read(before, name) == null) return false
-        archive(name, "restore")
-        before.copyRecursively(File(personalDir, name), overwrite = true)
-        log(UUID.randomUUID().toString(), "restored", name, true)
-        changed()
-        return true
+        val target = File(personalDir, name)
+        val priorRevision = UUID.randomUUID().toString()
+        val prior = File(archiveDir, priorRevision)
+        val staged = File(archiveDir, ".restore-$priorRevision")
+        try {
+            // Stage the whole archive before touching the live skill. Overlay copying leaves
+            // scripts and other attachments that exist only in the version being replaced.
+            if (!File(before, SKILL_FILE).isFile || read(before, name) == null ||
+                !before.copyRecursively(staged)) return false
+            Files.createDirectories(personalDir.toPath())
+            val hadPrevious = target.isDirectory
+            if (hadPrevious) Files.move(target.toPath(), prior.toPath())
+            try {
+                Files.move(staged.toPath(), target.toPath())
+            } catch (e: IOException) {
+                if (hadPrevious) Files.move(prior.toPath(), target.toPath())
+                return false
+            }
+            changed()
+            log(priorRevision, "restore", name, hadPrevious)
+            log(UUID.randomUUID().toString(), "restored", name, true)
+            return true
+        } catch (_: IOException) {
+            return false
+        } finally {
+            staged.deleteRecursively()
+        }
     }
 
     @Synchronized override fun files(name: String): List<String> =

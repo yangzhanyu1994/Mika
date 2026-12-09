@@ -19,11 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
 import com.wangzan101.mika.backup.BackupEngine
 import com.wangzan101.mika.backup.BackupManifest
-import com.wangzan101.mika.quit.MikaQuit
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
@@ -58,15 +58,13 @@ fun BackupScreen(onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingManifest by remember { mutableStateOf<BackupManifest?>(null) }
-    var importedManifest by remember { mutableStateOf<BackupManifest?>(null) }
 
     suspend fun doImport(uri: Uri, replace: Boolean) {
         try {
-            val manifest = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 context.contentResolver.openInputStream(uri)?.use { engine.import(it, replace) }
                     ?: throw IOException("Could not open the backup file")
             }
-            importedManifest = manifest
         } catch (_: Exception) {
             status = context.getString(R.string.backup_import_failed)
         }
@@ -196,27 +194,25 @@ fun BackupScreen(onBack: () -> Unit) {
         )
     }
 
-    // Import done: show what came back, then close the app so the fresh data loads.
-    importedManifest?.let { manifest ->
-        MikaDialog(
-            onDismissRequest = { importedManifest = null },
-            title = { Text(stringResource(R.string.backup_imported_title)) },
-            text = {
-                Column {
-                    Text(context.getString(R.string.backup_imported_body, manifest.entries.size))
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.backup_after_import_body))
-                }
-            },
-            confirmButton = {
-                TextButton({
-                    importedManifest = null
-                    MikaQuit.quit(context)
-                }) { Text(stringResource(R.string.backup_close_app)) }
-            },
-            dismissButton = {
-                TextButton({ importedManifest = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
+}
+
+/** The only exit after successful restore; old app data remains loaded until process exit. */
+@Composable
+internal fun BackupRestoredDialog(manifest: BackupManifest, onCloseApp: () -> Unit) {
+    val context = LocalContext.current
+    MikaDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(stringResource(R.string.backup_imported_title)) },
+        text = {
+            Column {
+                Text(context.getString(R.string.backup_imported_body, manifest.entries.size))
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.backup_after_import_body))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onCloseApp) { Text(stringResource(R.string.backup_close_app)) }
+        },
+    )
 }

@@ -73,6 +73,7 @@ class BackupEngine(
     private val clock: () -> Long = System::currentTimeMillis,
     private val appVersionName: String = "",
     private val appVersionCode: Long = 0,
+    private val onRestored: (BackupManifest) -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -121,6 +122,7 @@ class BackupEngine(
                 cipherFor = { alias -> com.wangzan101.mika.settings.KeystoreKeyCipher(alias) },
                 appVersionName = com.wangzan101.mika.BuildConfig.VERSION_NAME,
                 appVersionCode = com.wangzan101.mika.BuildConfig.VERSION_CODE.toLong(),
+                onRestored = BackupRestoreGate::markRestored,
             )
         }
     }
@@ -262,7 +264,7 @@ class BackupEngine(
             }
             writeAtomically(target, out)
         }
-        return manifest.copy(entries = restored)
+        return manifest.copy(entries = restored).also(onRestored)
     }
 
     /** Files to include, as (ZIP path, file), in deterministic order. */

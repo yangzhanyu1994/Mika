@@ -270,4 +270,9 @@
     <string name="drawer_view_knowledge_graph">View graph</string>
     <string name="drawer_space_builder">Spaces</string>
     <string name="drawer_create_space">Create space</string>
+    <string name="pip_takeover">Take control</string>
+    <string name="pip_takeover_pending">Waiting for current action</string>
+    <string name="pip_hand_back">Hand back to Mika</string>
+    <string name="pip_takeover_unavailable">Cannot control this screen right now</string>
+    <string name="pip_control_paused">You are controlling the small window</string>
 </resources>
