@@ -38,10 +38,20 @@ class ForkReleaseHistoryTest {
         val source = File("src/main/assets/fork-release-history.md").readText()
         val history = ForkReleaseHistory.parse(source)
         assertTrue(history.size >= 6)
-        assertEquals("0.2.53", history.first().version)
-        assertTrue(history.first().notes.contains("Telegram"))
-        assertTrue(history.first().notes.contains("Discord"))
-        assertTrue(history.first().notes.contains("Slack"))
+        val versions = history.map { it.version }
+        val newestFirst = compareByDescending<String> { it.substringBefore('.').toInt() }
+            .thenByDescending { it.split('.')[1].toInt() }
+            .thenByDescending { it.substringAfterLast('.').toInt() }
+        assertEquals(versions.distinct().sortedWith(newestFirst), versions)
+        val currentNotes = history.first { it.version == "0.2.55" }.notes
+        listOf("小窗实时接管", "无线调试重新配对", "个人技能回滚", "恢复备份").forEach {
+            assertTrue("Missing v0.2.55 note: ${it}", currentNotes.contains(it))
+        }
+        assertTrue(history.any { it.version == "0.2.54" && it.notes.contains("已锁屏") })
+        val channelNotes = history.first { it.version == "0.2.53" }.notes
+        assertTrue(channelNotes.contains("Telegram"))
+        assertTrue(channelNotes.contains("Discord"))
+        assertTrue(channelNotes.contains("Slack"))
         assertTrue(history.any { it.version == "0.2.52" && it.notes.contains("DirectFetch") && it.notes.contains("Ollama") && it.notes.contains("虚拟屏独立唤醒") })
         assertTrue(history.any { it.version == "0.2.51" && it.notes.contains("自动亮屏解锁") && it.notes.contains("使用密码") })
         assertTrue(history.any { it.version == "0.2.50" && it.notes.contains("教 Mika 2.0") && it.notes.contains("草稿可按示范记录找回") })
