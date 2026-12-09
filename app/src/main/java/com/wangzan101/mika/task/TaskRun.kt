@@ -1047,6 +1047,10 @@ class TaskRun(
                 model = model, light = light, routedLight = routedLight, tools = tools,
                 basePrompt = basePrompt, promptHook = promptHook, phoneScreen = phoneScreen,
                 taskGate = taskGate, dispatcherRef = { dispatcher }, knowledge = knowledge,
+                deferPhoneOpening = {
+                    provenance.origin == RunOrigin.Trigger && mcpEndpoints().isNotEmpty() &&
+                        run { states.refresh(); states.locked.value }
+                },
                 trace = trace, registeredRecord = registeredRecord, apps = apps, web = web,
                 runSpec = runSpec, runApproval = runApproval, observed = observed,
                 miniAppIndex = miniAppIndex, speed = speed, routeStore = routeStore,
@@ -1433,6 +1437,7 @@ class TaskRun(
         val phoneScreen: LazyPhoneScreen,
         val taskGate: TaskGate,
         val dispatcherRef: () -> ToolDispatcher?,
+        val deferPhoneOpening: () -> Boolean,
         val knowledge: KnowledgeStore,
         val trace: com.wangzan101.mika.core.trace.RunTrace?,
         val registeredRecord: RunHandle?,
@@ -1463,6 +1468,7 @@ class TaskRun(
             a.basePrompt + USER_REPLY_STYLE + resultStyle +
                 (if (mcpEndpoints().isNotEmpty()) MCP_LOOKUP_STYLE else ""),
             promptTransform = { a.promptHook.transform(it) },
+            deferPhoneOpening = a.deferPhoneOpening,
             gate = { w ->
                 if (a.phoneScreen.acquired && a.dispatcherRef()?.surface != WEB) phone?.screen?.let { awaitUserPick(it, a.taskGate, w) }
                 if (a.taskGate.pass({ a.phoneScreen.acquired && a.dispatcherRef()?.surface != WEB }, w))

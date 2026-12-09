@@ -206,6 +206,8 @@ class AgentLoop(
     private val launchPrefs: AppLaunch.Prefs? = null,
     /** 开局的小应用索引(见 [com.wangzan101.mika.core.miniapp.MiniAppIndex]),由调用方按来源取好;没有为 null。 */
     internal val miniapps: String? = null,
+    /** A scheduled run can consider off-screen tools before any speculative phone action. */
+    private val deferPhoneOpening: () -> Boolean = { false },
 ) {
     init {
         require(maxSteps > 0) { "maxSteps must be positive" }
@@ -697,6 +699,12 @@ class AgentLoop(
         }
 
         private suspend fun replayOpening() {
+            if (deferPhoneOpening()) {
+                emit(RunEvent.State(now(), "phone_opening_deferred", "locked_trigger_with_mcp"))
+                history += ctx.notice("phone_opening_deferred",
+                    "This scheduled task started with the phone locked. If a configured MCP tool can complete the task, use it directly without opening an app. If the user requested an app, or the task needs the phone UI, select the appropriate phone tool normally.")
+                return
+            }
             // 第一次模型调用之前:公开设置页先跳一次。跳成并且前台是设置时,不再回放点按路线(那些编号已经过期)。
             // 没跳成只试一次,然后仍可回放或交给模型。点名用网页、只读或无手机能力时不抢先打开。
             val webOnly = task.trimStart().startsWith(WEB_CHANNEL_PREFIX)
