@@ -313,4 +313,9 @@
     <string name="drawer_view_knowledge_graph">عرض المخطط</string>
     <string name="drawer_space_builder">المساحات</string>
     <string name="drawer_create_space">إنشاء مساحة</string>
+    <string name="pip_takeover">تولّي التحكم</string>
+    <string name="pip_takeover_pending">بانتظار انتهاء الإجراء الحالي</string>
+    <string name="pip_hand_back">إعادة التحكم إلى Mika</string>
+    <string name="pip_takeover_unavailable">لا يمكن التحكم بهذه الشاشة الآن</string>
+    <string name="pip_control_paused">أنت تتحكم في النافذة المصغّرة</string>
 </resources>

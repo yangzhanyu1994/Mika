@@ -373,12 +373,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         shareJob?.cancel()
-        // 还没绑到对话的私有副本随这次接收结束清掉;已接受的草稿由 CurrentChat 恢复,不在这里删除。
-        requestedSharedDraft?.let { (application as MikaApp).sharedDrafts.discard(it.draft.image) }
-        requestedSharedDraft = null
-        if (isFinishing) {
-            (application as MikaApp).chat.cancelPendingSharedDraft()
+        // 恢复后不再用当前 Activity 的旧草稿状态写入或清理磁盘。
+        if (BackupRestoreGate.restored.value == null) {
+            // 还没绑到对话的私有副本随这次接收结束清掉;已接受的草稿由 CurrentChat 恢复,不在这里删除。
+            requestedSharedDraft?.let { (application as MikaApp).sharedDrafts.discard(it.draft.image) }
+            if (isFinishing) (application as MikaApp).chat.cancelPendingSharedDraft()
         }
+        requestedSharedDraft = null
         super.onDestroy()
     }
 

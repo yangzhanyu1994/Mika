@@ -1,5 +1,7 @@
 package com.wangzan101.mika.task
 
+import com.wangzan101.mika.core.run.ManualControl
+import kotlinx.coroutines.async
 import com.wangzan101.mika.R
 import com.wangzan101.mika.chat.WorkReply
 import com.wangzan101.mika.i18n.tr
@@ -267,6 +269,7 @@ class TaskRun(
     private val _steers = Mirrored<List<SteerNote>>(emptyList(), service.taskState._steers)
     private val _displayId = Mirrored(-1, env.agentDisplayId)
     /** 小窗直接操作的口子:屏建好才有,释放时清空。 */
+    private val pipControl = ManualControl { (pipInput.value as? PipInputImpl)?.cancelActiveTouch() }
     private val _pipInput = Mirrored<PipInput?>(null, service.taskState._pipInput)
     /** 虚拟屏上打开过 App:画中画据此才出来(只建了空屏、没打开过 App 时没有画面)。 */
     private val _appShown = Mirrored(false, env.agentAppShown)
@@ -382,7 +385,46 @@ class TaskRun(
             }
         }
     }
-    fun takeOver(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handOver(waitKey) } } }
+    private suspend fun beginPipControl(session: ManualControl.Session, ready: suspend () -> Boolean): Boolean {
+        if (!pipControl.begin(session = session)) return false
+        return try {
+            val accepted = pipControl.userInput(session) { withContext(Dispatchers.IO) { ready() } } == true
+            if (accepted) loop?.state?.value?.let(::publish) else endPipControl(session)
+            accepted
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { endPipControl(session) }
+            throw e
+        } catch (_: Exception) {
+            endPipControl(session)
+            false
+        }
+    }
+
+    private suspend fun endPipControl(session: ManualControl.Session): Boolean {
+        var released = false
+        pipControl.end(session) { released = true; true }
+        if (released) loop?.state?.value?.let(::publish)
+        return released
+    }
+
+    private fun continueAfterPipControl(): kotlinx.coroutines.Deferred<Unit> {
+        val session = pipControl.currentSession
+        val waiting = takeover?.takeIf { it.stage.value == Takeover.Stage.Waiting }
+        val waitKey = waiting?.waitKey
+        return scope.async {
+            if (session != null && endPipControl(session)) waiting?.handBack(waitKey)
+        }
+    }
+
+    fun takeOver(waitKey: Int?) {
+        takeover?.let { t -> scope.launch {
+            if (pipControl.state.value == ManualControl.State.Automatic) {
+                pipControl.reconfigure {
+                    pipControl.state.value == ManualControl.State.Automatic && t.handOver(waitKey)
+                }
+            }
+        } }
+    }
     fun handBack(waitKey: Int?) { takeover?.let { t -> scope.launch { t.handBack(waitKey) } } }
     fun finishedMyself(waitKey: Int?) { takeover?.let { t -> scope.launch { t.finishedMyself(waitKey) } } }
     fun skip(waitKey: Int?) { takeover?.let { t -> scope.launch { t.skip(waitKey) } } }
@@ -813,7 +855,21 @@ class TaskRun(
                         create()
                     }.also { d ->
                         _displayId.value = d.displayId
-                        _pipInput.value = PipInputImpl(shell, d)
+                        suspend fun manualTargetReady(): Boolean {
+                            states.refresh()
+                            return !stopPressed && job?.isActive == true && shellUp.value && !states.locked.value &&
+                                !conditionCheck && _displayId.value == d.displayId && _frames.value != null &&
+                                dispatcher?.surface != WEB && gate?.movedAwayPending != true &&
+                                gate?.userOnPagePending != true && takeover?.stage?.value != Takeover.Stage.HandedOver &&
+                                previewAllowed()
+                        }
+                        _pipInput.value = PipInputImpl(
+                            shell, d, pipControl,
+                            beginControlFn = { session -> beginPipControl(session) { manualTargetReady() && shell.topTaskId(d.displayId) >= 0 } },
+                            endControlFn = ::continueAfterPipControl,
+                            releaseControlFn = { session -> scope.launch { endPipControl(session) } },
+                            targetReady = ::manualTargetReady,
+                        )
                         side.launch {
                             combine(d.frames, _appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
                                 if (dispatcher?.surface != WEB) {
@@ -983,6 +1039,7 @@ class TaskRun(
                 pluginTools = pluginTools, pluginRunner = pluginRunner, miniApps = miniApps,
                 onSmsLogin = { smsLogin = it },
             ))
+            tools.manualControl = pipControl
             dispatcher = tools
             val observed = loadObserved()
             val miniAppIndex = loadMiniAppIndex(runSpec.miniappScope)
@@ -1027,6 +1084,7 @@ class TaskRun(
             runCatching { mcpEvents?.close() }.onFailure { Log.w(TAG, "mcpEvents close failed", it) }
             runCatching { liveFeed?.close() }.onFailure { Log.w(TAG, "liveFeed close failed", it) }
             approval?.let { runCatching { approvalControl.end(it) }.onFailure { e -> Log.w(TAG, "approval end failed", e) } }
+            withContext(NonCancellable) { pipControl.close() }
             gate = null
             takeover = null
             handoverRef = null
@@ -1233,7 +1291,7 @@ class TaskRun(
                 conversationId = conversationId, inlineScreen = speed.inlineScreen,
                 adaptiveVision = speed.adaptiveVision,
                 webSearch = childSearch, webFetch = childFetch,
-                miniapps = miniApps)
+                miniapps = miniApps).also { it.manualControl = pipControl }
             AgentLoop(model, childTools, basePrompt, maxSteps = childSpec.stepBudget ?: AgentLoop.UNLIMITED_STEPS,
                 // 子任务跟着询问 / 自主;询问时它也过关卡,子任务里花钱的一步一律不做
                 confirmations = runApproval.gate(), approvals = runApproval, autonomous = runApproval.startedAutonomous,
@@ -1644,45 +1702,6 @@ class TaskRun(
     )
 
     /**
-     * 小窗直接操作的口子:把预览画面上的归一化坐标换算成虚拟屏逻辑坐标,交给内置助手注入。
-     * 注入走后台线程:injectStroke 会按笔迹时长逐点 sleep,不能占着界面线程。
-     */
-    private class PipInputImpl(
-        private val shell: com.wangzan101.mika.shell.IMikaShell,
-        private val display: AgentDisplay,
-    ) : PipInput {
-        override suspend fun tap(fx: Float, fy: Float) {
-            withContext(Dispatchers.IO) {
-                runCatching { shell.injectTap(display.displayId, (fx * display.width).toInt(), (fy * display.height).toInt()) }
-            }
-        }
-
-        override suspend fun swipe(points: List<Pair<Float, Float>>, durationMs: Long) {
-            if (points.size < 2) {
-                if (points.size == 1) tap(points[0].first, points[0].second)
-                return
-            }
-            withContext(Dispatchers.IO) {
-                val n = points.size
-                runCatching {
-                    shell.injectStroke(
-                        display.displayId,
-                        IntArray(n) { (points[it].first * display.width).toInt() },
-                        IntArray(n) { (points[it].second * display.height).toInt() },
-                        LongArray(n) { durationMs * it / (n - 1) },
-                    )
-                }
-            }
-        }
-
-        override suspend fun back() {
-            withContext(Dispatchers.IO) {
-                runCatching { shell.injectKey(display.displayId, android.view.KeyEvent.KEYCODE_BACK) }
-            }
-        }
-    }
-
-    /**
      * 这次任务的静音规则(见 [AppMuter]):Mika 自己不静;没有桌面入口的系统包不静(系统界面、选择框一类);
      * 用户在主屏上看得见的不静;没静成的记下,任务进度上提示可能出声。
      */
@@ -1980,6 +1999,8 @@ class TaskRun(
         // 循环自己报的终态不往外发:终态只由 [end] 在记好运行编号之后写,否则界面先收到结束、拿不到编号
         if (!TaskService.loopMayPublish(state)) return
         val shown = when {
+            state is TaskState.Running && pipControl.state.value == ManualControl.State.Manual ->
+                TaskState.Held(GateReason("paused", tr(R.string.pip_control_paused)))
             state is TaskState.Running && gate?.movedAwayPending == true -> TaskState.Held(TaskGate.paused(TaskGate.MOVED_AWAY))
             // 用户在借出的页面上操作:到关卡之前也先显示暂停
             state is TaskState.Running && gate?.userOnPagePending == true -> TaskState.Held(TaskGate.paused(TaskGate.USER_ON_PAGE))
