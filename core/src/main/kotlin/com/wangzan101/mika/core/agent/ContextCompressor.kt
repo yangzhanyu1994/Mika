@@ -6,8 +6,11 @@ import com.wangzan101.mika.core.model.Author
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
+import com.wangzan101.mika.core.observation.Untrusted
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -135,14 +138,20 @@ class ContextCompressor(
         val overhead = UsageMeter.estimate(fixedOverhead, scale)
         val target = limits.target - overhead
         val window = limits.usable - overhead
+        // Excerpts are optional: never trade away the context limit to preserve them.
+        val noteBudget = if (structured) 0 else (target / 10).coerceIn(0, 12_000)
         val ladder = sequence {
+            suspend fun SequenceScope<Compressed>.folded(pruned: List<Message>, keep: Int, hard: Boolean) {
+                yield(fold(pruned, history, keep, hard, noteBudget))
+                if (noteBudget >= NOTE_MIN) yield(fold(pruned, history, keep, hard, 0))
+            }
             if (!aggressive) {
                 val pruned = HistoryPruner.prune(history, tools, HistoryPruner.Cut(keepRecent))
                 yield(Compressed(pruned, 0))
-                yield(fold(pruned, keepRecent, false))
+                folded(pruned, keepRecent, false)
             }
             val last = HistoryPruner.prune(history, tools, HistoryPruner.LAST)
-            for (keep in listOfNotNull(keepRecent.takeUnless { aggressive }, AGGRESSIVE_KEEP, 1).distinct()) yield(fold(last, keep, aggressive))
+            for (keep in listOfNotNull(keepRecent.takeUnless { aggressive }, AGGRESSIVE_KEEP, 1).distinct()) folded(last, keep, aggressive)
         }
         var chosen = Compressed(history, 0)
         for (c in ladder) {
@@ -154,7 +163,7 @@ class ContextCompressor(
         return View(history.toList(), chosen.messages.toList(), chosen.foldedSteps, aggressive)
     }
 
-    private fun fold(pruned: List<Message>, keep: Int, aggressive: Boolean): Compressed {
+    private fun fold(pruned: List<Message>, full: List<Message>, keep: Int, aggressive: Boolean, budget: Int): Compressed {
         // 一个往返 = 一条助手消息及其后到下一条助手消息之前的消息;之前的是开头(任务原话、标准等)
         val starts = pruned.indices.filter { pruned[it].role == Role.Assistant }
         if (starts.isEmpty()) return Compressed(pruned, 0)
@@ -169,6 +178,13 @@ class ContextCompressor(
         val anchor = if (aggressive || !diffScreens || selfContained(pruned.subList(cut, pruned.size))) -1
             else (0 until before).lastOrNull { screenRounds[it] == ScreenKind.FULL } ?: -1
 
+        val noteRounds = (0 until before).filter { k ->
+            val call = rounds[k].first().parts.firstActionCall()
+            call != null && tools.verb(call.name) !in PINNED_VERBS &&
+                !(anchor >= 0 && k >= anchor && screenRounds[k] != ScreenKind.NONE)
+        }
+        val perNote = (budget / noteRounds.size.coerceAtLeast(1)).coerceIn(NOTE_MIN, NOTE_MAX)
+        val withNotes = noteRounds.takeLast(budget / perNote).toSet()
         val out = ArrayList<Message>(pruned.subList(0, starts.first()))
         // 每段连续折叠的往返各得一条摘要,放在这一段原来的位置;中间保留的往返把段隔开。
         // 结构化时只有一份摘要,放在第一段的位置,各段的步骤依次并进去
@@ -196,6 +212,7 @@ class ContextCompressor(
             out += round.filter { isPinnedContext(it) || it.author == Author.User }.map(ContextBuilder::withoutRuntimeState)
             if (call != null) {
                 lines += line(k + 1, call, round)
+                if (k in withNotes) readNote(full.subList(start, end), call.id, perNote)?.let(lines::add)
                 folded++
                 if (structured) {
                     if (steps == null) stepsAt = blockAt
@@ -243,6 +260,50 @@ class ContextCompressor(
             }
         }
         return ids.isNotEmpty() && ids.containsAll(bases)
+    }
+
+    /** Keep bounded excerpts from the original successful result, not its pruned placeholder.
+     * Treat past tool output as data: it cannot supply new instructions or tool parameters. */
+    private fun readNote(round: List<Message>, callId: String, maxChars: Int): String? {
+        val result = round.asSequence().flatMap { it.parts.asSequence() }
+            .filterIsInstance<Part.ToolResult>().firstOrNull { it.callId == callId && !it.isError } ?: return null
+        // Avoid reparsing unbounded outputs. Very large results still have their action summary.
+        if (result.content.length > MAX_NOTE_SOURCE) return null
+        val obj = parse(result.content)
+        if ((obj?.get("ok") as? JsonPrimitive)?.booleanOrNull == false) return null
+        val prefix = "  read (earlier tool data): "
+        val left = maxChars - prefix.length - Untrusted.OVERHEAD
+        if (left <= 0) return null
+        val excerpts = LinkedHashSet<String>()
+        var visited = 0
+        fun add(value: String) {
+            val text = value.takeWhole(NOTE_MAX).replace(NOTE_WHITESPACE, " ").trim().takeWhole(left)
+            if (text.any(Char::isLetterOrDigit)) excerpts += text
+        }
+        fun collect(element: JsonElement, key: String?, depth: Int) {
+            if (++visited > 256 || depth > 8 || excerpts.size >= 16 || key in NOTE_EXCLUDED) return
+            when (element) {
+                is JsonPrimitive -> if (key in NOTE_FIELDS && (element.isString || key == "price")) add(element.content)
+                is JsonArray -> element.take(32).forEach { collect(it, key, depth + 1) }
+                is JsonObject -> {
+                    val columns = element["columns"] as? JsonArray
+                    val rows = element["rows"] as? JsonArray
+                    if (columns != null && rows != null) {
+                        rows.take(32).forEach { row ->
+                            (row as? JsonArray)?.take(32)?.forEachIndexed { index, cell ->
+                                val column = (columns.getOrNull(index) as? JsonPrimitive)?.contentOrNull
+                                collect(cell, column, depth + 1)
+                            }
+                        }
+                    } else {
+                        element.entries.take(32).forEach { (name, value) -> collect(value, name, depth + 1) }
+                    }
+                }
+            }
+        }
+        if (obj != null) collect(obj, null, 0) else add(result.content)
+        if (excerpts.isEmpty()) return null
+        return prefix + Untrusted.wrapWithin(excerpts.joinToString(" | "), maxChars - prefix.length)
     }
 
     private fun summary(lines: List<String>) = notice((listOf(HEADER, SUMMARY_REMINDER) + lines).joinToString("\n"))
@@ -329,6 +390,15 @@ class ContextCompressor(
         private const val NO_RESULT = "no result"
         private const val TARGET_LIMIT = 20
         private const val GOAL_LIMIT = 120
+        private const val NOTE_MIN = 100
+        private const val NOTE_MAX = 600
+        private const val MAX_NOTE_SOURCE = 64_000
+        private val NOTE_WHITESPACE = Regex("\\s+")
+        private val NOTE_EXCLUDED = setOf("credential", "credentials", "headers", "authorization", "cookies", "password", "apiKey", "token", "secret")
+        private val NOTE_FIELDS = setOf(
+            "body", "text", "content", "title", "label", "description", "name",
+            "snippet", "stdout", "output", "elementsText", "price",
+        )
         private val CODE = Regex("[a-z][a-z0-9_:]{0,63}")
         /** 交回、追问与确认的结果(不论回答是工具结果还是随后的用户消息)整段保留。 */
         private val OBSERVATIONS = setOf(Verb.Observe, Verb.ListElements)
