@@ -1,5 +1,11 @@
 package com.wangzan101.mika.core.agent
 
+import com.wangzan101.mika.core.cap.mcp.McpAnnotations
+import com.wangzan101.mika.core.cap.mcp.McpConnection
+import com.wangzan101.mika.core.cap.mcp.McpEndpoint
+import com.wangzan101.mika.core.cap.mcp.McpResult
+import com.wangzan101.mika.core.cap.mcp.McpToolDescriptor
+import com.wangzan101.mika.core.cap.mcp.McpTrust
 import com.wangzan101.mika.core.model.ChatModel
 import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
@@ -16,6 +22,9 @@ import com.wangzan101.mika.core.replay.RouteMatcher
 import com.wangzan101.mika.core.replay.ui
 import com.wangzan101.mika.core.verify.Verifier
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,6 +66,44 @@ class AgentLoopReplayTest {
             is Part.ToolResult -> it.content
             else -> ""
         }
+    }
+
+    @Test fun deferredPhoneOpeningLetsMcpRunWithoutTheScreenGate() = runBlocking {
+        var mcpCalls = 0
+        val endpoint = object : McpEndpoint {
+            override val serverId = "home"
+            override fun tools() = listOf(McpToolDescriptor("light_status", "Light status",
+                buildJsonObject { put("type", "object") }, McpAnnotations(readOnlyHint = true)))
+            override suspend fun call(name: String, arguments: JsonObject): McpResult {
+                assertEquals("light_status", name)
+                mcpCalls++
+                return McpResult("off")
+            }
+        }
+        val matcher = FakeModel(text(pick))
+        val sink = Events()
+        val tools = toolDispatcher(Notes.screen(), mcpServers = listOf(McpConnection(endpoint, trust = McpTrust.TrustAnnotations)))
+        val main = FakeModel(call("mcp_home__light_status"), text("The light is off."))
+        val loop = AgentLoop(main, tools, "BASE",
+            flags = SpeedFlags(replay = true), routes = RouteMatcher(matcher, MemRoutes(Notes.route()), null),
+            sink = sink, gate = { error("MCP-only run must not reach the screen gate") },
+            deferPhoneOpening = { true }, reviewFinalAnswer = false)
+        assertTrue(loop.run(goal) is TaskState.Succeeded)
+        assertEquals(1, mcpCalls)
+        assertTrue(matcher.requests.isEmpty())
+        assertTrue(sink.all.filterIsInstance<RunEvent.Replay>().isEmpty())
+        assertTrue(main.requests.first().any { m -> m.parts.any { it is Part.Text && it.text.contains("configured MCP tool") } })
+    }
+
+    @Test fun deferredOpeningStillGatesPhoneActionsActuallyChosenByTheModel() = runBlocking {
+        var gateCalls = 0
+        val main = FakeModel(call("phone_launch_app", """{"package":"com.notes"}"""), finish)
+        val loop = AgentLoop(main, toolDispatcher(Notes.screen()), "BASE",
+            flags = SpeedFlags(replay = true), routes = RouteMatcher(FakeModel(text(pick)), MemRoutes(Notes.route()), null),
+            gate = { gateCalls++; assertTrue(main.requests.isNotEmpty()) }, deferPhoneOpening = { true },
+            reviewFinalAnswer = false)
+        loop.run(goal)
+        assertEquals(1, gateCalls)
     }
 
     @Test fun goalsThatNameTheWebAreNotReplayed() {
