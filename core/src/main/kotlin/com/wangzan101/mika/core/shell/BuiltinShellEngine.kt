@@ -3,16 +3,17 @@ package com.wangzan101.mika.core.shell
 import com.wangzan101.mika.core.adb.AdbConnectionException
 import com.wangzan101.mika.core.adb.AdbKeyUnreadableException
 import com.wangzan101.mika.core.adb.AdbPairingException
-import com.wangzan101.mika.core.adb.AdbServiceTypes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +27,7 @@ interface BuiltinShellPlatform {
     /** 无线调试开关;读不到为 null(不拦着往下走)。 */
     fun wirelessDebugging(): Boolean?
     fun wifiConnected(): Boolean
-    suspend fun findPairingPort(timeoutMs: Long): Int?
+    suspend fun findPairingPorts(timeoutMs: Long): List<Int>
     /** 用配对码配对;失败抛 [AdbPairingException]。 */
     fun pair(port: Int, code: String)
     /** 连本机 adbd 并起助手(不等交接);失败抛 [AdbConnectionException],存着的钥匙读不出抛 [AdbKeyUnreadableException]。 */
@@ -79,7 +80,7 @@ data class Backoff(val baseMs: Long = 2_000, val maxMs: Long = 60_000, val maxAt
 object BuiltinShellFailures {
     fun ofPairing(reason: AdbPairingException.Reason) = when (reason) {
         AdbPairingException.Reason.WRONG_CODE -> BuiltinShellFailure.WrongCode
-        // 配对端口连不上:配对窗口已经关了(端口随窗口一起消失)
+        // 所有配对端口都连不上:配对窗口可能已经关了(端口随窗口一起消失)
         AdbPairingException.Reason.CONNECT_FAILED -> BuiltinShellFailure.PairingWindowClosed
         AdbPairingException.Reason.TLS_FAILED, AdbPairingException.Reason.PROTOCOL -> BuiltinShellFailure.Unknown
         AdbPairingException.Reason.NOT_LOCAL -> BuiltinShellFailure.NotLocal
@@ -130,6 +131,8 @@ class BuiltinShellEngine(
     private val launchLock = Mutex()
     private var failures = 0
     private var retryJob: Job? = null
+    private val pairingLock = Mutex()
+    private val discoveryLock = Mutex()
     private var discoveryJob: Job? = null
     private var pendingImmediate = false
     private var started = false
@@ -546,52 +549,96 @@ class BuiltinShellEngine(
 
     override fun startDiscovery() {
         synchronized(this) {
+            if (pairingLock.isLocked) return
+            // 配对码填错后又回到配对这一步(引导页刷新、重开配对框):照常重新找,配对框重开过端口就换了;
+            // 找到之前先留着刚应答过的端口,通知里的输入框不消失,找到新的就换掉它
+            val answered = (_discovery.value as? PairingDiscovery.Found)
+                ?.takeIf { _status.value == BuiltinShellStatus.Failed(BuiltinShellFailure.WrongCode) }
             // 还在找也重新开始:用户又回到配对这件事上了,找的时限从现在算
             discoveryJob?.cancel()
-            _discovery.value = PairingDiscovery.Searching
+            if (answered == null) _discovery.value = PairingDiscovery.Searching
             discoveryJob = scope.launch {
-                val port = withContext(io) { platform.findPairingPort(discoveryTimeoutMs) }
-                _discovery.value = port?.let { PairingDiscovery.Found(it) } ?: PairingDiscovery.Idle
+                val ports = findPairingPorts(discoveryTimeoutMs)
+                synchronized(this@BuiltinShellEngine) {
+                    ensureActive()
+                    _discovery.value = ports.firstOrNull()?.let { PairingDiscovery.Found(it, ports.drop(1)) }
+                        ?: answered ?: PairingDiscovery.Idle
+                }
             }
         }
+    }
+
+    // 等上一次搜寻注销系统监听后再查,包括配对时取消的后台搜寻。
+    private suspend fun findPairingPorts(timeoutMs: Long): List<Int> = discoveryLock.withLock {
+        withContext(io) { platform.findPairingPorts(timeoutMs) }
     }
 
     override fun stopDiscovery() {
         synchronized(this) {
             discoveryJob?.cancel()
             discoveryJob = null
+            _discovery.value = PairingDiscovery.Idle
         }
-        _discovery.value = PairingDiscovery.Idle
     }
 
     override suspend fun startPairing(code: String, port: Int?) {
-        _status.value = BuiltinShellStatus.Connecting
-        val target = port ?: (_discovery.value as? PairingDiscovery.Found)?.port
-            ?: withContext(io) { platform.findPairingPort(pairingPortTimeoutMs) }
-        if (target == null) {
-            lastError = "pairing port not found"
-            _status.value = BuiltinShellStatus.Failed(BuiltinShellFailure.PairingWindowClosed)
-            return
+        if (!pairingLock.tryLock()) return
+        try {
+            val previousStatus = _status.getAndUpdate { BuiltinShellStatus.Connecting }
+            val candidates = synchronized(this) {
+                val found = _discovery.value as? PairingDiscovery.Found
+                stopDiscovery()
+                listOfNotNull(port, found?.port) + found?.otherPorts.orEmpty()
+            }
+            try {
+                pairWithFallback(code, candidates)
+            } catch (e: CancellationException) {
+                _status.compareAndSet(BuiltinShellStatus.Connecting, previousStatus)
+                throw e
+            } catch (e: Exception) {
+                val wrongCode = e as? WrongCodeAtPort
+                val error = wrongCode?.error ?: e
+                lastError = describe(error)
+                val failure = (error as? AdbPairingException)?.let { BuiltinShellFailures.ofPairing(it.reason) }
+                    ?: BuiltinShellFailure.Unknown
+                synchronized(this) {
+                    if (wrongCode != null) _discovery.value = PairingDiscovery.Found(wrongCode.port)
+                    _status.value = BuiltinShellStatus.Failed(failure)
+                }
+                return
+            }
+            platform.setPaired(true)
+            retry()
+        } finally {
+            pairingLock.unlock()
         }
-        val failure = try {
-            withContext(io) { platform.pair(target, code) }
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AdbPairingException) {
-            lastError = describe(e)
-            BuiltinShellFailures.ofPairing(e.reason)
-        } catch (e: Exception) {
-            lastError = describe(e)
-            BuiltinShellFailure.Unknown
+    }
+
+    private class WrongCodeAtPort(val port: Int, val error: AdbPairingException) : Exception(error)
+
+    private suspend fun pairWithFallback(code: String, candidates: List<Int>) = withContext(io) {
+        val tried = HashSet<Int>()
+        var connectionFailure: AdbPairingException? = null
+        fun tryPorts(ports: List<Int>): Boolean {
+            for (port in ports) {
+                ensureActive()
+                if (port !in 1..65535 || !tried.add(port)) continue
+                try {
+                    platform.pair(port, code)
+                    return true
+                } catch (e: AdbPairingException) {
+                    when (e.reason) {
+                        AdbPairingException.Reason.WRONG_CODE -> throw WrongCodeAtPort(port, e)
+                        AdbPairingException.Reason.CONNECT_FAILED -> connectionFailure = e
+                        else -> throw e
+                    }
+                }
+            }
+            return false
         }
-        if (failure != null) {
-            _status.value = BuiltinShellStatus.Failed(failure)
-            return
-        }
-        platform.setPaired(true)
-        stopDiscovery()
-        retry()
+        if (tryPorts(candidates)) return@withContext
+        if (tryPorts(findPairingPorts(pairingPortTimeoutMs))) return@withContext
+        throw connectionFailure ?: AdbPairingException(AdbPairingException.Reason.CONNECT_FAILED, "pairing port not found")
     }
 
     override suspend fun retry() {

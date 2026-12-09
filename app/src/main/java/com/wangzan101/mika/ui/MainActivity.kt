@@ -68,6 +68,7 @@ import com.wangzan101.mika.chat.invokesSavedSkill
 import com.wangzan101.mika.chat.routeConversation
 import com.wangzan101.mika.chat.routeLiveWeather
 import com.wangzan101.mika.MikaApp
+import com.wangzan101.mika.backup.BackupRestoreGate
 import com.wangzan101.mika.about.Diagnostics
 import com.wangzan101.mika.about.DiagnosticsCollector
 import com.wangzan101.mika.about.MikaLinks
@@ -124,23 +125,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) {
-            (application as MikaApp).chat.cancelPendingSharedDraft()
-        }
-        requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
-        requestedAssistant = savedInstanceState == null && intent.action == Intent.ACTION_ASSIST
-        requestedVoiceCall = intent.getBooleanExtra(EXTRA_OPEN_VOICE_CALL, false)
-        requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
-        requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
-        briefBody = intent.getStringExtra(EXTRA_OPEN_BRIEF)
-        takeTeach(intent)
-        handleProactiveAlert(intent)
-        takeDraftText(intent)
-        shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
-        shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
-        // 已处理完的分享在旋转/重建时不重复触发;真正的冷启动分享或尚未完成的后台分享继续收下。
-        if (!shareHandled && (savedInstanceState == null || intent.action == Intent.ACTION_SEND)) {
-            receiveShare(intent, inCurrentConversation = shareInCurrent)
+        if (BackupRestoreGate.restored.value == null) {
+            if (savedInstanceState == null) {
+                (application as MikaApp).chat.cancelPendingSharedDraft()
+            }
+            requestedConversation = intent.getStringExtra(EXTRA_OPEN_CONVERSATION)
+            requestedAssistant = savedInstanceState == null && intent.action == Intent.ACTION_ASSIST
+            requestedVoiceCall = intent.getBooleanExtra(EXTRA_OPEN_VOICE_CALL, false)
+            requestedCalls = intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)
+            requestedCallHistoryId = intent.getStringExtra(EXTRA_CALL_HISTORY_ID)
+            briefBody = intent.getStringExtra(EXTRA_OPEN_BRIEF)
+            takeTeach(intent)
+            handleProactiveAlert(intent)
+            takeDraftText(intent)
+            shareInCurrent = savedInstanceState?.getBoolean(STATE_SHARE_IN_CURRENT, false) ?: false
+            shareHandled = savedInstanceState?.getBoolean(STATE_SHARE_HANDLED, false) ?: false
+            // 已处理完的分享在旋转/重建时不重复触发;真正的冷启动分享或尚未完成的后台分享继续收下。
+            if (!shareHandled && (savedInstanceState == null || intent.action == Intent.ACTION_SEND)) {
+                receiveShare(intent, inCurrentConversation = shareInCurrent)
+            }
         }
         monitor = SystemStatusMonitor(this, PhoneServices.of(this).shellControl)
         val store = ProviderStore.get(this)
@@ -149,6 +152,12 @@ class MainActivity : ComponentActivity() {
             val dark = appearanceDark()
             LaunchedEffect(dark) { systemBarsFor(dark) }
             MikaTheme(dark = dark, reduceMotion = animationsOff(this)) {
+                val restored by BackupRestoreGate.restored.collectAsState()
+                val restoredManifest = restored
+                if (restoredManifest != null) {
+                    BackupRestoredDialog(restoredManifest, onCloseApp = ::closeAfterBackupRestore)
+                    return@MikaTheme
+                }
                 // 在输入框外面点一下或拖动就收起键盘,全 App 统一
                 KeyboardDismissArea(Modifier.fillMaxSize()) {
                     MikaRoot(
@@ -185,8 +194,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun closeAfterBackupRestore() {
+        // Normal quit updates cached preferences and gives services time to persist old state.
+        // For restore, close without flushing any of those pre-import caches.
+        try {
+            finishAndRemoveTask()
+        } finally {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (BackupRestoreGate.restored.value != null) return
         setIntent(intent)
         val app = application as MikaApp
         shareJob?.cancel()
@@ -290,6 +310,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (BackupRestoreGate.restored.value != null) return
         // 用户先前点了「完全退出」:打开 Mika 就回来,胶囊和退出时略过的启动工作在这里补上
         com.wangzan101.mika.quit.MikaQuit.resume(this)
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -331,6 +352,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (BackupRestoreGate.restored.value != null) return
         foreground = true
         monitor.refresh()
         val env = com.wangzan101.mika.automation.EnvironmentSceneStore.get(this)
