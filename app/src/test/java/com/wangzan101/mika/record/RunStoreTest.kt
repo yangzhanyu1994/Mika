@@ -137,6 +137,24 @@ class RunStoreTest {
         assertTrue(s.metrics.all().isEmpty())
     }
 
+    @Test fun pruningAcrossInstancesDoesNotRemoveOpenRun() {
+        val first = store(keep = 1)
+        val second = store(keep = 1)
+        val handle = first.open("active run")
+        try {
+            clock += 1_000
+            second.open("concurrent run").close()
+            assertTrue(second.summary(handle.runId) != null)
+            handle.event(RunEvent.TaskStarted(clock, "active run", "m1"))
+        } finally {
+            handle.close()
+        }
+        assertTrue(first.events(handle.runId).isNotEmpty())
+        clock += 1_000
+        second.open("later run").close()
+        assertTrue(first.summary(handle.runId) == null)
+    }
+
     @Test fun keepsOnlyLatest30() {
         val s = store()
         val ids = (1..35).map {

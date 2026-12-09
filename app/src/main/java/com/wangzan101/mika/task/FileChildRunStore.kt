@@ -20,14 +20,20 @@ class FileChildRunStore(private val file: File) : ChildRunStore {
         }.onFailure { file.copyTo(File(file.parentFile, file.name + ".corrupt"), overwrite = true) }
     }
 
-    @Synchronized override fun save(record: ChildRecord) { records[record.id] = record; persist() }
+    @Synchronized override fun save(record: ChildRecord) {
+        // Only expose the new state after its durable write succeeds.
+        val next = LinkedHashMap(records).apply { put(record.id, record) }
+        persist(next.values.toList())
+        records.clear()
+        records.putAll(next)
+    }
     @Synchronized override fun get(id: String) = records[id]
     @Synchronized override fun all() = records.values.toList()
 
-    private fun persist() {
+    private fun persist(snapshot: List<ChildRecord> = records.values.toList()) {
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(temp).use { out -> out.write(Json.encodeToString(records.values.toList()).toByteArray()); out.fd.sync() }
+        FileOutputStream(temp).use { out -> out.write(Json.encodeToString(snapshot).toByteArray()); out.fd.sync() }
         check(temp.renameTo(file)) { "child run store rename failed" }
     }
 }
