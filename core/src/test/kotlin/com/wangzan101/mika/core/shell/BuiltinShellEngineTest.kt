@@ -3,11 +3,14 @@ package com.wangzan101.mika.core.shell
 import com.wangzan101.mika.core.adb.AdbConnectionException
 import com.wangzan101.mika.core.adb.AdbKeyUnreadableException
 import com.wangzan101.mika.core.adb.AdbPairingException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -25,7 +28,6 @@ import org.junit.Test
 
 class BuiltinShellEngineTest {
     private val helper = MutableStateFlow<Any?>(null)
-    private var paused = false
 
     private inner class FakePlatform : BuiltinShellPlatform {
         var pairedFlag = false
@@ -133,7 +135,7 @@ class BuiltinShellEngineTest {
             // 不用 backgroundScope:advanceUntilIdle 不等后台任务,看门狗的重试会被跳过
             platform, helper, CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
             StandardTestDispatcher(testScheduler), backoff,
-            graceMs = 3_000, handoffTimeoutMs = 10_000, autoOn = autoOn, pausedFlag = { paused },
+            graceMs = 3_000, handoffTimeoutMs = 10_000, autoOn = autoOn,
         )
 
     /** 替用户打开无线调试:写的是假平台的开关;[revert] 为 true 时像不允许的 Wi-Fi 那样,写完马上被系统拨回。 */
@@ -365,19 +367,20 @@ class BuiltinShellEngineTest {
     }
 
     @Test
-    fun pausingDuringRediscoveryStopsPairingBeforeTheNextPort() = runTest {
+    fun cancellationAfterRediscoveryDoesNotAttemptTheNewPort() = runTest {
         val e = engine()
         platform.pairErrors[37000] = AdbPairingException.Reason.CONNECT_FAILED
         platform.discoverPairing = {
-            paused = true
-            e.pauseChanged()
+            currentCoroutineContext().cancel()
             listOf(38000)
         }
-        e.startPairing("123456", 37000)
+        val pair = launch { e.startPairing("123456", 37000) }
+        pair.join()
 
-        assertEquals(listOf("pair 37000 123456", "stop"), platform.calls)
+        assertTrue(pair.isCancelled)
+        assertEquals(listOf("pair 37000 123456"), platform.calls)
         assertEquals(PairingDiscovery.Idle, e.pairingDiscovery.value)
-        assertEquals(BuiltinShellStatus.Paused, e.status.value)
+        assertEquals(BuiltinShellStatus.NotPaired, e.status.value)
         assertFalse(platform.pairedFlag)
     }
 

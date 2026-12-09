@@ -1,12 +1,13 @@
 package com.wangzan101.mika.ui
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.wangzan101.mika.ChineseUi
 import com.wangzan101.mika.backup.BackupEntryInfo
 import com.wangzan101.mika.backup.BackupManifest
@@ -41,7 +42,7 @@ class BackupRestoredDialogTest {
     @Test
     fun backPressLeavesTheDialogInPlace() {
         dialog()
-        Espresso.pressBack()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("备份已恢复").assertIsDisplayed()
     }
 
@@ -55,7 +56,7 @@ class BackupRestoredDialogTest {
     fun closeMikaIsTheActionAndStillWorksAfterABackPress() {
         var closed = 0
         dialog(onCloseApp = { closed++ })
-        Espresso.pressBack()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         compose.onNodeWithText("关闭 Mika").performClick()
         compose.runOnIdle { assertEquals(1, closed) }
     }
