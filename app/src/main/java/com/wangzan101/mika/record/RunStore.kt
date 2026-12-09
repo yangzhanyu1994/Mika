@@ -63,8 +63,18 @@ class RunStore internal constructor(
         val suffix = (1..6).map { ALPHABET[Random.nextInt(ALPHABET.length)] }.joinToString("")
         val id = "$stamp-$suffix"
         val dir = File(root, id)
-        dir.mkdirs()
-        val handle = RunHandle(id, dir, RunSummary(id = id, goal = Redactor.text(goal), startedAtMs = start), encode, metrics::append)
+        val key = dir.absoluteFile.normalize()
+        synchronized(liveDirs) {
+            dir.mkdirs()
+            liveDirs.add(key)
+        }
+        val unpin = { synchronized(liveDirs) { liveDirs.remove(key) }; Unit }
+        val handle = try {
+            RunHandle(id, dir, RunSummary(id = id, goal = Redactor.text(goal), startedAtMs = start), encode, metrics::append, unpin)
+        } catch (t: Throwable) {
+            unpin()
+            throw t
+        }
         prune()
         return handle
     }
@@ -160,11 +170,14 @@ class RunStore internal constructor(
     private fun dirsIn(parent: File): List<File> =
         parent.listFiles { f -> f.isDirectory && ID_RE.matches(f.name) }.orEmpty().sortedBy { it.name }
 
-    private fun prune() {
-        runDirs().dropLast(keep).forEach { it.deleteRecursively() }
+    private fun prune() = synchronized(liveDirs) {
+        runDirs().dropLast(keep).filterNot { it.absoluteFile.normalize() in liveDirs }
+            .forEach { it.deleteRecursively() }
     }
 
     companion object {
+        // Concurrent tasks create separate RunStore instances over the same directory.
+        private val liveDirs = mutableSetOf<File>()
         internal const val RUN_JSON = "run.json"
         internal const val EVENTS = "events.jsonl"
         private val USAGE_FIELDS = mapOf(
@@ -201,6 +214,7 @@ class RunHandle internal constructor(
     private var summary: RunSummary,
     private val encode: (ByteArray) -> ByteArray?,
     private val finished: (RunMetrics) -> Unit = {},
+    private val writerFinished: () -> Unit = {},
 ) : RunSink, Closeable {
     private val lock = Object()
     private val events = ArrayDeque<RunEvent>()
@@ -208,7 +222,9 @@ class RunHandle internal constructor(
     private var closing = false
     private var sinceSummary = 0
     private val metrics = RunMetrics.Builder(runId)
-    private val writer = Thread(::drain, "mika-run-$runId").apply { isDaemon = true }
+    private val writer = Thread({
+        try { drain() } finally { writerFinished() }
+    }, "mika-run-$runId").apply { isDaemon = true }
 
     init {
         writeSummary()
