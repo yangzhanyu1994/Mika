@@ -962,15 +962,30 @@ class CallRuntime(private val app: MikaApp) {
             val taskBlock = if (w.direction == CallDirection.INCOMING) withContext(Dispatchers.IO) {
                 runCatching { tasks.incomingPrompt(System.currentTimeMillis(), w.track?.number) }.getOrDefault("")
             } else ""
+            val pickup = if (w.direction == CallDirection.INCOMING) withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                tasks.pickupForCaller(now, w.track?.number)?.takeIf {
+                    (it.endMs ?: 0) - now > (w.config.maxCallSeconds + 20L) * 1_000L
+                }
+            } else null
+            w.pickup = pickup
             validateTarget(w)
             val fresh = settings.state.value
             val notes = if (w.direction != CallDirection.INCOMING) ""
-                else if (fresh.defaultBriefMigrated) fresh.defaultBrief else w.config.systemPrompt
+                else (if (fresh.defaultBriefMigrated) fresh.defaultBrief else w.config.systemPrompt)
+                    .lineSequence().filterNot { com.wangzan101.mika.calls.tasks.containsLegacyPickupCode(it) }.joinToString("\n")
             val rules = buildString {
-                if (!fresh.defaultBriefMigrated && ownerRules.isNotBlank()) append(ownerRules)
+                if (!fresh.defaultBriefMigrated && ownerRules.isNotBlank()) {
+                    append(ownerRules.lineSequence().filterNot { com.wangzan101.mika.calls.tasks.containsLegacyPickupCode(it) }.joinToString("\n"))
+                }
                 if (w.direction == CallDirection.INCOMING && taskBlock.isNotBlank()) {
                     if (isNotEmpty()) append('\n')
                     append(taskBlock)
+                }
+                pickup?.pickupCode?.let { code ->
+                    append("\n仅本通：系统已按完整来电号码和预约时间匹配本单。仍要先确认对方是来取这单退货，不符或不确定就不报。确认后只报一次这个寄件码：")
+                    append(code)
+                    append("。不要在开场白、其他来电或留言复述，也不要透露其他订单或个人信息。")
                 }
             }
             val session = withTimeoutOrNull(5_000L) {
@@ -1268,13 +1283,26 @@ class CallRuntime(private val app: MikaApp) {
                     }
                 }
                 try {
+                    val pickup = w.pickup
+                    val pickupPattern = pickup?.pickupCode?.let { com.wangzan101.mika.calls.tasks.pickupCodePattern(it) }
+                    fun redacted(text: String): String = pickupPattern?.replace(text, "〈寄件码已隐藏〉") ?: text
                     channel.run(
                         session, greeting, counters = w.mediaCounters,
-                        onTranscript = { role, text -> appendTranscript(w.transcript, role, text) },
+                        onTranscript = { role, text -> appendTranscript(w.transcript, role, redacted(text)) },
+                        matchesPickupReply = pickupPattern?.let { pattern -> { text: String -> pattern.containsMatchIn(text) } },
+                        pickupPlayed = { fence ->
+                            if (pickup != null && work === w && !target.suppressed && sameActiveMuteTarget(w, target) &&
+                                awaitFarewellPlayback(helper, w, fence, quietTail = false) &&
+                                work === w && !target.suppressed && sameActiveMuteTarget(w, target)) {
+                                withContext(NonCancellable + Dispatchers.IO) {
+                                    tasks.markPickupUsed(pickup.id, System.currentTimeMillis())
+                                }
+                            }
+                        },
                         onFinalTranscript = { role, text ->
                             if (work === w && w.stopReason.value == null && target.phase == CallPhase.ACTIVE &&
                                 liveCalls().singleOrNull() === target && liveTranscriptCallId == target.id &&
-                                appendTranscript(liveTranscript, role, text)) {
+                                appendTranscript(liveTranscript, role, redacted(text))) {
                                 publish()
                             }
                         },
@@ -1312,7 +1340,7 @@ class CallRuntime(private val app: MikaApp) {
             else "达到时长上限，Android 未确认挂断，已交还系统")
     }
 
-    private suspend fun awaitFarewellPlayback(helper: IMikaShell, w: Work, fence: CallFarewellFence): Boolean {
+    private suspend fun awaitFarewellPlayback(helper: IMikaShell, w: Work, fence: CallFarewellFence, quietTail: Boolean = true): Boolean {
         suspend fun reached(): Boolean {
             val stats = withContext(Dispatchers.IO) { runCatching { helper.callAudioStats(w.audioOwner) }.getOrNull() }
             return stats?.getBoolean("active") == true && fence.reached(
@@ -1327,7 +1355,7 @@ class CallRuntime(private val app: MikaApp) {
         return withTimeoutOrNull(10_000L) {
             while (!reached()) delay(100L)
             // Keep the collector live through the quiet tail; any new speech cancels this waiter.
-            delay(if (fence.explicit) 1_000L else 3_500L)
+            if (quietTail) delay(if (fence.explicit) 1_000L else 3_500L)
             reached()
         } == true
     }
@@ -1776,6 +1804,7 @@ class CallRuntime(private val app: MikaApp) {
         var activeAt: Long? = null
         var activeElapsed: Long = 0L
         var taskOpening: String? = null
+        var pickup: com.wangzan101.mika.calls.tasks.CallAssistantTask? = null
         val stopReason = CallStopReason()
         var mediaStage = MediaStage.PREFLIGHT
         var mediaDiagnosticCount = 0

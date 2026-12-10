@@ -14,7 +14,7 @@ internal data class TurnSnapshot(val step: Int, val maxSteps: Int)
 internal val ANSWER_OR_FAILURE: String get() = Feedback["answer_or_failure"]
 
 /** 为什么禁止继续操作、只给最后一次收尾机会。 */
-internal enum class Closeout { StepLimit, Completed, NoNewData }
+internal enum class Closeout { StepLimit, Completed, NoNewData, IncomingTaskArguments }
 
 /**
  * 回合策略:每步开头要不要先提醒(中途自查)、回复是空的(或被输出上限截断)时提醒还是结束、核对没对上时怎么提醒、
@@ -75,6 +75,10 @@ internal object TurnPolicy {
         return when (reason) {
             Closeout.StepLimit -> finalTurn()
             Closeout.Completed -> Notice(Feedback["closeout_source"], Feedback.format("completed_closeout", "progress" to confirmed))
+            Closeout.IncomingTaskArguments -> Notice(Feedback["closeout_source"],
+                "An incoming-call task tool rejected its arguments again after one correction. No further calls are allowed. " +
+                    "Briefly explain which information or field is missing or invalid. Don't repeat a pickup code or personal details. " +
+                    "Don't claim the rejected change was saved. If a prior action succeeded, distinguish that receipt from the rejected change.")
             Closeout.NoNewData -> Notice(Feedback["closeout_source"],
                 Feedback.format("no_new_data_closeout", "count" to NewDataTracker.LIMIT, "progress" to confirmed))
         }

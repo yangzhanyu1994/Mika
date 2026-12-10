@@ -8,6 +8,7 @@ import com.wangzan101.mika.core.observation.PlaceKind
 import com.wangzan101.mika.core.observation.tag
 import com.wangzan101.mika.core.prompt.Feedback
 import com.wangzan101.mika.core.prompt.PromptVersion
+import com.wangzan101.mika.core.tool.CALL_TASK_FIELD_TOOLS
 import com.wangzan101.mika.core.tool.parseArgs
 import com.wangzan101.mika.core.action.ActionExecutor
 import com.wangzan101.mika.core.action.ActionOutcome
@@ -633,6 +634,8 @@ class AgentLoop(
             return valid
         }
         private var progressOnlyTurns = 0
+        // A model must not bypass the correction budget by alternating create and manage tools.
+        private var invalidIncomingTaskCalls = 0
         private var openedPackage: String? = null
         private var launchAttempted = false
         private var launchStartedAt = 0L
@@ -1127,6 +1130,18 @@ class AgentLoop(
                 is ActionOutcome.Ran -> action
             }
             val exec = ran.exec
+            if (tool in CALL_TASK_FIELD_TOOLS && exec.content["error"] == JsonPrimitive("invalid_arguments")) {
+                invalidIncomingTaskCalls++
+                if (invalidIncomingTaskCalls >= 2) {
+                    emit(RunEvent.State(now(), "incoming_task_retry_limit", tool))
+                    return finalTurn(task, history, emptyList(), step + 1, labels, place, recorder, facts(), inbox,
+                        Closeout.IncomingTaskArguments, completion)
+                }
+                history += ctx.notice("incoming_task_correction",
+                    "The incoming-call task tool rejected its arguments. Use the field and reason in its result. " +
+                        "Correct that issue once if the information is available; otherwise explain what is missing. " +
+                        "Do not work around it by changing a different or permanent task.")
+            }
             val noNewData = newData.after(verb, exec)
             if (noNewData) emit(RunEvent.State(now(), "no_new_data", NewDataTracker.LIMIT.toString()))
             if (verb == Verb.HandToUser && (args["reason"] as? JsonPrimitive)?.contentOrNull == PAYMENT) paymentHandedOver = true
@@ -1486,7 +1501,8 @@ class AgentLoop(
             history += Message(Role.Assistant, cleanReplyParts(reply.parts, text), Author.Mika)
                 .also { caller.noteReply(it, caller.lastMainUsed, reply.usage) }
             val calls = reply.parts.filterIsInstance<Part.ToolCall>()
-            val call = calls.firstOrNull { tools.verb(it.name) in TurnPolicy.FINAL_VERBS }
+            val call = if (closeout == Closeout.IncomingTaskArguments) null
+                else calls.firstOrNull { tools.verb(it.name) in TurnPolicy.FINAL_VERBS }
             val retryWaitMs = caller.lastRetryWaitMs
             val repliedAtMs = now()
             val latencyMs = repliedAtMs - asked - retryWaitMs
@@ -1499,6 +1515,10 @@ class AgentLoop(
             if (attempt < 2 && keepFinished(history, inbox)) return@repeat
             if (call == null) {
                 if (calls.isNotEmpty() || text.isEmpty() || reply.stopReason == StopReason.MaxTokens) return StopRules.closeoutFailed(closeout, maxSteps, history)
+                if (closeout == Closeout.IncomingTaskArguments) {
+                    val stopped = StopRules.closeoutFailed(closeout, maxSteps)
+                    return stopped.copy(reason = stopped.reason + "\n" + text)
+                }
                 return conclude(task, text, step, facts, history = null)!!
             }
             val started = now()

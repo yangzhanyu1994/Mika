@@ -130,6 +130,34 @@ class RunTimelineViewModelTest {
         assertEquals(2, ready(early).header.stepsUsed)
     }
 
+    @Test fun listingAnIncomingCallTaskDoesNotLookLikeSavingOne() {
+        val id = run("来电任务") {
+            listOf("list", "edit", "delete").forEachIndexed { index, operation ->
+                event(RunEvent.ModelReply(clock, index + 1, "", "phone_call_manage_tasks",
+                    """{"operation":"$operation"}""", null, null, null))
+            }
+        }
+        val labels = ready(id).steps.map { it.tool.orEmpty() }
+        assertTrue(labels[0].contains("查看"))
+        assertTrue(labels[1].contains("修改"))
+        assertTrue(labels[2].contains("删除"))
+    }
+
+    @Test fun incomingCallErrorsShowOnlyKnownFieldNames() {
+        val id = run("来电任务") {
+            event(RunEvent.ToolResult(clock, 1, "phone_call_pickup_task",
+                """{"ok":false,"error":"invalid_arguments","field":"endAt","message":"invalid end time"}""", null, null))
+            event(RunEvent.ToolResult(clock, 2, "phone_call_incoming_task",
+                """{"ok":false,"error":"invalid_arguments","field":"123456-fake-private-input"}""", null, null))
+            event(RunEvent.ToolResult(clock, 3, "phone_tap",
+                """{"ok":false,"error":"invalid_arguments","field":"minutes"}""", null, null))
+        }
+        val steps = ready(id).steps
+        assertTrue(steps[0].result.orEmpty().contains("endAt"))
+        assertFalse(steps[1].result.orEmpty().contains("fake-private"))
+        assertFalse(steps[2].result.orEmpty().contains("minutes"))
+    }
+
     @Test fun groupsEventsIntoSteps() {
         val long = "先".repeat(100)
         val id = run("看电量") {

@@ -27,11 +27,14 @@ data class CallAssistantTask(
     val dialScheduleState: String = "none",
     val dialScheduleMessage: String = "",
     val dialClaimedAtMs: Long? = null,
+    /** Local encrypted storage only; not part of the ordinary task text or tool results. */
+    val pickupCode: String? = null,
+    val pickupUsedAtMs: Long? = null,
 ) {
     fun statusAt(now: Long): CallTaskStatus = when (kind) {
         KIND_DIAL -> if (dialed) CallTaskStatus.DONE else CallTaskStatus.PENDING
         else -> when {
-            endMs != null && now >= endMs -> CallTaskStatus.DONE
+            pickupUsedAtMs != null || endMs != null && now >= endMs -> CallTaskStatus.DONE
             startMs != null && now < startMs -> CallTaskStatus.LATER
             else -> CallTaskStatus.ACTIVE
         }
@@ -161,7 +164,9 @@ object CallTaskTexts {
 
     fun renderIncoming(tasks: List<CallAssistantTask>, now: Long, caller: String?): String {
         val active = tasks.filter {
-            it.kind == KIND_INCOMING && it.statusAt(now) == CallTaskStatus.ACTIVE && it.appliesToCaller(caller)
+            it.kind == KIND_INCOMING && it.pickupCode == null &&
+                !containsLegacyPickupCode(it.say) && !containsLegacyPickupCode(it.cannotPromise) &&
+                it.statusAt(now) == CallTaskStatus.ACTIVE && it.appliesToCaller(caller)
         }
         if (active.isEmpty()) return ""
         return buildString {
@@ -188,4 +193,18 @@ object CallTaskTexts {
 }
 
 internal const val KIND_DIAL = CallTaskTexts.KIND_DIAL
+/** Suppress old free-text pickup codes without overwriting the owner's stored rule. */
+internal fun containsLegacyPickupCode(text: String): Boolean =
+    Regex("""(?:取件码|提货码|寄件码|退货码|pickup[ -]?code|collection[ -]?code|handoff[ -]?code).{0,24}?(?<![0-9])(?:[0-9０-９零〇一二两三四五六七八九幺][ ,，-]*){4,8}(?![0-9０-９零〇一二两三四五六七八九幺])""",
+        RegexOption.IGNORE_CASE).containsMatchIn(text)
+
+/** Real-time transcription may spell digits separately; do not match inside a longer number. */
+internal fun pickupCodePattern(code: String): Regex {
+    val variants = listOf("0０零〇", "1１一幺", "2２二两", "3３三", "4４四",
+        "5５五", "6６六", "7７七", "8８八", "9９九")
+    val digits = variants.joinToString("")
+    return Regex("(?<![$digits])" + code.map { "[${variants[it - '0']}]" }
+        .joinToString("[ 、，-]*") + "(?![ 、，-]*[$digits])")
+}
+
 internal const val KIND_INCOMING = CallTaskTexts.KIND_INCOMING

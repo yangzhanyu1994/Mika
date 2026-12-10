@@ -11,7 +11,9 @@ internal data class CallFarewellFence(val epoch: Long, val dataBytes: Long, val 
 }
 
 /** Pairs a complete caller turn with a short, decisive closing in the next spoken reply. */
-internal class CallFarewellPlayback {
+internal class CallFarewellPlayback(
+    private val matchesReply: (String) -> Boolean = CallFarewellPolicy::isAssistantClosing,
+) {
     private var epoch = 0L
     private var totalBytes = 0L
     private var haveCallerTurn = false
@@ -47,7 +49,7 @@ internal class CallFarewellPlayback {
     }
 
     fun assistantFinal(text: String) {
-        if (haveCallerTurn && CallFarewellPolicy.isAssistantClosing(text)) goodbyeSpoken = true
+        if (haveCallerTurn && matchesReply(text)) goodbyeSpoken = true
         else cancelCandidate()
     }
 

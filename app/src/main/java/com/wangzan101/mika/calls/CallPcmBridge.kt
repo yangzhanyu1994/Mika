@@ -30,11 +30,20 @@ internal class CallPcmBridge(
         onFinalTranscript: (String, String) -> Unit = { _, _ -> },
         awaitFarewellDrain: suspend (CallFarewellFence) -> Boolean = { false },
         commitFarewell: () -> Boolean = { false },
+        matchesPickupReply: ((String) -> Boolean)? = null,
+        pickupPlayed: suspend (CallFarewellFence) -> Unit = {},
     ): Unit = coroutineScope {
         val playbackQueue = CallPlaybackQueue()
         val writerLock = Mutex()
         val assistantText = StringBuilder()
         val farewell = CallFarewellPlayback()
+        val pickup = matchesPickupReply?.let(::CallFarewellPlayback)
+        var pickupWaiter: Job? = null
+        fun cancelPickupWaiter() { pickupWaiter?.cancel(); pickupWaiter = null }
+        fun checkPickup() {
+            val fence = pickup?.takeFence() ?: return
+            pickupWaiter = launch { pickupPlayed(fence) }
+        }
         val finished = CompletableDeferred<Unit>()
         var farewellWaiter: Job? = null
         fun cancelFarewellWaiter() { farewellWaiter?.cancel(); farewellWaiter = null }
@@ -101,12 +110,16 @@ internal class CallPcmBridge(
                                     throw CallMediaFailure("通话待播音频积压超过安全上限，已交还系统")
                                 }
                                 cancelFarewellWaiter()
+                                cancelPickupWaiter()
                                 farewell.audio(event.pcm.size)
+                                pickup?.audio(event.pcm.size)
                                 counters?.outputQueued(queuedBytes)
                             }
                             VolcRealtimeEvent.UserSpeaking, VolcRealtimeEvent.AssistantInterrupted -> {
                                 cancelFarewellWaiter()
+                                cancelPickupWaiter()
                                 farewell.cancelCandidate()
+                                pickup?.cancelCandidate()
                                 if (farewell.hasPlaybackSinceFlush) {
                                     playbackQueue.invalidate()
                                     // First release any writer blocked on a full pipe. Flush again under
@@ -116,6 +129,7 @@ internal class CallPcmBridge(
                                     } == true
                                     if (!cleared) throw CallMediaFailure("通话音频无法及时停止，已交还系统")
                                     farewell.afterPairedFlush()
+                                    pickup?.afterPairedFlush()
                                 }
                                 // Some providers report a second cancellation after user speech starts.
                                 // Without newly accepted PCM, another flush would only reset the route.
@@ -123,19 +137,28 @@ internal class CallPcmBridge(
                             }
                             is VolcRealtimeEvent.UserTranscript -> {
                                 cancelFarewellWaiter()
+                                cancelPickupWaiter()
                                 if (event.isFinal) {
                                     farewell.callerFinal(event.text, event.isCompleteFinal)
+                                    pickup?.callerFinal(event.text, event.isCompleteFinal)
                                     onTranscript("caller", event.text)
                                     onFinalTranscript("caller", event.text)
-                                } else farewell.cancelCandidate()
+                                } else {
+                                    farewell.cancelCandidate()
+                                    pickup?.cancelCandidate()
+                                }
                             }
                             VolcRealtimeEvent.AssistantAudioStarted -> {
                                 cancelFarewellWaiter()
+                                cancelPickupWaiter()
                                 farewell.audioStarted()
+                                pickup?.audioStarted()
                             }
                             VolcRealtimeEvent.AssistantAudioEnded -> {
                                 farewell.audioEnded()
+                                pickup?.audioEnded()
                                 checkFarewell()
+                                checkPickup()
                             }
                             is VolcRealtimeEvent.AssistantTranscript -> {
                                 val room = CallHistory.MAX_LINE_LENGTH - assistantText.length
@@ -143,8 +166,10 @@ internal class CallPcmBridge(
                             }
                             VolcRealtimeEvent.AssistantTextEnded -> {
                                 farewell.assistantFinal(assistantText.toString())
+                                pickup?.assistantFinal(assistantText.toString())
                                 flushAssistantText(completed = true)
                                 checkFarewell()
+                                checkPickup()
                             }
                             is VolcRealtimeEvent.Failed -> throw event.error
                             VolcRealtimeEvent.Closed -> throw CallMediaFailure("火山语音会话已结束，电话由系统处理")
@@ -163,6 +188,7 @@ internal class CallPcmBridge(
                 eventReader.cancelAndJoin()
             } finally {
                 cancelFarewellWaiter()
+                cancelPickupWaiter()
                 eventReader.cancel()
             }
         } finally {

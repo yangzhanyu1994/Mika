@@ -34,6 +34,7 @@ internal object StopRules {
     fun closeoutFailed(reason: Closeout, maxSteps: Int): TaskState.Failed = when (reason) {
         Closeout.StepLimit -> stepLimit(maxSteps)
         Closeout.Completed -> TaskState.Failed("任务进度已经完成,但模型没有给出结果。", FailKind.Model)
+        Closeout.IncomingTaskArguments -> TaskState.Failed("来电任务参数仍不正确，已停止重试。", FailKind.Guard)
         Closeout.NoNewData -> TaskState.Failed("连续 ${NewDataTracker.LIMIT} 次没有读到新数据,任务已停止。", FailKind.Guard)
     }
 
@@ -42,8 +43,8 @@ internal object StopRules {
         if (reason == Closeout.Completed) {
             val turn = history.drop((history.indexOfLast { it.author == Author.User } + 1).coerceAtLeast(0))
             val calls = turn.flatMap { it.parts }.filterIsInstance<Part.ToolCall>()
-            val call = calls.lastOrNull { it.name == "phone_call_incoming_task" || it.name == "phone_call_manage_tasks" }
-            if (call?.name == "phone_call_incoming_task") {
+            val call = calls.lastOrNull { it.name in com.wangzan101.mika.core.tool.CALL_TASK_FIELD_TOOLS }
+            if (call != null && call.name != "phone_call_manage_tasks") {
                 val result = turn.flatMap { it.parts }.filterIsInstance<Part.ToolResult>().lastOrNull { it.callId == call.id }
                 val ok = result?.takeUnless { it.isError }?.let { runCatching { Json.parseToJsonElement(it.content).jsonObject["ok"] == JsonPrimitive(true) }.getOrDefault(false) } == true
                 if (ok) return TaskState.Failed("本次曾成功保存来电交代，但模型没有给出最终回复。请到通话中心核对当前任务后再重试。", FailKind.Model)

@@ -179,6 +179,46 @@ class CallTaskTextsTest {
         assertFalse(CallTaskTexts.isManagementRequest("外卖员来电时让他放前台"))
     }
 
+    @Test fun pickupIsSeparateStrictlyMatchedAndConsumedWithoutChangingPermanentRule() {
+        val backend = object : CallTaskBackend {
+            var raw: String? = null
+            override fun read() = raw
+            override fun write(value: String) = true.also { raw = value }
+        }
+        var uid = 0
+        val clock = 10_000L
+        val store = CallTaskStore(backend, now = { clock }, newId = { "test${++uid}" })
+        val original = store.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "通用快递", "快递员", say = "请留言"))
+        assertFalse(store.editIncoming(original.id, original.say, "取件码 0123"))
+        assertFalse(store.editIncoming(original.id, original.say, null))
+        val first = store.savePickupOnce("2025550101", "0123", clock + 500L, clock + 2_000L)
+        val retry = store.savePickupOnce("2025550101", "0123", clock + 600L, clock + 2_000L)
+        assertTrue(first.second)
+        assertFalse(retry.second)
+        assertEquals(first.first.id, retry.first.id)
+        assertEquals(original, store.snapshot().first())
+        assertEquals(2, store.snapshot().size)
+        assertNull(store.pickupForCaller(clock, "2025550101"))
+        assertNull(store.pickupForCaller(clock + 600L, null))
+        assertNull(store.pickupForCaller(clock + 600L, "2025550102"))
+        assertNull(store.pickupForCaller(clock + 2_000L, "2025550101"))
+        assertEquals("0123", store.pickupForCaller(clock + 600L, "2025550101")?.pickupCode)
+        assertFalse(store.incomingPrompt(clock + 600L, "2025550101").contains("0123"))
+        assertTrue(store.markPickupUsed(first.first.id, clock + 700L))
+        assertFalse(store.markPickupUsed(first.first.id, clock + 800L))
+        val reopened = CallTaskStore(backend, now = { clock + 800L })
+        assertNull(reopened.pickupForCaller(clock + 800L, "2025550101"))
+        assertFalse(reopened.savePickupOnce("2025550101", "0123", clock + 500L, clock + 2_000L).second)
+    }
+
+    @Test fun legacyPickupCodeInGenericRuleIsNotSentToIncomingModel() {
+        val row = CallAssistantTask("test", CallTaskTexts.KIND_INCOMING, "快递", "快递员", say = "这单的寄件码是 0123")
+        assertTrue(CallTaskTexts.renderIncoming(listOf(row), 100L, null).isBlank())
+        val digits = pickupCodePattern("0123")
+        assertTrue(digits.containsMatchIn("寄件码是零 幺 二 三。"))
+        assertFalse(digits.containsMatchIn("01234"))
+    }
+
     @Test fun evictsOldestDoneTaskWhenAtCapacityPreservingActiveOnes() {
         val memory = object : CallTaskBackend {
             var raw: String? = null

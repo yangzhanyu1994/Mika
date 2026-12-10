@@ -283,9 +283,9 @@ class ToolDispatcher internal constructor(
             val el = if (call.argsJson.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(call.argsJson)
             Args(tool.def(ctx), el as? JsonObject ?: throw ArgError("arguments", "must be a JSON object"))
         } catch (e: ArgError) {
-            return invalid(e)
+            return invalid(e, call.name)
         } catch (e: kotlinx.serialization.SerializationException) {
-            return invalid(ArgError("arguments", "not valid JSON"))
+            return invalid(ArgError("arguments", "not valid JSON"), call.name)
         }
         shots.idAsSnapshot(args.o)?.let { return it }
         misaimed(call.name, args.o)?.let { return it }
@@ -321,7 +321,7 @@ class ToolDispatcher internal constructor(
             } catch (e: com.wangzan101.mika.core.access.AppAccessDenied) {
                 throw e
             } catch (e: ArgError) {
-                invalid(e)
+                invalid(e, call.name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

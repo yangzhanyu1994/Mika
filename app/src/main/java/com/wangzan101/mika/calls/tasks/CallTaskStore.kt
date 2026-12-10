@@ -55,6 +55,7 @@ class CallTaskStore internal constructor(
         )
         validate(row)
         val before = mutable.value
+        check(before.none { it.id == row.id && it.pickupCode != null }) { "单次取件交代不可改写；可删除后重新创建" }
         check(before.none { it.id == row.id && it.dialScheduleState == "dispatching" }) { "拨号正在执行，请稍后再编辑" }
         val base = if (before.none { it.id == row.id } && before.size >= MAX_TASKS) {
             val doneOldest = before.filter { it.statusAt(now()) == CallTaskStatus.DONE && it.dialScheduleState != "dispatching" }
@@ -76,12 +77,44 @@ class CallTaskStore internal constructor(
     /** Do not duplicate the same active incoming instruction after a retry. */
     @Synchronized fun saveIncomingOnce(task: CallAssistantTask): Pair<CallAssistantTask, Boolean> {
         check(load()) { "通话任务未读入，不能覆盖" }
+        require(task.endMs != null && task.pickupCode == null && !containsLegacyPickupCode(task.say) &&
+            !containsLegacyPickupCode(task.cannotPromise)) { "请使用独立的限时来电任务，取件码须用单次取件任务" }
         val existing = mutable.value.firstOrNull {
-            it.kind == CallTaskTexts.KIND_INCOMING && it.statusAt(now()) == CallTaskStatus.ACTIVE &&
+            it.kind == CallTaskTexts.KIND_INCOMING && it.endMs != null && it.pickupCode == null &&
+                it.statusAt(now()) != CallTaskStatus.DONE &&
                 it.target.trim() == task.target.trim() && it.number.trim() == task.number.trim() &&
                 it.say.trim() == task.say.trim() && it.cannotPromise.trim() == task.cannotPromise.trim()
         }
         return if (existing != null) existing to false else save(task) to true
+    }
+
+    @Synchronized fun savePickupOnce(number: String, code: String, start: Long, end: Long): Pair<CallAssistantTask, Boolean> {
+        check(load()) { "通话任务未读入，不能覆盖" }
+        val current = now()
+        require(end > current && start >= current - 86_400_000L && end <= current + 7 * 86_400_000L &&
+            end > start && end - start <= 86_400_000L) { "取件窗口已过期或无效" }
+        val key = CallPolicy.incomingMatchKey(CallPolicy.outgoingNumber(number)) ?: error("需要完整快递员号码")
+        val matches = mutable.value.filter { it.pickupCode != null && CallPolicy.incomingMatchKey(it.number) == key &&
+            start < (it.endMs ?: Long.MIN_VALUE) && end > (it.startMs ?: Long.MAX_VALUE) }
+        matches.singleOrNull()?.takeIf { it.pickupCode == code }?.let { return it to false }
+        require(matches.isEmpty()) { "同一来电号码在此时间窗有其他取件任务，无法安全区分订单" }
+        return save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "单次快递取件", target = "快递员",
+            windowLabel = "单次 · 指定号码与预约窗口", startMs = start, endMs = end,
+            say = "仅对已核对的本单快递来电生效", number = key, pickupCode = code)) to true
+    }
+
+    @Synchronized fun pickupForCaller(atMs: Long, caller: String?): CallAssistantTask? {
+        if (!load() || caller == null) return null
+        return mutable.value.filter { it.pickupCode != null && it.statusAt(atMs) == CallTaskStatus.ACTIVE &&
+            it.appliesToCaller(caller) }.singleOrNull()
+    }
+
+    @Synchronized fun markPickupUsed(id: String, atMs: Long): Boolean {
+        if (!load()) return false
+        val row = mutable.value.firstOrNull { it.id == id && it.pickupCode != null &&
+            it.statusAt(atMs) == CallTaskStatus.ACTIVE } ?: return false
+        persist(mutable.value.map { if (it.id == row.id) row.copy(pickupUsedAtMs = atMs) else it })
+        return true
     }
 
     @Synchronized fun snapshot(): List<CallAssistantTask> {
@@ -92,8 +125,8 @@ class CallTaskStore internal constructor(
     /** Refuse stale or missing edits rather than silently creating/replacing a task. */
     @Synchronized fun editIncoming(id: String, expectedSay: String, say: String?): Boolean {
         check(load()) { "通话任务无法读取" }
-        val task = mutable.value.firstOrNull { it.id == id && it.kind == CallTaskTexts.KIND_INCOMING } ?: return false
-        if (task.say != expectedSay) return false
+        val task = mutable.value.firstOrNull { it.id == id && it.kind == CallTaskTexts.KIND_INCOMING && it.endMs != null && it.pickupCode == null } ?: return false
+        if (task.say != expectedSay || say?.let(::containsLegacyPickupCode) == true) return false
         if (say == null) remove(id) else save(task.copy(say = say))
         return true
     }
@@ -163,6 +196,9 @@ class CallTaskStore internal constructor(
         if (row.number.isNotBlank()) require(CallPolicy.outgoingNumber(row.number) != null || CallPolicy.incomingNumber(row.number) != null) {
             "电话号码无效"
         }
+        if (row.pickupCode != null) require(row.kind == CallTaskTexts.KIND_INCOMING &&
+            Regex("[0-9]{4,8}").matches(row.pickupCode) && CallPolicy.outgoingNumber(row.number) != null &&
+            row.startMs != null && row.endMs != null) { "单次取件任务无效" }
         require(row.endMs == null || row.startMs == null || row.endMs > row.startMs) { "生效时间无效" }
     }
 
