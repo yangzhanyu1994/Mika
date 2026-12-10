@@ -30,18 +30,17 @@ class IncomingCallTaskToolTest {
         d.execute(Part.ToolCall("3", "phone_call_manage_tasks", """{"operation":"edit","id":"one","expected_say":"放门口","say":"放西门"}"""))
         assertEquals(1, mutations)
     }
-    @Test fun pickupRequiresExactCodeAndAWindowWithTimezone() = runTest {
+    @Test fun pickupAcceptsCodeAloneAndValidatesExplicitRestrictions() = runTest {
         var saves = 0
+        var received: List<Any?>? = null
         val port = object : PhoneCallPort {
             override suspend fun state() = buildJsonObject { }
             override suspend fun dial(number: String, simId: String?, task: PhoneCallTask?) = state()
             override suspend fun answer(callId: String) = state()
             override suspend fun hangup(callId: String) = state()
             override suspend fun takeover() = state()
-            override suspend fun savePickupTask(number: String, code: String, startMs: Long, endMs: Long): JsonObject {
-                assertEquals("2025550101", number)
-                assertEquals("0123", code)
-                assertEquals(7_200_000L, endMs - startMs)
+            override suspend fun savePickupTask(number: String?, code: String, startMs: Long?, endMs: Long?): JsonObject {
+                received = listOf(number, code, if (startMs != null && endMs != null) endMs - startMs else null)
                 saves++
                 return buildJsonObject { put("ok", true); put("id", "test-task") }
             }
@@ -55,6 +54,14 @@ class IncomingCallTaskToolTest {
         val receipt = d.execute(Part.ToolCall("2", "phone_call_pickup_task", args))
         assertEquals(JsonPrimitive("test-task"), receipt.content["id"])
         assertEquals(1, saves)
+        assertEquals(listOf("2025550101", "0123", 7_200_000L), received)
+        val defaulted = d.execute(Part.ToolCall("3", "phone_call_pickup_task", """{"pickupCode":"0123"}"""))
+        assertEquals(JsonPrimitive("test-task"), defaulted.content["id"])
+        assertEquals(listOf(null, "0123", null), received)
+        val incomplete = d.execute(Part.ToolCall("4", "phone_call_pickup_task",
+            """{"pickupCode":"0123","startAt":"2030-01-02T15:00:00+08:00"}"""))
+        assertEquals(JsonPrimitive("endAt"), incomplete.content["field"])
+        assertEquals(2, saves)
         val redacted = com.wangzan101.mika.core.record.Redactor.args(Verb.CallIncomingTask, args, false)
         assertFalse(redacted.contains("0123"))
         assertFalse(redacted.contains("2025550101"))

@@ -96,12 +96,12 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
         }
     }
 
-    override suspend fun savePickupTask(number: String, code: String, startMs: Long, endMs: Long): JsonObject = try {
+    override suspend fun savePickupTask(number: String?, code: String, startMs: Long?, endMs: Long?): JsonObject = try {
         val (saved, created) = runtime.tasks.savePickupOnce(number, code, startMs, endMs)
         buildJsonObject {
             put("ok", true); put("created", created); put("id", saved.id)
             put("message", if (created) "已创建单次取件交代" else "已有同一单次任务，未重复创建")
-            put("starts_at_ms", saved.startMs ?: startMs); put("expires_at_ms", saved.endMs ?: endMs)
+            saved.startMs?.let { put("starts_at_ms", it) }; saved.endMs?.let { put("expires_at_ms", it) }
             put("status", saved.statusAt(System.currentTimeMillis()).name.lowercase())
             put("auto_answer", runtime.settings.state.value.autoAnswer)
         }
@@ -110,7 +110,7 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: Exception) {
-        buildJsonObject { put("ok", false); put("error", "pickup_task_not_saved"); put("message", "未保存单次取件任务，请检查号码和通话中心") }
+        buildJsonObject { put("ok", false); put("error", "pickup_task_not_saved"); put("message", "未保存单次取件任务，请检查通话中心") }
     }
 
     override suspend fun saveIncomingTask(target: String, say: String, minutes: Int): JsonObject {

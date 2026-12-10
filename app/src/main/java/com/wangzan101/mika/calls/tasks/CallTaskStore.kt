@@ -88,25 +88,36 @@ class CallTaskStore internal constructor(
         return if (existing != null) existing to false else save(task) to true
     }
 
-    @Synchronized fun savePickupOnce(number: String, code: String, start: Long, end: Long): Pair<CallAssistantTask, Boolean> {
+    @Synchronized fun savePickupOnce(number: String?, code: String, startMs: Long?, endMs: Long?): Pair<CallAssistantTask, Boolean> {
         check(load()) { "通话任务未读入，不能覆盖" }
         val current = now()
-        require(end > current && start >= current - 86_400_000L && end <= current + 7 * 86_400_000L &&
-            end > start && end - start <= 86_400_000L) { "取件窗口已过期或无效" }
-        val key = CallPolicy.incomingMatchKey(CallPolicy.outgoingNumber(number)) ?: error("需要完整快递员号码")
-        val matches = mutable.value.filter { it.pickupCode != null && CallPolicy.incomingMatchKey(it.number) == key &&
+        require((startMs == null) == (endMs == null)) { "请一起提供开始和结束时间，或都不填" }
+        val start = startMs ?: current
+        val end = endMs ?: start + PICKUP_MAX_WINDOW_MS
+        require(Regex("[0-9]{4,8}").matches(code) && end > current && start <= current + 604_800_000L &&
+            end > start && end - start <= PICKUP_MAX_WINDOW_MS) { "取件码或有效时间无效" }
+        val key = if (number == null) "" else requireNotNull(CallPolicy.incomingMatchKey(CallPolicy.outgoingNumber(number))) {
+            "限制来电号码时需提供完整号码"
+        }
+        val overlapping = mutable.value.filter { it.pickupCode != null &&
+            (CallPolicy.incomingMatchKey(it.number) ?: "") == key &&
             start < (it.endMs ?: Long.MIN_VALUE) && end > (it.startMs ?: Long.MAX_VALUE) }
-        matches.singleOrNull()?.takeIf { it.pickupCode == code }?.let { return it to false }
-        require(matches.isEmpty()) { "同一来电号码在此时间窗有其他取件任务，无法安全区分订单" }
+        overlapping.firstOrNull { it.pickupCode == code }?.let { return it to false }
+        require(overlapping.none { it.pickupUsedAtMs == null }) {
+            if (key.isBlank()) "已有一条不限制号码的单次取件任务，请先处理或删除旧任务，以免给错码"
+            else "同一来电号码在此时间窗有其他取件任务，无法区分订单"
+        }
         return save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "单次快递取件", target = "快递员",
-            windowLabel = "单次 · 指定号码与预约窗口", startMs = start, endMs = end,
-            say = "仅对已核对的本单快递来电生效", number = key, pickupCode = code)) to true
+            windowLabel = if (startMs == null) "单次 · 24 小时有效" else "单次 · 指定时间",
+            startMs = start, endMs = end, say = "对方说明是快递员来上门取件时，告知本次取件码",
+            number = key, pickupCode = code)) to true
     }
 
     @Synchronized fun pickupForCaller(atMs: Long, caller: String?): CallAssistantTask? {
-        if (!load() || caller == null) return null
-        return mutable.value.filter { it.pickupCode != null && it.statusAt(atMs) == CallTaskStatus.ACTIVE &&
-            it.appliesToCaller(caller) }.singleOrNull()
+        if (!load()) return null
+        val active = mutable.value.filter { it.pickupCode != null && it.statusAt(atMs) == CallTaskStatus.ACTIVE }
+        val exact = active.filter { it.number.isNotBlank() && it.appliesToCaller(caller) }
+        return if (exact.isNotEmpty()) exact.singleOrNull() else active.filter { it.number.isBlank() }.singleOrNull()
     }
 
     @Synchronized fun markPickupUsed(id: String, atMs: Long): Boolean {
@@ -197,12 +208,14 @@ class CallTaskStore internal constructor(
             "电话号码无效"
         }
         if (row.pickupCode != null) require(row.kind == CallTaskTexts.KIND_INCOMING &&
-            Regex("[0-9]{4,8}").matches(row.pickupCode) && CallPolicy.outgoingNumber(row.number) != null &&
+            Regex("[0-9]{4,8}").matches(row.pickupCode) &&
+            (row.number.isBlank() || CallPolicy.outgoingNumber(row.number) != null) &&
             row.startMs != null && row.endMs != null) { "单次取件任务无效" }
         require(row.endMs == null || row.startMs == null || row.endMs > row.startMs) { "生效时间无效" }
     }
 
     companion object {
+        private const val PICKUP_MAX_WINDOW_MS = 86_400_000L
         const val MAX_TASKS = 30
         private const val MAX_STORAGE = 200_000
 
