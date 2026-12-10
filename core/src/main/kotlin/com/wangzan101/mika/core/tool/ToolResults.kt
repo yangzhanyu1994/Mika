@@ -21,7 +21,14 @@ internal fun fail(error: String, message: String, recoverable: Boolean = true) =
 internal fun refExpired(message: String, cause: String) =
     ToolExecution(JsonObject(fail("ref_expired", message).content + ("cause" to JsonPrimitive(cause))))
 
-internal fun invalid(e: ArgError) = fail("invalid_arguments", e.message ?: "invalid arguments")
+internal fun invalid(e: ArgError, tool: String? = null): ToolExecution {
+    val result = fail("invalid_arguments", e.message ?: "invalid arguments")
+    return if (tool != null && tool in CALL_TASK_FIELD_TOOLS)
+        result.with(content = JsonObject(result.content + ("field" to JsonPrimitive(e.field))))
+    else result
+}
+
+internal val CALL_TASK_FIELD_TOOLS = setOf("phone_call_incoming_task", "phone_call_manage_tasks", "phone_call_pickup_task")
 
 /** 按错误码给的现成说明。 */
 internal fun failCode(code: String) = fail(code, FAILURE_MESSAGES.getValue(code))

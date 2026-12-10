@@ -27,6 +27,8 @@ object Redactor {
     /** [verb]:调用的工具做的动作(不认识的工具为 null)。 */
     fun args(verb: Verb?, argsJson: String, secretField: Boolean): String {
         if (verb == Verb.MemorySave || verb == Verb.MemoryEdit) return maskFields(argsJson, MEMORY_ARGS)
+        if (verb == Verb.CallIncomingTask || verb == Verb.CallManageTasks)
+            return maskFields(argsJson, setOf("pickupCode", "number", "say", "expected_say", "target"))
         if (verb == Verb.Script) return script(argsJson)
         if (verb == Verb.PhoneCommand) return maskFields(argsJson, setOf("command"))
         // 读通知时筛的那段字多半是通知里的人名、会话名:和读到的原文一样不记
@@ -95,6 +97,15 @@ object Redactor {
             (top["turns"] as? JsonArray)?.let { arr ->
                 JsonObject(top + ("turns" to JsonArray(arr.map { t -> (t as? JsonObject)?.let(::noticeOutcomeMasked) ?: t })))
             } ?: top
+        }
+        Verb.CallIncomingTask, Verb.CallManageTasks -> {
+            val fields = setOf("pickupCode", "number", "say", "expected_say", "target")
+            fun hide(value: JsonElement): JsonElement = when (value) {
+                is JsonObject -> JsonObject(value.mapValues { (k, v) -> if (k in fields) JsonPrimitive(MASK) else hide(v) })
+                is JsonArray -> JsonArray(value.map(::hide))
+                else -> value
+            }
+            hide(content) as JsonObject
         }
         Verb.HandToUser -> if ("userNote" in content) JsonObject(content + ("userNote" to JsonPrimitive(MASK))) else content
         Verb.DeviceLocation, Verb.ReadWeather -> JsonObject(content.mapValues { (k, v) ->

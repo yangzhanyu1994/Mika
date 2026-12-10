@@ -30,6 +30,36 @@ class IncomingCallTaskToolTest {
         d.execute(Part.ToolCall("3", "phone_call_manage_tasks", """{"operation":"edit","id":"one","expected_say":"放门口","say":"放西门"}"""))
         assertEquals(1, mutations)
     }
+    @Test fun pickupRequiresExactCodeAndAWindowWithTimezone() = runTest {
+        var saves = 0
+        val port = object : PhoneCallPort {
+            override suspend fun state() = buildJsonObject { }
+            override suspend fun dial(number: String, simId: String?, task: PhoneCallTask?) = state()
+            override suspend fun answer(callId: String) = state()
+            override suspend fun hangup(callId: String) = state()
+            override suspend fun takeover() = state()
+            override suspend fun savePickupTask(number: String, code: String, startMs: Long, endMs: Long): JsonObject {
+                assertEquals("2025550101", number)
+                assertEquals("0123", code)
+                assertEquals(7_200_000L, endMs - startMs)
+                saves++
+                return buildJsonObject { put("ok", true); put("id", "test-task") }
+            }
+        }
+        val d = toolDispatcher(FakeScreen(), phoneCalls = port)
+        val args = """{"number":"2025550101","pickupCode":"0123","startAt":"2030-01-02T15:00:00+08:00","endAt":"2030-01-02T17:00:00+08:00"}"""
+        val failed = d.execute(Part.ToolCall("1", "phone_call_pickup_task", args.replace("15:00:00+08:00", "15:00:00")))
+        assertEquals(JsonPrimitive("invalid_arguments"), failed.content["error"])
+        assertEquals(JsonPrimitive("startAt"), failed.content["field"])
+        assertEquals(0, saves)
+        val receipt = d.execute(Part.ToolCall("2", "phone_call_pickup_task", args))
+        assertEquals(JsonPrimitive("test-task"), receipt.content["id"])
+        assertEquals(1, saves)
+        val redacted = com.wangzan101.mika.core.record.Redactor.args(Verb.CallIncomingTask, args, false)
+        assertFalse(redacted.contains("0123"))
+        assertFalse(redacted.contains("2025550101"))
+    }
+
     @Test fun savesExplicitInstructionsAndRejectsInvalidDuration() = runTest {
         var saved: Triple<String, String, Int>? = null
         val port = object : PhoneCallPort {

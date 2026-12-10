@@ -208,6 +208,9 @@ class PersonalRuntime(private val app: MikaApp) {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 if (proposal.kind == com.wangzan101.mika.calls.tasks.CallTaskTexts.KIND_DEFAULT) {
+                    require(!com.wangzan101.mika.calls.tasks.containsLegacyPickupCode(proposal.say)) {
+                        "取件码不能写入永久来电交代，请在聊天中创建单次取件任务"
+                    }
                     com.wangzan101.mika.calls.CallDefaultBrief.migrate(app.calls.settings, app.calls.instructions)
                     val current = app.calls.settings.state.value
                     val merged = listOf(current.defaultBrief, proposal.say).filter { it.isNotBlank() }.joinToString("\n")

@@ -161,7 +161,7 @@ class RunTimelineViewModel(
                         val said = listOf(row.said, e.text.trim()).filter { it.isNotEmpty() }.joinToString(" ")
                         rows[e.step] = row.copy(
                             said = said,
-                            tool = e.tool?.let(toolLabel) ?: row.tool,
+                            tool = e.tool?.let { t -> incomingManageLabel(t, e.argsJson) ?: toolLabel(t) } ?: row.tool,
                             detail = e.argsJson?.let(::detailOf) ?: row.detail,
                         )
                     }
@@ -170,7 +170,7 @@ class RunTimelineViewModel(
                     toolTimes.getOrPut(e.step) { mutableListOf() } += e
                     val row = at(e.step)
                     rows[e.step] = row.copy(
-                        result = resultLabel(e.resultJson, e.changed),
+                        result = resultLabel(e.resultJson, e.changed, e.tool),
                         tags = row.tags + guardTags(e.resultJson),
                         screenshotId = row.screenshotId ?: e.screenshotId,
                     )
@@ -252,8 +252,30 @@ class RunTimelineViewModel(
             return reason?.let { tr(R.string.result_error_detail, it) }
         }
 
-        private fun resultLabel(json: String, changed: Boolean?): String = when {
-            NOT_OK.containsMatchIn(json) -> ERROR.find(json)?.groupValues?.get(1)?.let { ERROR_LABELS[it] }?.let { tr(R.string.result_error_detail, it) } ?: tr(R.string.result_error)
+        private fun incomingManageLabel(tool: String, json: String?): String? {
+            if (tool != "phone_call_manage_tasks" || json == null) return null
+            return when ((parse(json)?.get("operation") as? JsonPrimitive)?.contentOrNull) {
+                "list" -> "${tr(R.string.calls_nav_task)} · ${tr(R.string.view)}"
+                "edit" -> "${tr(R.string.calls_nav_task)} · ${tr(R.string.calls_task_edit)}"
+                "delete" -> tr(R.string.calls_task_delete)
+                else -> null
+            }
+        }
+
+        private val INCOMING_TASK_TOOLS = setOf("phone_call_incoming_task", "phone_call_manage_tasks", "phone_call_pickup_task")
+        private val SAFE_INCOMING_TASK_FIELDS = setOf("arguments", "target", "say", "minutes", "operation",
+            "id", "expected_say", "number", "pickupCode", "startAt", "endAt")
+
+        private fun resultLabel(json: String, changed: Boolean?, tool: String): String = when {
+            NOT_OK.containsMatchIn(json) -> {
+                val code = ERROR.find(json)?.groupValues?.get(1)
+                val field = if (code == "invalid_arguments" && tool in INCOMING_TASK_TOOLS)
+                    (parse(json)?.get("field") as? JsonPrimitive)?.contentOrNull?.takeIf { it in SAFE_INCOMING_TASK_FIELDS }
+                else null
+                val label = ERROR_LABELS[code]
+                if (label == null) tr(R.string.result_error)
+                else tr(R.string.result_error_detail, if (field == null) label else "$label ($field)")
+            }
             changed == true -> tr(R.string.result_effective)
             changed == false -> tr(R.string.result_unchanged)
             else -> tr(R.string.result_completed)

@@ -34,6 +34,7 @@ internal object StopRules {
     fun closeoutFailed(reason: Closeout, maxSteps: Int): TaskState.Failed = when (reason) {
         Closeout.StepLimit -> stepLimit(maxSteps)
         Closeout.Completed -> TaskState.Failed("任务进度已经完成,但模型没有给出结果。", FailKind.Model)
+        Closeout.IncomingTaskArguments -> TaskState.Failed("来电任务参数仍不正确，已停止重试。", FailKind.Guard)
         Closeout.NoNewData -> TaskState.Failed("连续 ${NewDataTracker.LIMIT} 次没有读到新数据,任务已停止。", FailKind.Guard)
     }
 

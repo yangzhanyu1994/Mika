@@ -96,10 +96,28 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
         }
     }
 
+    override suspend fun savePickupTask(number: String, code: String, startMs: Long, endMs: Long): JsonObject = try {
+        val (saved, created) = runtime.tasks.savePickupOnce(number, code, startMs, endMs)
+        buildJsonObject {
+            put("ok", true); put("created", created); put("id", saved.id)
+            put("message", if (created) "已创建单次取件交代" else "已有同一单次任务，未重复创建")
+            put("starts_at_ms", saved.startMs ?: startMs); put("expires_at_ms", saved.endMs ?: endMs)
+            put("status", saved.statusAt(System.currentTimeMillis()).name.lowercase())
+            put("auto_answer", runtime.settings.state.value.autoAnswer)
+        }
+    } catch (e: IllegalArgumentException) {
+        buildJsonObject { put("ok", false); put("error", "pickup_task_rejected"); put("message", e.message) }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        buildJsonObject { put("ok", false); put("error", "pickup_task_not_saved"); put("message", "未保存单次取件任务，请检查号码和通话中心") }
+    }
+
     override suspend fun saveIncomingTask(target: String, say: String, minutes: Int): JsonObject {
         val reason = when {
             target.isBlank() || target.length > 80 -> "来电对象需为 1–80 字"
             say.isBlank() || say.length > 800 -> "来电交代需为 1–800 字"
+            com.wangzan101.mika.calls.tasks.containsLegacyPickupCode(say) -> "取件码只能用单次取件任务，不能放进通用来电交代"
             minutes !in 1..1440 -> "有效时长需在 1–1440 分钟之间"
             else -> null
         }
@@ -133,7 +151,11 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
                 putJsonArray("tasks") {
                     runtime.tasks.snapshot().filter { it.kind == com.wangzan101.mika.calls.tasks.CallTaskTexts.KIND_INCOMING }.forEach { task ->
                         add(buildJsonObject {
-                            put("id", task.id); put("target", task.target); put("say", task.say)
+                            put("id", task.id); put("target", task.target)
+                            val editable = task.endMs != null && task.pickupCode == null
+                            put("editable", editable)
+                            put("kind", if (task.pickupCode != null) "one_time_pickup" else if (task.endMs == null) "permanent" else "temporary")
+                            if (editable && !com.wangzan101.mika.calls.tasks.containsLegacyPickupCode(task.say)) put("say", task.say)
                             put("status", task.statusAt(System.currentTimeMillis()).name.lowercase())
                             task.endMs?.let { put("expires_at_ms", it) }
                             if (task.windowLabel.isNotBlank()) put("window", task.windowLabel)
@@ -144,7 +166,7 @@ class AndroidPhoneCallPort(private val runtime: CallRuntime, private val context
             "edit", "delete" -> {
                 val changed = id != null && expectedSay != null && (operation != "edit" || !say.isNullOrBlank()) &&
                     runtime.tasks.editIncoming(id, expectedSay, if (operation == "delete") null else say)
-                buildJsonObject { put("ok", changed); put("message", if (changed) "任务已更新" else "任务不存在或内容已变化，请重新查看") }
+                buildJsonObject { put("ok", changed); put("message", if (changed) "任务已更新" else "未修改：永久规则须本人在通话中心编辑；单次取件任务不允许改写；也可能是任务不存在或内容已变化") }
             }
             else -> buildJsonObject { put("ok", false); put("message", "操作无效") }
         }
