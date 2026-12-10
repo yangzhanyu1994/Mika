@@ -202,6 +202,10 @@ class PageScript(private val tab: WebTab, private val useDocumentStart: Boolean 
         return r.toString()
     }
 
+    /** Match visible page text in place; unavailable is not a negative match. */
+    suspend fun containsText(value: String): Boolean? =
+        (call("containsText(${quote(value)})") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+
     /** web_read_page 的整页读取(分段、可折叠的列表块、质量迹象;格式见 PageDigest),不滚动;读不到为 null。 */
     suspend fun digest(): JsonObject? {
         val token = nextToken()

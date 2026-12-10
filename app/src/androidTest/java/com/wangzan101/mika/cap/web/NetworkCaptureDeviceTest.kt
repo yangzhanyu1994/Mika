@@ -128,6 +128,36 @@ class NetworkCaptureDeviceTest {
     }
 
     @Test
+    fun waitMatchesVisibleTextBeyondTheReadLimitAndOutsideMain() = runBlocking<Unit> {
+        js("""
+            const main = document.createElement('main');
+            main.textContent = 'long page content '.repeat(14000) + ' target after the cap';
+            const footer = document.createElement('footer');
+            footer.id = 'wait-footer';
+            footer.textContent = 'Example   Page Banner';
+            const hidden = document.createElement('aside');
+            hidden.style.display = 'none';
+            hidden.textContent = 'hidden wait target';
+            document.body.append(main, footer, hidden);
+        """.trimIndent())
+        val late = "target after the cap"
+        val banner = "example page banner"
+        assertFalse(screen.readPage(30_000, 0, false).text.contains(late))
+        assertTrue(screen.waitFor(WaitKind.TEXT_PRESENT, late, 2_000).met)
+        assertFalse(screen.waitFor(WaitKind.TEXT_ABSENT, late, 500).met)
+        assertTrue(screen.waitFor(WaitKind.TEXT_PRESENT, banner, 2_000).met)
+        assertTrue(screen.waitFor(WaitKind.TEXT_ABSENT, "hidden wait target", 2_000).met)
+        js("document.getElementById('wait-footer').remove()")
+        assertTrue(screen.waitFor(WaitKind.TEXT_ABSENT, banner, 2_000).met)
+    }
+
+    @Test
+    fun missingPageDoesNotSatisfyTextAbsence() = runBlocking<Unit> {
+        val withoutPage = WebScreen({ null }, host, SystemClock::uptimeMillis)
+        assertFalse(withoutPage.waitFor(WaitKind.TEXT_ABSENT, "anything", 300).met)
+    }
+
+    @Test
     fun withoutSessionBehavesAsBefore() = runBlocking<Unit> {
         devtools.provider = { null }
         val s = screen.snapshot()

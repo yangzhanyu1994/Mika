@@ -29,6 +29,7 @@
     String: String,
     lower: uncurry(String.prototype.toLowerCase),
     strSlice: uncurry(String.prototype.slice),
+    strIndexOf: uncurry(String.prototype.indexOf),
     strReplace: uncurry(String.prototype.replace),
     strTrim: uncurry(String.prototype.trim),
     strSplit: uncurry(String.prototype.split),
@@ -634,8 +635,7 @@
     return main ? { el: main, chrome: false } : { el: D.body || D.documentElement, chrome: true };
   }
 
-  function extract(maxChars, offset) {
-    var root = contentRoot();
+  function visibleText(root) {
     var lines = [];
     var line = '';
     function flush() {
@@ -671,7 +671,20 @@
     }
     walk(root.el);
     flush();
-    var text = I.join(lines, '\n');
+    return I.join(lines, '\n');
+  }
+
+  // Match visible text before pagination without returning page text to the caller.
+  function containsText(value) {
+    var el = D.body;
+    if (!el) return null;
+    var want = I.lower(collapse(value));
+    return I.strIndexOf(I.lower(collapse(visibleText({ el: el, chrome: false }))), want) >= 0;
+  }
+
+  function extract(maxChars, offset) {
+    var root = contentRoot();
+    var text = visibleText(root);
     var start = Math.max(0, Math.min(offset, text.length));
     var end = Math.min(text.length, start + maxChars);
 
@@ -1171,6 +1184,7 @@
     navStatus: navStatus,
     scrollState: scrollState,
     startRead: startRead,
+    containsText: containsText,
     startDigest: startDigest,
     startLazy: startLazy,
     endLazy: endLazy,
