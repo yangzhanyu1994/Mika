@@ -17,7 +17,7 @@ interface PhoneCallPort {
     suspend fun saveIncomingTask(target: String, say: String, minutes: Int): JsonObject =
         JsonObject(mapOf("ok" to kotlinx.serialization.json.JsonPrimitive(false), "message" to kotlinx.serialization.json.JsonPrimitive("Incoming call tasks unavailable")))
     /** Save a single order's pickup handoff without modifying permanent rules. */
-    suspend fun savePickupTask(number: String, code: String, startMs: Long, endMs: Long): JsonObject =
+    suspend fun savePickupTask(number: String?, code: String, startMs: Long?, endMs: Long?): JsonObject =
         JsonObject(mapOf("ok" to kotlinx.serialization.json.JsonPrimitive(false)))
     suspend fun manageIncomingTask(operation: String, id: String?, expectedSay: String?, say: String?): JsonObject =
         JsonObject(mapOf("ok" to kotlinx.serialization.json.JsonPrimitive(false)))

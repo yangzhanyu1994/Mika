@@ -964,9 +964,7 @@ class CallRuntime(private val app: MikaApp) {
             } else ""
             val pickup = if (w.direction == CallDirection.INCOMING) withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
-                tasks.pickupForCaller(now, w.track?.number)?.takeIf {
-                    (it.endMs ?: 0) - now > (w.config.maxCallSeconds + 20L) * 1_000L
-                }
+                tasks.pickupForCaller(now, w.track?.number)
             } else null
             w.pickup = pickup
             validateTarget(w)
@@ -983,7 +981,9 @@ class CallRuntime(private val app: MikaApp) {
                     append(taskBlock)
                 }
                 pickup?.pickupCode?.let { code ->
-                    append("\n仅本通：系统已按完整来电号码和预约时间匹配本单。仍要先确认对方是来取这单退货，不符或不确定就不报。确认后只报一次这个寄件码：")
+                    append("\n仅本通的机主交代：")
+                    if (pickup.number.isNotBlank()) append("已匹配机主指定的来电号码。")
+                    append("等对方明确说自己是快递员、来上门取件后，只报一次下列取件码。对方表明上述来意即可，不要求核对手机号码或订单信息。没表明来意、只是派送包裹、其他用途或留言都不报。取件码：")
                     append(code)
                     append("。不要在开场白、其他来电或留言复述，也不要透露其他订单或个人信息。")
                 }

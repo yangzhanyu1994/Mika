@@ -211,6 +211,40 @@ class CallTaskTextsTest {
         assertFalse(reopened.savePickupOnce("2025550101", "0123", clock + 500L, clock + 2_000L).second)
     }
 
+    @Test fun pickupWithJustCodeStartsImmediatelyAndExpiresAfter24Hours() {
+        val backend = object : CallTaskBackend {
+            var raw: String? = null
+            override fun read() = raw
+            override fun write(value: String) = true.also { raw = value }
+        }
+        var clock = 1_000_000L
+        val store = CallTaskStore(backend, now = { clock })
+        val permanent = store.save(CallAssistantTask("", CallTaskTexts.KIND_INCOMING, "通用快递", "快递员", say = "请留言"))
+        val (pickup, created) = store.savePickupOnce(null, "0123", null, null)
+        val duration = 86_400_000L
+        assertTrue(created)
+        assertEquals("", pickup.number)
+        assertEquals(clock, pickup.startMs)
+        assertEquals(clock + duration, pickup.endMs)
+        assertEquals(pickup.id, store.pickupForCaller(clock, null)?.id)
+        assertEquals(pickup.id, store.pickupForCaller(clock + duration - 1, "2025550199")?.id)
+        assertNull(store.pickupForCaller(clock + duration, "2025550199"))
+        clock += 100L
+        val retried = store.savePickupOnce(null, "0123", null, null)
+        assertFalse(retried.second)
+        assertEquals(pickup.endMs, retried.first.endMs)
+        assertTrue(runCatching { store.savePickupOnce(null, "0456", null, null) }.isFailure)
+        val explicit = store.savePickupOnce("2025550101", "0789", null, null).first
+        assertEquals(explicit.id, store.pickupForCaller(clock, "2025550101")?.id)
+        assertEquals(pickup.id, store.pickupForCaller(clock, "2025550102")?.id)
+        assertFalse(store.incomingPrompt(clock, null).contains("0123"))
+        assertTrue(store.markPickupUsed(pickup.id, clock))
+        assertNull(CallTaskStore(backend, now = { clock }).pickupForCaller(clock, null))
+        assertFalse(store.savePickupOnce(null, "0123", null, null).second)
+        assertTrue(store.savePickupOnce(null, "0456", null, null).second)
+        assertEquals(permanent, store.snapshot().first())
+    }
+
     @Test fun legacyPickupCodeInGenericRuleIsNotSentToIncomingModel() {
         val row = CallAssistantTask("test", CallTaskTexts.KIND_INCOMING, "快递", "快递员", say = "这单的寄件码是 0123")
         assertTrue(CallTaskTexts.renderIncoming(listOf(row), 100L, null).isBlank())
