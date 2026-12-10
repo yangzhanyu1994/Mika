@@ -253,6 +253,7 @@ class RunTimelineViewModel(
         }
 
         private fun incomingManageLabel(tool: String, json: String?): String? {
+            if (tool == "phone_call_incoming_task" || tool == "phone_call_pickup_task") return tr(R.string.calls_task_new_row)
             if (tool != "phone_call_manage_tasks" || json == null) return null
             return when ((parse(json)?.get("operation") as? JsonPrimitive)?.contentOrNull) {
                 "list" -> "${tr(R.string.calls_nav_task)} · ${tr(R.string.view)}"

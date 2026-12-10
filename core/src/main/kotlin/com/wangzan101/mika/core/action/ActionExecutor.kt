@@ -252,7 +252,12 @@ class ActionExecutor(
             .let { r -> if (s.idleScrolls > 0) r.with(record = JsonObject(r.record + ("idleScrolls" to JsonPrimitive(s.idleScrolls)))) else r }
         // 报了失败、也没说界面变了的动作什么也没改成:回答前不用为它再读一遍
         val failed = raw.content["ok"] == JsonPrimitive(false) && raw.changed != true
-        if (changes && s.preset == null && !failed) recorder.noteChange(mark)
+        // A native incoming-task creation receipt verifies its own write; there is no screen to re-read.
+        val savedTaskId = raw.content["id"] as? JsonPrimitive
+        val verifiedIncomingSave = s.offScreen &&
+            (call.name == "phone_call_incoming_task" || call.name == "phone_call_pickup_task") &&
+            raw.content["ok"] == JsonPrimitive(true) && savedTaskId?.let { it.isString && it.content.isNotBlank() } == true
+        if (changes && s.preset == null && !failed && !verifiedIncomingSave) recorder.noteChange(mark)
         val durationMs = recorder.now() - started
         val resolved = s.followUp.resolve(raw) ?: return ActionOutcome.Cancelled(s.before)
         tools.interfaces.checkAppAccess(tools.declared(call.name), after = true)

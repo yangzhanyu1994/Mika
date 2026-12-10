@@ -43,8 +43,8 @@ internal object StopRules {
         if (reason == Closeout.Completed) {
             val turn = history.drop((history.indexOfLast { it.author == Author.User } + 1).coerceAtLeast(0))
             val calls = turn.flatMap { it.parts }.filterIsInstance<Part.ToolCall>()
-            val call = calls.lastOrNull { it.name == "phone_call_incoming_task" || it.name == "phone_call_manage_tasks" }
-            if (call?.name == "phone_call_incoming_task") {
+            val call = calls.lastOrNull { it.name in com.wangzan101.mika.core.tool.CALL_TASK_FIELD_TOOLS }
+            if (call != null && call.name != "phone_call_manage_tasks") {
                 val result = turn.flatMap { it.parts }.filterIsInstance<Part.ToolResult>().lastOrNull { it.callId == call.id }
                 val ok = result?.takeUnless { it.isError }?.let { runCatching { Json.parseToJsonElement(it.content).jsonObject["ok"] == JsonPrimitive(true) }.getOrDefault(false) } == true
                 if (ok) return TaskState.Failed("本次曾成功保存来电交代，但模型没有给出最终回复。请到通话中心核对当前任务后再重试。", FailKind.Model)
