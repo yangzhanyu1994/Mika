@@ -23,4 +23,5 @@
     <string name="backup_after_import_body">Cierra Mika y ábrelo de nuevo para usar los datos restaurados. Luego vuelve a emparejar la depuración inalámbrica, reactiva el servicio de accesibilidad en los ajustes de Android y elimina el archivo ZIP de copia de seguridad.</string>
     <string name="backup_close_app">Cerrar Mika</string>
     <string name="backup_restart_note">Exporta primero, antes de desinstalar cualquier cosa: solo esta instalación puede descifrar tus datos.</string>
+    <string name="backup_export_too_large">La copia de seguridad supera el límite de %1$d MB, así que no se guardó. Elimina las conversaciones o las miniaplicaciones que ya no necesites y vuelve a intentarlo.</string>
 </resources>

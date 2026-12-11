@@ -23,4 +23,5 @@
     <string name="backup_after_import_body">Geri yüklenen verileri kullanmak için Mika\'yı kapatıp yeniden açın. Ardından kablosuz hata ayıklamayı yeniden eşleştirin, Android Ayarları\'nda erişilebilirlik hizmetini yeniden açın ve yedek ZIP dosyasını silin.</string>
     <string name="backup_close_app">Mika\'yı kapat</string>
     <string name="backup_restart_note">Herhangi bir şeyi kaldırmadan önce dışa aktarın: verilerinizin şifresini yalnızca bu kurulum çözebilir.</string>
+    <string name="backup_export_too_large">Yedek %1$d MB sınırını aştığı için kaydedilmedi. Artık ihtiyacınız olmayan sohbetleri veya mini uygulamaları silip yeniden deneyin.</string>
 </resources>

@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 24374)
-Total output lines: 1588
-
 package com.wangzan101.mika.task
 
 import com.wangzan101.mika.chat.WorkReply
@@ -682,7 +679,279 @@ class TaskService : Service() {
             stopRunId?.let { id -> taskState._summarizing.update { it + id } }
             run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, end, run.steers.value, run.runId.value, run.sharedFiles.value) }
             run.end(end)
-            if (TaskEdgeLight.showsCompletion(end, run.con…4374 tokens truncated…ncel(id(ID_ATTENTION, run))
+            if (TaskEdgeLight.showsCompletion(end, run.conditionCheck)) {
+                taskState.edgeLightCompletion.value = TaskEdgeLight.Completion(run.key, SystemClock.uptimeMillis())
+            }
+            if (!run.conditionCheck) recordTurn(store, run, end, run.runId.value, run.sharedFiles.value, run.joinedSteers(), run.usedGroups, run.joinedInterrupted(), run.joinedFinished())
+            // Sequential workflows must know whether the step actually completed before dispatching the next one.
+            // Reuse the existing outcome judge once; unknown/partial results remain for the user to resolve.
+            val workflowJudged = if (run.workflowAttemptId != null) runCatching { run.settleOutcome(end, store) }.getOrNull() else null
+            run.workflowAttemptId?.let { attempt ->
+                withContext(Dispatchers.IO) {
+                    (application as com.wangzan101.mika.MikaApp).workflows.complete(attempt,
+                        end is TaskState.Succeeded && workflowJudged?.outcome == RunOutcome.Done,
+                        (end as? TaskState.Succeeded)?.answer.orEmpty(),
+                        (end as? TaskState.Failed)?.reason ?: workflowJudged?.reason.orEmpty())
+                }
+            }
+            stopRunId?.let { summarizeStop(run, it, draft, store) }
+            if (end is TaskState.Failed && !run.conditionCheck) run.runId.value?.let { summarizeFailure(run, it, end.reason, store) }
+            if (run.conditionCheck) {
+                val outcome = if (end is TaskState.Succeeded) ConditionOutcome.parse(end.answer)
+                    else ConditionOutcome.Error((end as? TaskState.Failed)?.reason ?: tr(R.string.task_condition_interrupted))
+                TriggerRuntime.checked(this@TaskService, run.triggerWindowKey.orEmpty(), run.triggerActionGoal.orEmpty(),
+                    run.triggerThreadId.orEmpty(), outcome)
+                if (outcome is ConditionOutcome.Error) {
+                    val failure = TaskState.Failed(tr(R.string.task_check_unfinished, outcome.reason), FailKind.Environment)
+                    recordTurn(store, run, failure, run.runId.value)
+                    runCatching { notifyResult(run, failure, RunDeliveryIds.condition(run.key)) }
+                        .onFailure { Log.w(TAG, "condition failure notification failed", it) }
+                }
+                center.markDelivered(run)
+                if (outcome is ConditionOutcome.Error) lockCoveredPhone(run)
+                onRunEnded(run, store)
+                return@launch
+            }
+            val deliveryId = RunDeliveryIds.result(run.key)
+            run.clearTakeoverStage()
+            synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_ATTENTION, run)) }
+            // 先发结果通知,再在后台学(提取记忆、记技能结果、起草技能);用进程级作用域,服务退出也做完
+            var delivered = false
+            val app = applicationContext
+            runCatching {
+                // Persist the whole delivery before marking the result ready; recovery must know about its images too.
+                // A storage failure skips sending but must still release this task's slot below.
+                prepareResult(run, end, deliveryId)
+                center.markResult(run, resultDescription(run, end).second, deliveryId, successful = end is TaskState.Succeeded)
+                RunLearning.launchAfter(MemoryRuntime.of(this@TaskService).scope + com.wangzan101.mika.memory.MemoryMaintenance.dispatcher + meter, {
+                    delivered = notifyResult(run, end, deliveryId) == DeliveryState.Delivered
+                    // 定时任务的结果当场按结局记(和以前一样),判下来没办成再改记;不靠服务一直在
+                    if (delivered) run.triggerWindowKey?.let { key ->
+                        runCatching {
+                            if (end is TaskState.Succeeded) TriggerRuntime.delivered(app, key)
+                            else TriggerRuntime.actionFailed(app, key, describe(end).second)
+                        }.onFailure { Log.w(TAG, "could not record trigger result", it) }
+                    }
+                }) {
+                    // 交出之后:回答按用户的要求判结局(记进运行记录和这一轮对话),只从办成的学
+                    val judged = if (run.workflowAttemptId != null) workflowJudged else runCatching { run.settleOutcome(end, store) }.onFailure { Log.w(TAG, "outcome judging failed", it) }.getOrNull()
+                    // 回答如实说没办成、只办了一部分的,和放弃一样记成没办成;没判成的照交出算
+                    val notDone = judged?.outcome == RunOutcome.Partial || judged?.outcome == RunOutcome.NotPossible
+                    if (delivered && notDone && end is TaskState.Succeeded) run.triggerWindowKey?.let { key ->
+                        runCatching { TriggerRuntime.actionFailed(app, key, judged?.reason?.ifBlank { null } ?: describe(end).second) }
+                            .onFailure { Log.w(TAG, "could not downgrade trigger result", it) }
+                    }
+                    if (run.provenance.origin == RunOrigin.Ui && run.workflowAttemptId == null) runCatching { run.learnAfter(end, judged?.outcome, store) }
+                        .onFailure { Log.w(TAG, "learning after run failed", it) }
+                }
+            }.onFailure { Log.w(TAG, "result notification failed", it) }
+            if (delivered) center.markDelivered(run)
+            if (LockTriggerPolicy.shouldCheck(end)) lockCoveredPhone(run)
+            onRunEnded(run, store)
+        }
+        // 收尾前被取消(服务退出)、放出来还没跑就被停掉时,替它拿着的屏幕锁没交出去也没放开:这里放开
+        run.job?.invokeOnCompletion {
+            waitingLockWatcher.cancel()
+            run.wakeHandoff?.release()
+            run.wakeHandoff = null
+        }
+    }
+
+    private suspend fun lockCoveredPhone(run: TaskRun) = withContext(NonCancellable) {
+        pocketGuard.lockAfterStopIfCovered {
+            center.running().none { it !== run } && center.queued().isEmpty()
+        }
+    }
+
+    /**
+     * 停止之后写交代,记成这一轮的回答(结局照旧是取消)。用进程级作用域在后台写:不挡着收尾、下一件事和再点停止,服务退出也写完。
+     * 写好或写不成都从「正在整理」里拿掉。
+     */
+    private fun summarizeStop(run: TaskRun, runId: String, draft: String?, store: ConversationStore) {
+        MemoryRuntime.of(this).scope.launch(store.meter(run.conversationId)) {
+            try {
+                val text = runCatching { run.stopSummary(draft) }.onFailure { Log.w(TAG, "stop summary failed", it) }.getOrNull()
+                if (text != null) withContext(Dispatchers.IO) {
+                    runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = text) } }
+                        .onFailure { Log.w(TAG, "could not save stop summary", it) }
+                }
+            } finally {
+                taskState._summarizing.update { it - runId }
+            }
+        }
+    }
+
+    /** 失败通知仍只给短原因;对话里补上已确认的进度,下一次「继续」不会把它当成没做过。 */
+    private fun summarizeFailure(run: TaskRun, runId: String, reason: String, store: ConversationStore) {
+        MemoryRuntime.of(this).scope.launch {
+            val text = runCatching { run.checkpointSummary() }
+                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "failure summary failed", it) }.getOrNull()
+            if (text != null) withContext(Dispatchers.IO) {
+                runCatching { store.updateTurn(run.conversationId, runId) { it.copy(outcome = reason + "\n" + text) } }
+                    .onFailure { Log.w(TAG, "could not save failure summary", it) }
+            }
+        }
+    }
+
+    /** 任务收尾之后:都结束了就退出前台;还有别的任务就把前台交给它们,并放出排队的任务。 */
+    private suspend fun onRunEnded(run: TaskRun, store: ConversationStore) {
+        val wasShown = taskState.shownRun === run
+        val started = center.onEnded(run)
+        // 收尾时替接班的拿着的屏幕锁交给第一个放出来的;没有放出来的(排着的被取消、同一对话还有任务在跑)就放开
+        run.wakeHandoff?.let { lease ->
+            run.wakeHandoff = null
+            started.firstOrNull()?.let { it.wakeHandoff = lease } ?: lease.release()
+        }
+        publishRuns()
+        if (wasShown) started.firstOrNull { it.conversationId == run.conversationId }?.show()
+        // 对话空出来就开始留给它的下一件,不等别的对话的任务
+        val ready = center.takeReady(run.conversationId)
+        if (center.runs().isEmpty()) {
+            if (ready.isNotEmpty()) {
+                ready.forEach(::startFollowUp)
+                return
+            }
+            // Do not lock while another task is active or waiting. Run after the final task.
+            withContext(Dispatchers.Main + NonCancellable) { finishLocalUnlock() }
+            // 还留着一页在后台运行:前台通知换成它的,服务不退(进程靠它撑着);关掉时由 [onKeptPage] 退出
+            val kept = keeper.page.value
+            if (kept != null) {
+                synchronized(notifyLock) {
+                    startForeground(ID_KEPT, keptNotification(kept))
+                    getSystemService(NotificationManager::class.java).cancel(id(ID_PROGRESS, run))
+                }
+                foreground = null
+                taskState._busy.value = false
+                return
+            }
+            if (workflowStarts.get() > 0) {
+                foreground = null
+                taskState._busy.value = false
+                keepForeground()
+                return
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            // 先取编号再放开:放开之后才到的新任务会带来更新的编号,这里的 stopSelf 就不会把它停掉
+            val id = lastStartId
+            taskState._busy.value = false
+            stopSelf(id)
+            // 定时任务跑完、没别的任务、Mika 界面也不在前台：用户开了「跑完后退出」就退（闹钟照排）；条件检查派出了动作的等动作跑完
+            val app = application as com.wangzan101.mika.MikaApp
+            val flags = FeatureFlags.get(app)
+            if (exitsAfterScheduledRun(run.provenance.origin, run.conditionCheck, flags.exitAfterScheduled(), flags.quitRequested(),
+                    app.foreground.visible.value) { windowState(app, run.triggerWindowKey) }) {
+                com.wangzan101.mika.quit.MikaQuit.exitAfterSchedule(app)
+            }
+            return
+        }
+        // 先换成「正在准备」:放出来的任务可能正好接过前台,通知不能还写着排队
+        started.forEach { it.dequeue() }
+        if (foreground === run) center.running().firstOrNull()?.let { next ->
+            foreground = next
+            startInForeground(next, progressNotification(next, next.state.value))
+        }
+        synchronized(notifyLock) { getSystemService(NotificationManager::class.java).cancel(id(ID_PROGRESS, run)) }
+        started.forEach {
+            launch(it, store)
+            refreshNotifications(it)
+        }
+        center.queued().forEachIndexed { i, q -> q.queue(i + 1) }
+        center.running().forEach(::refreshNotifications)
+        ready.forEach(::startFollowUp)
+    }
+
+    /** 排队中的任务被取消(已移出队伍):没开跑,直接记为已取消;排在它后面的下一件接着取。 */
+    private fun cancelQueued(run: TaskRun) {
+        run.handoffUnconsumed(cancelled = true)
+        run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
+        run.workflowAttemptId?.let { attempt ->
+            (application as com.wangzan101.mika.MikaApp).workflowInterrupted(attempt)
+        }
+        run.end(TaskState.Cancelled)
+        recordTurn(ConversationStore.shared(this), run, TaskState.Cancelled, null)
+        publishRuns()
+        center.queued().forEachIndexed { i, q -> q.queue(i + 1) }
+        drainReady(run.conversationId)
+    }
+
+    /**
+     * 留着的那一页变了:还留着就发(或换)它的常驻通知——没有任务在跑时它就是前台通知;关掉了就撤掉通知,
+     * 这时没有任务就退出前台、停掉服务。
+     */
+    private fun onKeptPage(page: com.wangzan101.mika.cap.web.KeptPage?) {
+        val nm = getSystemService(NotificationManager::class.java)
+        synchronized(notifyLock) {
+            val idle = center.runs().isEmpty()
+            if (page != null) {
+                if (idle && foreground == null) startForeground(ID_KEPT, keptNotification(page)) else nm.notify(ID_KEPT, keptNotification(page))
+                return
+            }
+            nm.cancel(ID_KEPT)
+            if (!idle || taskState._busy.value || workflowStarts.get() > 0) return
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(lastStartId)
+        }
+    }
+
+    /** 留在后台的那一页的常驻通知:站点、离自动关还剩多久(倒计时),按钮「关闭网页」「打开对话」。 */
+    private fun keptNotification(page: com.wangzan101.mika.cap.web.KeptPage): Notification {
+        val close = PendingIntent.getService(
+            this, REQUEST_CLOSE_KEPT, Intent(this, TaskService::class.java).setAction(ACTION_CLOSE_KEPT_PAGE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL_PROGRESS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(tr(R.string.kept_notif_title))
+            .setContentText(page.host)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            // 时间那里倒计时到自动关的那一刻(通知文字不会过时)
+            .setWhen(page.closesAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+            .setContentIntent(openApp(page.conversationId))
+            .addAction(Notification.Action.Builder(null, tr(R.string.kept_close), close).build())
+            .addAction(Notification.Action.Builder(null, tr(R.string.kept_open_chat), openApp(page.conversationId)).build())
+            .build()
+    }
+
+    /**
+     * 给模型的上文里,留页那一轮的页面此刻是不是还开着:记着「留着」却已经不在了(Mika 中途退出过)的,按已关算。
+     */
+    private fun withKeptState(t: Turn): Turn =
+        if (t.keptPage != null && t.keptPageClosed == null && keeper.page.value?.runId != t.runId) t.copy(keptPageClosed = KeptPageClose.AppExit.wire) else t
+
+    /** 任务结束时记一轮,后续消息可带上它作参考。写盘失败不影响任务结果。 */
+    private fun recordTurn(store: ConversationStore, run: TaskRun, end: TaskState, runId: String?, files: List<SharedFile> = emptyList(),
+        steers: List<String> = emptyList(), groups: List<String> = emptyList(), interrupted: List<String> = emptyList(),
+        finished: List<String> = emptyList()) {
+        val goal = run.triggerCondition ?: run.feedTitle ?: PageValues.plain(run.goal)
+        val turn = when (end) {
+            // 没核对过的(聊天、回答里没有可核对的值)和核实过的一样记成 succeeded;核对过却没能核实的才记 unverified
+            is TaskState.Succeeded -> if (end.doubtful) Turn(goal, end.answer, "unverified", end.note, unconfirmed = end.unconfirmed, verified = false)
+                else Turn(goal, end.answer, "succeeded", verified = end.verified.takeIf { end.reviewed })
+            is TaskState.Failed -> Turn(goal, end.reason, "failed")
+            TaskState.Cancelled -> Turn(goal, Conversation.CANCELLED_OUTCOME, "cancelled")
+            else -> return
+        }.copy(runId = runId, remoteTaskId = run.mcpExternalId, steers = steers, groups = groups, interruptedReplies = interrupted, finishedReplies = finished,
+            audios = run.audios.value, miniapps = run.miniapps.value)
+            // 这一轮留下了一页:记下站点(已经关了的连同原因),对话页那一轮下面据此显示
+            .let { t -> keeper.recordFor(runId)?.let { (host, closed) -> t.copy(keptPage = host, keptPageClosed = closed) } ?: t }
+        // 带上创建时的对话代次:对话在收尾前被删了的话,这一轮写不回去(不会把已删的对话写回来)
+        runCatching { store.append(run.conversationId, turn, files, runEpoch = run.conversationEpoch) }
+            .onFailure { Log.w(TAG, "could not save conversation turn", it) }
+    }
+
+    /**
+     * 按此刻的状态重画通知。多个协程都会调用,串行并在锁内取最新状态:
+     * 否则拿着旧状态的一方可能在新状态撤掉通知之后又把它发出来。
+     */
+    internal fun refreshNotifications(run: TaskRun) {
+        synchronized(notifyLock) {
+            val shown = run.shownState() ?: return
+            if (!shown.isActive() || center.isQueued(run)) return
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(id(ID_PROGRESS, run), progressNotification(run, shown))
+            val attention = attentionNotification(run, shown)
+            if (attention != null) nm.notify(id(ID_ATTENTION, run), attention) else nm.cancel(id(ID_ATTENTION, run))
         }
     }
 
@@ -953,7 +1222,6 @@ class TaskService : Service() {
         getSystemService(NotificationManager::class.java).cancel(ID_KEPT)
         if (center.runs().isNotEmpty()) {
             // 标中断后当场善后(定时窗口、补送、告知、写进对话):进程还在,不等下次启动;用 App 级作用域,服务没了也做完
-            // 还在排队、没开始的定时运行不标中断(见 RunStore.interruptUnfinished),下面 recoverAfterServiceStop 按排队重派或交代「未能启动」
             center.store.interruptUnfinished()
             val app = application as com.wangzan101.mika.MikaApp
             center.runs().forEach { r -> r.workflowAttemptId?.let(app::workflowInterrupted) }
