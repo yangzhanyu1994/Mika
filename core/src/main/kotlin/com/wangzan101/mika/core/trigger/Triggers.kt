@@ -248,11 +248,11 @@ fun normalizedCalendarTimes(times: List<String>): List<String> {
 }
 
 /** 修改下次时间时,日历计划也改用新钟点重复;保存与预览必须共用这份转换。 */
-fun TriggerDefinition.rescheduledTo(nextAtMs: Long): TriggerDefinition {
+fun TriggerDefinition.rescheduledTo(nextAtMs: Long, windows: List<TriggerWindow> = emptyList()): TriggerDefinition {
     val local = calendarZone?.let { zone ->
         CALENDAR_CLOCK.format(Instant.ofEpochMilli(nextAtMs).atZone(ZoneId.of(zone)))
     }
-    return copy(nextAtMs = nextAtMs, enabled = true, calendarTime = if (calendarTime != null) local else null,
+    return copy(nextAtMs = nextAtMs, enabled = enabled || slotTaken(windows), calendarTime = if (calendarTime != null) local else null,
         calendarTimes = emptyList())
 }
 

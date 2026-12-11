@@ -24,6 +24,7 @@ import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.R
 import com.wangzan101.mika.backup.BackupEngine
 import com.wangzan101.mika.backup.BackupManifest
+import com.wangzan101.mika.backup.BackupTooLargeException
 import com.wangzan101.mika.ui.components.GroupCard
 import com.wangzan101.mika.ui.components.GroupLabel
 import com.wangzan101.mika.ui.components.ListRow
@@ -89,8 +90,9 @@ fun BackupScreen(onBack: () -> Unit) {
             status = null
             try {
                 val manifest = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { engine.export(it) }
-                        ?: throw IOException("Could not open the file")
+                    engine.export {
+                        context.contentResolver.openOutputStream(uri) ?: throw IOException("Could not open the file")
+                    }
                 }
                 val skipped = manifest.skippedProviderKeys.size + manifest.skippedPrefs.values.sumOf { it.size }
                 status = if (skipped > 0) {
@@ -98,8 +100,9 @@ fun BackupScreen(onBack: () -> Unit) {
                 } else {
                     context.getString(R.string.backup_exported, manifest.entries.size)
                 }
+            } catch (_: BackupTooLargeException) {
+                status = context.getString(R.string.backup_export_too_large, BackupEngine.MAX_BACKUP_BYTES / (1024 * 1024))
             } catch (_: Exception) {
-                runCatching { context.contentResolver.delete(uri, null, null) }
                 status = context.getString(R.string.backup_export_failed)
             } finally {
                 busy = false

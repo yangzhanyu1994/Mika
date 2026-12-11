@@ -95,6 +95,42 @@ class BackupEngineTest {
         return out.toByteArray()
     }
 
+    @Test fun oversizedBackupDoesNotOpenDestination() {
+        val files = tmp.newFolder("oversize-files")
+        val prefs = tmp.newFolder("oversize-prefs")
+        files.write("payload", ByteArray(200))
+        var opened = false
+        try {
+            BackupEngine(files, prefs, { exportCipher }, maxBackupBytes = 128).export {
+                opened = true
+                ByteArrayOutputStream()
+            }
+            fail("oversized export should fail")
+        } catch (_: BackupTooLargeException) {
+            assertFalse(opened)
+        }
+    }
+
+    @Test fun restoresPreferencesOnDiskBeforeReloadAndNotifyingUi() {
+        val files = tmp.newFolder("reload-files")
+        val prefs = tmp.newFolder("reload-prefs")
+        val xml = """<?xml version="1.0" encoding="UTF-8"?><map><string name="mode">NEW</string></map>"""
+        prefs.write("plain.xml", xml)
+        val zip = exportBytes(files, prefs)
+        val dst = tmp.newFolder("reload-destination")
+        dst.write("plain.xml", xml.replace("NEW", "OLD"))
+        val calls = mutableListOf<String>()
+        BackupEngine(tmp.newFolder("reload-dst-files"), dst, { importCipher },
+            onRestored = { calls += "notified" },
+            reloadPrefs = { names ->
+                assertEquals(setOf("plain"), names)
+                assertTrue(File(dst, "plain.xml").readText().contains("NEW"))
+                calls += "reloaded"
+            },
+        ).import(ByteArrayInputStream(zip), replace = true)
+        assertEquals(listOf("reloaded", "notified"), calls)
+    }
+
     @Test fun roundTripRestoresProvidersChatsSkillsAndMemory() {
         val srcFiles = tmp.newFolder("src-files")
         val srcPrefs = tmp.newFolder("src-prefs")

@@ -24,4 +24,5 @@
     <string name="backup_after_import_body">Close Mika and open it again to use the restored data. Then re-pair wireless debugging, turn the accessibility service back on in Android Settings, and delete the backup ZIP file.</string>
     <string name="backup_close_app">Close Mika</string>
     <string name="backup_restart_note">Export first, before you uninstall anything: only this install can decrypt your data.</string>
+    <string name="backup_export_too_large">The backup exceeds %1$d MB. No data was written to the selected file.</string>
 </resources>
