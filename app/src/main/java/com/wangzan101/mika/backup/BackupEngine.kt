@@ -33,7 +33,8 @@ import java.util.zip.ZipOutputStream
  * This class is pure JVM (no Android APIs) so unit tests can run it with a fake [KeyCipher].
  * The only Android-specific part is [create], which wires the real KeyStore ciphers.
  */
-class BackupException(message: String) : Exception(message)
+open class BackupException(message: String) : Exception(message)
+class BackupTooLargeException : BackupException("Backup exceeds the size limit")
 
 @Serializable
 data class BackupEntryInfo(
@@ -74,6 +75,8 @@ class BackupEngine(
     private val appVersionName: String = "",
     private val appVersionCode: Long = 0,
     private val onRestored: (BackupManifest) -> Unit = {},
+    private val reloadPrefs: (Set<String>) -> Unit = {},
+    private val maxBackupBytes: Long = MAX_BACKUP_BYTES,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -123,6 +126,12 @@ class BackupEngine(
                 appVersionName = com.wangzan101.mika.BuildConfig.VERSION_NAME,
                 appVersionCode = com.wangzan101.mika.BuildConfig.VERSION_CODE.toLong(),
                 onRestored = BackupRestoreGate::markRestored,
+                reloadPrefs = { names ->
+                    @Suppress("DEPRECATION")
+                    names.forEach { name ->
+                        runCatching { app.getSharedPreferences(name, android.content.Context.MODE_MULTI_PROCESS).all }
+                    }
+                },
             )
         }
     }
@@ -139,15 +148,26 @@ class BackupEngine(
      * plaintext of every file; callers must not upload or log it. A file that cannot be
      * decrypted fails the whole export, except provider keys (see [BackupManifest.skippedProviderKeys]).
      */
-    fun export(output: OutputStream): BackupManifest {
+    fun export(output: OutputStream): BackupManifest = export { output }
+
+    /** Do not open the user's document until the entire payload has passed the import size limit. */
+    fun export(openOutput: () -> OutputStream): BackupManifest {
         val entries = mutableListOf<BackupEntryInfo>()
         val decryptedPrefs = mutableMapOf<String, Map<String, String>>()
         val skippedProviderKeys = mutableListOf<String>()
         val skippedPrefs = mutableMapOf<String, List<String>>()
         val payloads = mutableListOf<Pair<String, ByteArray>>()
+        var total = 0L
+        fun addPayload(path: String, bytes: ByteArray) {
+            total += bytes.size
+            if (total > maxBackupBytes) throw BackupTooLargeException()
+            payloads += path to bytes
+        }
+
 
         collectFiles().forEach { (zipPath, file) ->
             val rel = zipPath.removePrefix("files/")
+            if (file.length() > maxBackupBytes) throw BackupTooLargeException()
             val bytes = try {
                 file.readBytes()
             } catch (e: Exception) {
@@ -157,7 +177,7 @@ class BackupEngine(
                 rel == PROVIDER_KEYS_PATH -> {
                     val (plain, skipped) = decryptProviderKeys(bytes)
                     skippedProviderKeys += skipped
-                    payloads += zipPath to plain
+                    addPayload(zipPath, plain)
                     entries += BackupEntryInfo(zipPath, encrypted = true, alias = PROVIDER_KEYS_ALIAS)
                 }
                 encryptedFiles.containsKey(rel) -> {
@@ -167,11 +187,11 @@ class BackupEngine(
                     } catch (_: Exception) {
                         throw BackupException("Could not decrypt $rel: the backup cannot be completed")
                     }
-                    payloads += zipPath to plain
+                    addPayload(zipPath, plain)
                     entries += BackupEntryInfo(zipPath, encrypted = true, alias = alias)
                 }
                 else -> {
-                    payloads += zipPath to bytes
+                    addPayload(zipPath, bytes)
                     entries += BackupEntryInfo(zipPath, encrypted = false)
                 }
             }
@@ -182,6 +202,7 @@ class BackupEngine(
             ?.sortedBy { it.name }
             ?.forEach { file ->
                 val zipPath = "shared_prefs/${file.name}"
+                if (file.length() > maxBackupBytes) throw BackupTooLargeException()
                 val bytes = try {
                     file.readBytes()
                 } catch (e: Exception) {
@@ -190,7 +211,7 @@ class BackupEngine(
                 val (plain, transformed, skipped) = BackupPrefs.transformForExport(bytes, file.name, cipherFor)
                 if (transformed.isNotEmpty()) decryptedPrefs[file.name] = transformed
                 if (skipped.isNotEmpty()) skippedPrefs[file.name] = skipped
-                payloads += zipPath to plain
+                addPayload(zipPath, plain)
                 entries += BackupEntryInfo(zipPath, encrypted = transformed.isNotEmpty())
             }
 
@@ -205,9 +226,11 @@ class BackupEngine(
             excluded = excludedDirs.map { "$it/ (large, not included)" } +
                 listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)", SMS_CONSENT_PATH),
         )
-        ZipOutputStream(output).use { zip ->
+        val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        if (total + manifestBytes.size > maxBackupBytes) throw BackupTooLargeException()
+        ZipOutputStream(openOutput()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST_PATH))
-            zip.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
+            zip.write(manifestBytes)
             zip.closeEntry()
             payloads.forEach { (path, bytes) ->
                 zip.putNextEntry(ZipEntry(path))
@@ -234,35 +257,43 @@ class BackupEngine(
         val byPath = payloads.toMap()
         val consentFile = targetFile(SMS_CONSENT_PATH)
         val restored = manifest.entries.filterNot { targetFile(it.path) == consentFile }
-        restored.forEach { info ->
-            val bytes = byPath[info.path]
-                ?: throw BackupException("Backup is missing ${info.path}")
-            val target = targetFile(info.path)
-            val out: ByteArray = when {
-                info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
-                    val alias = info.alias ?: PROVIDER_KEYS_ALIAS
-                    encryptProviderKeys(bytes, alias)
-                }
-                // Prefs files go before the generic encrypted branch: their entries carry
-                // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
-                info.path.startsWith("shared_prefs/") -> {
-                    val fileName = info.path.removePrefix("shared_prefs/")
-                    val aliases = manifest.decryptedPrefs[fileName].orEmpty()
-                    if (aliases.isEmpty()) bytes
-                    else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
-                }
-                info.encrypted -> {
-                    val alias = info.alias
-                        ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
-                    try {
-                        cipherFor(alias).encrypt(bytes)
-                    } catch (e: Exception) {
-                        throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+        val prefs = restored.mapNotNull { entry ->
+            entry.path.takeIf { it.startsWith("shared_prefs/") && it.endsWith(".xml") }
+                ?.removePrefix("shared_prefs/")?.removeSuffix(".xml")
+        }.filter { '/' !in it }.toSet()
+        try {
+            restored.forEach { info ->
+                val bytes = byPath[info.path]
+                    ?: throw BackupException("Backup is missing ${info.path}")
+                val target = targetFile(info.path)
+                val out: ByteArray = when {
+                    info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
+                        val alias = info.alias ?: PROVIDER_KEYS_ALIAS
+                        encryptProviderKeys(bytes, alias)
                     }
+                    // Prefs files go before the generic encrypted branch: their entries carry
+                    // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
+                    info.path.startsWith("shared_prefs/") -> {
+                        val fileName = info.path.removePrefix("shared_prefs/")
+                        val aliases = manifest.decryptedPrefs[fileName].orEmpty()
+                        if (aliases.isEmpty()) bytes
+                        else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
+                    }
+                    info.encrypted -> {
+                        val alias = info.alias
+                            ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
+                        try {
+                            cipherFor(alias).encrypt(bytes)
+                        } catch (e: Exception) {
+                            throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+                        }
+                    }
+                    else -> bytes
                 }
-                else -> bytes
+                writeAtomically(target, out)
             }
-            writeAtomically(target, out)
+        } finally {
+            if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
         }
         return manifest.copy(entries = restored).also(onRestored)
     }
@@ -368,7 +399,7 @@ class BackupEngine(
                         val count = zip.read(buffer)
                         if (count == -1) break
                         total += count
-                        if (total > MAX_BACKUP_BYTES) throw BackupException("Backup is too large (over 128 MB)")
+                        if (total > maxBackupBytes) throw BackupTooLargeException()
                         output.write(buffer, 0, count)
                     }
                     val bytes = output.toByteArray()

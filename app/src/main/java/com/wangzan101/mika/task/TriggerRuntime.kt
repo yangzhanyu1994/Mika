@@ -28,7 +28,11 @@ import com.wangzan101.mika.core.trigger.EditedSchedule
 import com.wangzan101.mika.core.trigger.afterCheck
 import com.wangzan101.mika.core.trigger.conditionCheckGoal
 import com.wangzan101.mika.core.trigger.revertFire
+import com.wangzan101.mika.core.run.RunPhase
+import com.wangzan101.mika.core.run.RunStore
 import com.wangzan101.mika.core.run.StoredRun
+import com.wangzan101.mika.core.run.neverStartedScheduled
+import com.wangzan101.mika.core.trigger.TriggerWindow
 import com.wangzan101.mika.settings.FeatureFlags
 import java.io.File
 import java.time.ZoneId
@@ -191,7 +195,7 @@ object TriggerRuntime {
     @Synchronized fun reschedule(context: Context, id: String, nextAtMs: Long) {
         val store = store(context)
         store.get(id)?.let { trigger ->
-            store.upsert(trigger.rescheduledTo(nextAtMs))
+            store.upsert(trigger.rescheduledTo(nextAtMs, store.windows()))
         }
         engine(context, store).rearm(System.currentTimeMillis())
     }
@@ -216,22 +220,52 @@ object TriggerRuntime {
     private fun store(context: Context): FileTriggerStore {
         val store = FileTriggerStore(File(context.filesDir, "triggers-v3.json"))
         if (!recovered) {
-            store.windows().filter { it.state in setOf(TriggerWindowState.Claimed,
-                TriggerWindowState.Dispatched, TriggerWindowState.ActionDispatched) }.forEach {
-                val trigger = store.get(it.triggerId)
-                if (trigger?.reminderText != null) {
-                    runCatching { deliverReminder(context, store, trigger, it.key) }
-                        .onFailure { error -> store.mark(it.key, TriggerWindowState.Unknown, error::class.simpleName) }
-                } else {
-                    store.mark(it.key, TriggerWindowState.Unknown, "process restarted before result was confirmed")
-                    if (trigger != null && !hasSavedResult(context, it.key))
-                        runCatching { reportUncertain(context, trigger, it.key) }
-                            .onFailure { error -> Log.w("MikaTrigger", "could not report recovered task", error) }
-                }
-            }
             recovered = true
+            recoverQueued(context, store)
         }
         return store
+    }
+
+    @Synchronized fun recoverAfterServiceStop(context: Context) {
+        if (recovered) recoverQueued(context, FileTriggerStore(File(context.filesDir, "triggers-v3.json")), onlyQueued = true)
+    }
+
+    private fun recoverQueued(context: Context, store: FileTriggerStore, onlyQueued: Boolean = false) {
+        val runs = (context.applicationContext as MikaApp).runStore
+        val snapshots = runs.all()
+        store.windows().filter { it.state in setOf(TriggerWindowState.Claimed,
+            TriggerWindowState.Dispatched, TriggerWindowState.ActionDispatched) }.forEach {
+            val trigger = store.get(it.triggerId)
+            val queued = queuedRunsForRecovery(snapshots, it.key)
+            if (trigger != null && trigger.reminderText == null && queued.isNotEmpty()) {
+                restartQueued(context, runs, store, trigger, it, queued)
+            } else if (onlyQueued) {
+                return@forEach
+            } else if (trigger?.reminderText != null) {
+                runCatching { deliverReminder(context, store, trigger, it.key) }
+                    .onFailure { error -> store.mark(it.key, TriggerWindowState.Unknown, error::class.simpleName) }
+            } else {
+                store.mark(it.key, TriggerWindowState.Unknown, "process restarted before result was confirmed")
+                if (trigger != null && !hasSavedResult(context, it.key))
+                    runCatching { reportUncertain(context, trigger, it.key) }
+                        .onFailure { error -> Log.w("MikaTrigger", "could not report recovered task", error) }
+            }
+        }
+    }
+
+    private fun restartQueued(context: Context, runs: RunStore, store: FileTriggerStore,
+        trigger: TriggerDefinition, window: TriggerWindow, queued: List<StoredRun>) {
+        try {
+            queued.forEach { runs.save(it.copy(phase = RunPhase.Ended)) }
+            check(!FeatureFlags.get(context).quitRequested()) { "Mika quit before the queued run started" }
+            val checking = window.state != TriggerWindowState.ActionDispatched
+            TaskService.startTrigger(context, trigger.goal, trigger.threadId, window.key,
+                if (checking) trigger.conditionCheckGoal(ZoneId.systemDefault()) else null,
+                if (checking) trigger.conditionGoal else null, trigger.miniappId, trigger.miniappFeed)
+            if (window.state == TriggerWindowState.Claimed) store.mark(window.key, TriggerWindowState.Dispatched)
+        } catch (error: Exception) {
+            reportStartFailure(context, store, trigger, window.key, error)
+        }
     }
 
     private fun engine(context: Context, store: FileTriggerStore) = TriggerEngine(store,
@@ -354,3 +388,13 @@ class TriggerAlarmReceiver : BroadcastReceiver() {
         }
     }
 }
+
+
+internal fun queuedRunsForRecovery(runs: List<StoredRun>, windowKey: String): List<StoredRun> {
+    val matching = runs.filter { it.triggerWindowKey == windowKey }
+    // Do not infer safety from an ambiguous or duplicate ledger entry.
+    return matching.singleOrNull()?.takeIf { it.neverStartedScheduled }?.let(::listOf).orEmpty()
+}
+
+internal fun neverStartedScheduledRun(runs: List<StoredRun>, windowKey: String): StoredRun? =
+    queuedRunsForRecovery(runs, windowKey).firstOrNull()

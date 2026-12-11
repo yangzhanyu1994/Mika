@@ -1233,6 +1233,7 @@ class TaskService : Service() {
             taskState.shownRun = null
         }
         taskState._busy.value = false // 收尾被取消时也不能一直挡着新任务
+        runCatching { TriggerRuntime.recoverAfterServiceStop(applicationContext) }
         super.onDestroy()
     }
 

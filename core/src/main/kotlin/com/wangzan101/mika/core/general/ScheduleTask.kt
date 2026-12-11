@@ -118,6 +118,7 @@ internal object ScheduleTask : AgentTool {
             }
             return ToolExecution(okObj {
                 put("changed", changed)
+                if (changed && op == "reschedule") admin.list(thread).firstOrNull { it.id == id }?.let { put("enabled", it.enabled) }
                 // 计划在、却没改成:只有恢复认领过(跑过或正在跑)的一次性计划会这样
                 if (!changed) put("reason", if (op == "resume" && admin.list(thread).any { it.id == id }) "already_ran" else "plan_not_found")
             })

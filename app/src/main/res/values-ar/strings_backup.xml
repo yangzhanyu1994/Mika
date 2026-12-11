@@ -23,4 +23,5 @@
     <string name="backup_after_import_body">أغلق Mika ثم افتحه مرة أخرى لاستخدام البيانات المستعادة. بعد ذلك، أعد إقران التصحيح اللاسلكي، وأعد تشغيل خدمة الوصول في إعدادات Android، واحذف ملف ZIP للنسخة الاحتياطية.</string>
     <string name="backup_close_app">إغلاق Mika</string>
     <string name="backup_restart_note">صدّر أولًا قبل إلغاء تثبيت أي شيء: هذا التثبيت فقط هو من يستطيع فك تشفير بياناتك.</string>
+    <string name="backup_export_too_large">النسخة الاحتياطية أكبر من الحد الأقصى %1$d ميغابايت، لذلك لم يتم حفظها. احذف المحادثات أو التطبيقات المصغّرة التي لم تعد تحتاجها ثم أعد المحاولة.</string>
 </resources>

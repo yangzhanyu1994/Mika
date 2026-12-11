@@ -12,6 +12,9 @@ data class DeviceState(val interactive: Boolean, val keyguardShowing: Boolean, v
 
 enum class CredentialKind { Pin, Password }
 
+/** NotSubmitted is only for a local abort before calling the input helper. */
+enum class CredentialEntry { Dispatched, NotSubmitted, Uncertain }
+
 /** 一次亮屏扫描的结果。诊断只含受限的技术属性,不含屏上文字或凭据。 */
 data class CredentialProbe(val ready: Boolean, val detectedKind: CredentialKind? = null,
     val diagnostics: List<String> = emptyList())
@@ -44,6 +47,8 @@ interface DeviceAccessPort {
     /** 使用同一次扫描确认目标,并保留识别结果与诊断;屏幕或锁屏不再活动时返回 null。 */
     suspend fun probeCredential(kind: CredentialKind): CredentialProbe?
     suspend fun enter(credential: DeviceCredential): Boolean
+    suspend fun enterWithOutcome(credential: DeviceCredential): CredentialEntry =
+        if (enter(credential)) CredentialEntry.Dispatched else CredentialEntry.Uncertain
 }
 
 /** 许可和凭据来自手机设置,电脑不能修改。输入前持久化占位,失败/取消/崩溃后不再自动重试。 */
@@ -206,10 +211,17 @@ class DeviceAccess(private val port: DeviceAccessPort, private val store: Device
             if (!(if (local) store.beginLocalAttempt(it) else store.beginAttempt(it))) return@withLock result("attempt_blocked", read())
             // 从此刻起中断也保留占位,不重复输入。只有系统已解锁才清掉。
             if (!allowed()) return@withLock result("disabled", read())
-            if (!port.enter(it)) {
+            val entry = port.enterWithOutcome(it)
+            if (entry != CredentialEntry.Dispatched) {
+                // Only the adapter's affirmative pre-input abort can release the reservation.
+                // A rejected or interrupted helper call might already have sent some input.
+                if (entry == CredentialEntry.NotSubmitted) store.completeAttempt(it)
                 val after = read()
-                if (after?.ready == true) { store.completeAttempt(it); return@withLock result("unlocked", after) }
-                return@withLock result("input_failed", after)
+                if (after?.ready == true) {
+                    if (entry != CredentialEntry.NotSubmitted) store.completeAttempt(it)
+                    return@withLock result("unlocked", after)
+                }
+                return@withLock result(if (entry == CredentialEntry.NotSubmitted) "unsupported_keyguard" else "input_failed", after)
             }
             now = await { s -> s.ready } ?: return@withLock result("device_unavailable")
             if (now.ready) { store.completeAttempt(it); result("unlocked", now, performedUnlock = true) }
