@@ -46,6 +46,7 @@ class DeviceAccessTest {
         var entries = 0
         var scans = 0
         var inputWorks = true
+        var entryOutcome: CredentialEntry? = null
         var readyTarget = true
         var suspendInput = false
         var falselyReportsWake = false
@@ -101,6 +102,8 @@ class DeviceAccessTest {
             val detected = detect?.invoke() ?: visibleKind
             return CredentialProbe(readyTarget && (detected == null || detected == kind), detected, diagnostics)
         }
+        override suspend fun enterWithOutcome(credential: DeviceCredential): CredentialEntry =
+            entryOutcome ?: super<DeviceAccessPort>.enterWithOutcome(credential)
         override suspend fun enter(credential: DeviceCredential): Boolean {
             entries++
             if (suspendInput) awaitCancellation()
@@ -108,6 +111,25 @@ class DeviceAccessTest {
             if (inputWorks) current = current.copy(keyguardShowing = false, deviceLocked = false)
             return true
         }
+    }
+
+    @Test fun aConfirmedPreInputAbortLeavesAutomaticUnlockEnabled() = runTest {
+        val p = Port().apply { entryOutcome = CredentialEntry.NotSubmitted }
+        val s = Store().apply { localEnabled = true }
+        val d = access(p, s)
+        assertEquals("unsupported_keyguard", d.unlockLocal().status)
+        assertFalse(s.attemptBlocked)
+        assertTrue(s.localEnabled)
+        assertEquals(0, p.entries)
+    }
+
+    @Test fun anUncertainInputNeverAutomaticallyRearms() = runTest {
+        val p = Port().apply { entryOutcome = CredentialEntry.Uncertain }
+        val s = Store().apply { localEnabled = true }
+        val d = access(p, s)
+        assertEquals("input_failed", d.unlockLocal().status)
+        assertTrue(s.attemptBlocked)
+        assertEquals("attempt_blocked", d.unlockLocal().status)
     }
 
     @Test fun localPermissionDoesNotEnableRemoteAndReportsActualUnlock() = runTest {

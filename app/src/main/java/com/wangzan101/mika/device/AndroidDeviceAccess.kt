@@ -12,6 +12,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.wangzan101.mika.cap.phone.a11y.ScreenAccessibility
+import com.wangzan101.mika.core.device.CredentialEntry
 import com.wangzan101.mika.core.device.CredentialKind
 import com.wangzan101.mika.core.device.CredentialProbe
 import com.wangzan101.mika.core.device.DeviceAccess
@@ -285,13 +286,19 @@ internal class AndroidDeviceAccessPort(context: Context, private val helper: () 
         return CredentialScan(targets, diagnostics.take(MAX_DIAGNOSTICS))
     }
 
-    override suspend fun enter(credential: DeviceCredential): Boolean {
-        if (probeCredential(credential.kind)?.ready != true) return false
+    override suspend fun enter(credential: DeviceCredential): Boolean =
+        enterWithOutcome(credential) == CredentialEntry.Dispatched
+
+    override suspend fun enterWithOutcome(credential: DeviceCredential): CredentialEntry {
+        if (probeCredential(credential.kind)?.ready != true) return CredentialEntry.NotSubmitted
         return withContext(Dispatchers.IO) {
+            val input = helper() ?: return@withContext CredentialEntry.NotSubmitted
             val clear = residualClear(credential.kind)
             val bytes = ByteArray(credential.value.size) { credential.value[it].code.toByte() }
-            try { runCatching { helper()?.enterDeviceCredential(credential.kind.ordinal, bytes, clear) == true }.getOrDefault(false) }
-            finally { bytes.fill(0) }
+            try {
+                if (runCatching { input.enterDeviceCredential(credential.kind.ordinal, bytes, clear) }.getOrDefault(false))
+                    CredentialEntry.Dispatched else CredentialEntry.Uncertain
+            } finally { bytes.fill(0) }
         }
     }
 
