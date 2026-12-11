@@ -1,5 +1,12 @@
 ### 近期版本更新说明
 
+#### [v0.2.62](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.62) · 2026-12-11
+
+- **锁屏失败不再一律暂停自动解锁**：确认未提交凭据时，保留自动解锁；提交结果不明时仍需手动恢复，不会反复尝试。
+- **暂停的计划改时间后仍保持暂停**：修复对话里改时间导致计划自行恢复的问题。改编自上游 [#1308](https://github.com/wangzan101/Mika/pull/1308)。
+- **定时任务重启恢复更可靠**：只重新派发有唯一记录、明确尚未开始的任务；已执行或结果不明的任务不重跑。改编自上游 [#1300](https://github.com/wangzan101/Mika/pull/1300)。
+- **备份更安全**：恢复后重新读取已导入的设置；导出超限时不写入或删除所选文件。改编自上游 [#1309](https://github.com/wangzan101/Mika/pull/1309) 和 [#1301](https://github.com/wangzan101/Mika/pull/1301)。
+
 #### [v0.2.61](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.61) · 2026-12-11
 
 - **长网页等待不再误判文字已消失**：判断整页可见文字，包括正文外提示条和长文末尾；读取失败不算已消失，普通网页阅读的分页和权限不变。改编自上游 [#1265](https://github.com/wangzan101/Mika/pull/1265)。
