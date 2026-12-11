@@ -246,8 +246,9 @@ class OpenAiCompatModel(
         val data = mutableListOf<String>()
         fun dispatch() {
             if (data.isNotEmpty()) {
-                out += data.joinToString("\n")
+                val event = data.joinToString("\n")
                 data.clear()
+                if (event.isNotBlank()) out += event
             }
         }
         body.lineSequence().forEach { line ->
