@@ -87,6 +87,37 @@ class OpenAiCompatModelTest {
         assertEquals(StopReason.ToolUse, r.stopReason)
     }
 
+    @Test fun skipsBlankDataEventsInBothStreamingAndBufferedReplies() = runTest {
+        val first = """{"choices":[{"delta":{"content":"先"}}]}"""
+        val last = """{"choices":[{"delta":{"content":"后"},"finish_reason":"stop"}]}"""
+        val response = "data: $first\n\ndata:\n\ndata:   \n\ndata: $last\n\ndata: [DONE]\n\n"
+        for (stream in listOf(false, true)) {
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(response))
+            val reply = if (stream) model().completeStreaming("s", user, emptyList()) {}
+                else model().complete("s", user, emptyList())
+            assertEquals(listOf(Part.Text("先后")), reply.parts)
+            assertEquals(StopReason.EndTurn, reply.stopReason)
+        }
+    }
+
+    @Test fun blankOnlyAndMalformedNonblankSseStillFail() = runTest {
+        for (stream in listOf(false, true)) {
+            for (response in listOf(
+                "data:\n\ndata:  \n\ndata: [DONE]\n\n",
+                "data:\n\ndata: not-json\n\ndata: [DONE]\n\n",
+            )) {
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(response))
+                try {
+                    if (stream) model().completeStreaming("s", user, emptyList()) {}
+                    else model().complete("s", user, emptyList())
+                    throw AssertionError("Expected a bad response for stream=$stream")
+                } catch (_: ModelError.BadResponse) {
+                    // A keepalive is not a successful empty reply, and bad JSON is not a keepalive.
+                }
+            }
+        }
+    }
+
     /** 流式请求超长:回 400 的照常认;回 200、在事件流里给一帧错误的,说的是超长也认成超长,别的错误照旧。 */
     @Test fun contextTooLongIsRecognizedWhenStreaming() = runTest {
         suspend fun streamError(resp: MockResponse): ModelError {

@@ -144,19 +144,23 @@ internal object HttpSupport {
                             }
                             val source = it.body?.counted(progress)?.source() ?: throw ModelError.BadResponse("流式响应没有内容")
                             val data = mutableListOf<String>()
+                            val stall = SseStallWatch(http.readTimeoutMillis.toLong())
                             var events = 0
                             /** 派发一个事件;返回 true 表示协议层已到终态(如 [DONE]),读循环就此收尾,不再等连接关闭。 */
                             fun dispatch(): Boolean {
                                 if (data.isEmpty()) return false
-                                events++
                                 val event = data.joinToString("\n")
-                                attempt?.packet(event)
-                                val terminal = onEvent(event)
                                 data.clear()
-                                return terminal
+                                // Some gateways send empty data events as keepalives.
+                                if (event.isBlank()) return false
+                                events++
+                                attempt?.packet(event)
+                                return onEvent(event)
                             }
                             while (cont.isActive) {
                                 val line = source.readUtf8Line() ?: break
+                                if (line.startsWith("data:") && line.removePrefix("data:").isNotBlank()) stall.onData()
+                                else stall.stalled()?.let { throw it }
                                 when {
                                     line.isEmpty() -> if (dispatch()) break
                                     line.startsWith("data:") -> data += line.removePrefix("data:").removePrefix(" ")

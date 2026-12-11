@@ -1,5 +1,9 @@
 ### 近期版本更新说明
 
+#### [v0.2.63](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.63) · 2026-12-12
+
+- **模型回复不再被空白保活消息打断**：流式回复和兼容服务回传的整段流都跳过空白事件；真正的空回复或坏数据仍会报错。如果流式连接长时间只发保活且没有内容，会按读取超时处理，不一直等。改编自上游 [#1284](https://github.com/wangzan101/Mika/pull/1284) 和 [#1321](https://github.com/wangzan101/Mika/pull/1321)。
+
 #### [v0.2.62](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.62) · 2026-12-11
 
 - **锁屏失败不再一律暂停自动解锁**：确认未提交凭据时，保留自动解锁；提交结果不明时仍需手动恢复，不会反复尝试。
