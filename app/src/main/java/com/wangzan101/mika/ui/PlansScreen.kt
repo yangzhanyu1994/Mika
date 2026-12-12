@@ -211,7 +211,7 @@ fun PlansScreen(
             newThreadId = plan.threadId,
             onDismiss = { editing = null },
             onSave = { updated ->
-                if (act { TriggerRuntime.schedule(context, updated, replaceExisting = true) }) editing = null
+                if (act { TriggerRuntime.schedule(context, updated, original = plan) }) editing = null
             },
             voice = (context.applicationContext as? com.wangzan101.mika.MikaApp)?.voice,
             onParse = { words, base ->
