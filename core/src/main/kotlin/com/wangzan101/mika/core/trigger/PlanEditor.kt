@@ -111,7 +111,12 @@ fun editedTrigger(
     var calendarDays: List<Int> = emptyList()
     when (draft.repeat) {
         PlanRepeat.Once, PlanRepeat.Interval -> {
-            nextAt = try {
+            // The editor shows minutes only. A text-only interval edit must retain the exact
+            // stored slot, including seconds and which offset represented a repeated local time.
+            val keepStoredSlot = draft.repeat == PlanRepeat.Interval && original != null &&
+                original.intervalMs != null && zone.id == original.toPlanDraft().zone &&
+                draft.firstAt.trim() == formatPlanEditorTime(original.nextAtMs, zone.id)
+            nextAt = if (keepStoredSlot) checkNotNull(original).nextAtMs else try {
                 // 模型沿用 ISO 时间以保留秒和偏移；页面继续使用当地 yyyy-MM-dd HH:mm。
                 runCatching { Instant.parse(draft.firstAt.trim()).toEpochMilli() }.getOrElse {
                     LocalDateTime.parse(draft.firstAt.trim(), EDIT_TIME).atZone(zone).toInstant().toEpochMilli()
