@@ -1,5 +1,9 @@
 ### 近期版本更新说明
 
+#### [v0.2.64](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.64) · 2026-12-13
+
+- **编辑固定间隔提醒，不丢下一次**：提醒在编辑窗口打开时触发，只改文案会保留已经推进的下次排期；主动改时间则按新时间保存。改编自上游 [#1346](https://github.com/wangzan101/Mika/pull/1346)。
+
 #### [v0.2.63](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.63) · 2026-12-12
 
 - **模型回复不再被空白保活消息打断**：流式回复和兼容服务回传的整段流都跳过空白事件；真正的空回复或坏数据仍会报错。如果流式连接长时间只发保活且没有内容，会按读取超时处理，不一直等。改编自上游 [#1284](https://github.com/wangzan101/Mika/pull/1284) 和 [#1321](https://github.com/wangzan101/Mika/pull/1321)。
