@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1246,8 +1247,8 @@ class ChatViewModel(
 
     /**
      * 带着附件开新任务:先把附件复制进对话工作区的 inbox/(期间输入框上方显示正在添加),
-     * 再把每个附件写成一行「附件:<路径>(<大小>)」接在话后面开始任务。没收下的列在输入框上方;话和附件都没有了就不发。
-     * 复制期间换了对话或开始了别的任务就不发了(复制进去的文件留在原对话的工作区里)。
+     * 再把每个附件写成一行「附件:<路径>(<大小>)」接在话后面开始任务。任何附件失败就保留草稿，不发送。
+     * 发送未被接收时清理本次新建的副本，保留工作区里原有的附件。
      */
     private fun sendWithAttachments(text: String, items: List<PendingAttachment>, check: Prerequisites.Check): Boolean {
         if (!check.canStartTask) {
@@ -1263,67 +1264,84 @@ class ChatViewModel(
         importedUris.forEach { uri -> libraryImports[uri] = (libraryImports[uri] ?: 0) + 1 }
         _ui.update { it.copy(importing = true, rejectedAttachments = emptyList(), overLimit = 0) }
         scope.launch {
-            val r = try {
-                val workspaceItems = items.filter { it.workspacePath != null }
-                val checks = if (workspaceItems.all { it.workspaceConversationId == id }) {
-                    branchWorkspace?.checkInboxAttachments(id, workspaceItems.map { it.workspacePath!! }).orEmpty()
-                } else emptyList()
-                if (workspaceItems.isEmpty()) {
-                    importAttachments(id, items.map { it.uri })
-                } else if (checks.size != workspaceItems.size || checks.any { it.status != RetryAttachmentStatus.COPIED || it.sizeBytes == null }) {
-                    ImportResult(emptyList(), workspaceItems.map { it.name })
-                } else {
-                    var checked = 0
-                    val added = mutableListOf<Pair<String, Long>>()
-                    val rejected = mutableListOf<String>()
-                    for (item in items) {
-                        if (item.workspacePath != null) {
-                            val result = checks[checked++]
-                            added += result.path to result.sizeBytes!!
-                        } else {
-                            val result = importAttachments(id, listOf(item.uri))
-                            added += result.added
-                            rejected += result.rejected
+            val staged = mutableListOf<ImportResult>()
+            var rejected = emptyList<String>()
+            var accepted = false
+            // 已在工作区的附件只校验，不属于本次复制，永远不加入 staged。
+            suspend fun importNew(uris: List<String>): ImportResult =
+                importAttachments(id, uris).also { staged += it }
+            try {
+                val r = try {
+                    val workspaceItems = items.filter { it.workspacePath != null }
+                    val checks = if (workspaceItems.all { it.workspaceConversationId == id }) {
+                        branchWorkspace?.checkInboxAttachments(id, workspaceItems.map { it.workspacePath!! }).orEmpty()
+                    } else emptyList()
+                    if (workspaceItems.isEmpty()) {
+                        importNew(items.map { it.uri })
+                    } else if (checks.size != workspaceItems.size || checks.any {
+                            it.status != RetryAttachmentStatus.COPIED || it.sizeBytes == null
+                        }) {
+                        ImportResult(emptyList(), workspaceItems.map { it.name })
+                    } else {
+                        var checked = 0
+                        val added = mutableListOf<Pair<String, Long>>()
+                        val failures = mutableListOf<String>()
+                        for (item in items) {
+                            if (item.workspacePath != null) {
+                                val result = checks[checked++]
+                                added += result.path to result.sizeBytes!!
+                            } else {
+                                val result = importNew(listOf(item.uri))
+                                added += result.added
+                                failures += result.rejected
+                                if (failures.isNotEmpty()) break
+                            }
                         }
+                        ImportResult(added, failures)
                     }
-                    ImportResult(added, rejected)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ImportResult(emptyList(), items.map { it.name })
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ImportResult(emptyList(), items.map { it.name })
+                rejected = r.rejected
+                if (rejected.isNotEmpty()) return@launch
+                val goal = withAttachments(text, r.added)
+                val now = _ui.value
+                if (goal.isEmpty() || now.conversationId != id || id in _deleted.value) return@launch
+                val currentAttachments = now.attachments
+                val draftReplaced = sharedDraftSerial != serialBefore
+                val keepNewerAttachments = draftReplaced || currentAttachments != submitted.attachments
+                accepted = when {
+                    now.composer == ComposerMode.Idle -> { begin(goal, id, clearDraftAttachments = !keepNewerAttachments); true }
+                    now.followUpMode == FollowUpMode.Queue -> enqueue(goal, check)
+                    else -> false
+                }
+                if (accepted) {
+                    if (!draftReplaced) discardSharedDraft()
+                    _ui.update {
+                        it.copy(
+                            input = if (!draftReplaced && it.input == submitted.input) "" else it.input,
+                            quote = if (!draftReplaced && it.quote == submitted.quote) null else it.quote,
+                            attachments = if (keepNewerAttachments) currentAttachments else emptyList(),
+                            followUpMode = if (keepNewerAttachments && currentAttachments.isNotEmpty() && it.composer != ComposerMode.Idle) FollowUpMode.Queue else it.followUpMode,
+                        )
+                    }
+                }
             } finally {
-                sharedDrafts?.setImporting(importingImage, false)
-                importedUris.forEach { uri ->
-                    val count = (libraryImports[uri] ?: 1) - 1
-                    if (count == 0) libraryImports.remove(uri) else libraryImports[uri] = count
+                withContext(NonCancellable) {
+                    try {
+                        staged.forEach { it.finish(accepted) }
+                    } finally {
+                        sharedDrafts?.setImporting(importingImage, false)
+                        importedUris.forEach { uri ->
+                            val count = (libraryImports[uri] ?: 1) - 1
+                            if (count == 0) libraryImports.remove(uri) else libraryImports[uri] = count
+                        }
+                        updateDraft(id) { it.copy(importing = false, rejected = rejected) }
+                        releaseUnusedLibraryCopies()
+                    }
                 }
-                releaseUnusedLibraryCopies()
-            }
-            val goal = withAttachments(text, r.added)
-            updateDraft(id) { it.copy(importing = false, rejected = r.rejected) }
-            if (items.any { it.workspacePath != null } && r.added.isEmpty() && r.rejected.isNotEmpty()) return@launch
-            val now = _ui.value
-            if (goal.isEmpty() || now.conversationId != id || id in _deleted.value) return@launch
-            val currentAttachments = now.attachments
-            val draftReplaced = sharedDraftSerial != serialBefore
-            val keepNewerAttachments = draftReplaced || currentAttachments != submitted.attachments
-            val accepted = when {
-                now.composer == ComposerMode.Idle -> { begin(goal, id, clearDraftAttachments = !keepNewerAttachments); true }
-                now.composer != ComposerMode.Idle && now.followUpMode == FollowUpMode.Queue -> enqueue(goal, check)
-                else -> false
-            }
-            if (accepted) {
-                if (!draftReplaced) discardSharedDraft()
-                _ui.update {
-                    it.copy(
-                        input = if (!draftReplaced && it.input == submitted.input) "" else it.input,
-                        quote = if (!draftReplaced && it.quote == submitted.quote) null else it.quote,
-                        attachments = if (keepNewerAttachments) currentAttachments else emptyList(),
-                        followUpMode = if (keepNewerAttachments && currentAttachments.isNotEmpty() && it.composer != ComposerMode.Idle) FollowUpMode.Queue else it.followUpMode,
-                    )
-                }
-                releaseUnusedLibraryCopies()
             }
         }
         return true

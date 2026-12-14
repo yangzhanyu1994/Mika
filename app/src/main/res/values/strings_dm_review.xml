@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Review missed direct messages</string>
+    <string name="channel_dm_review_detail">For your paired private chat only. After you enable this, reconnecting checks for recent text to review on this device. Nothing recovered here is run or replied to automatically. See the original app for files and threads.</string>
+    <string name="channel_dm_review_start">Enable review</string>
+    <string name="channel_dm_review_stop">Turn off and clear</string>
+    <string name="channel_dm_review_check">Check now</string>
+    <string name="channel_dm_review_incomplete">Recent history may be incomplete. See the original app for the full conversation.</string>
+    <string name="channel_dm_review_storage_error">Could not update local review storage.</string>
+    <string name="channel_dm_review_copy">Copy</string>
+    <string name="channel_dm_review_dismiss">Dismiss</string>
+</resources>

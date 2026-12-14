@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Rever mensagens diretas perdidas</string>
+    <string name="channel_dm_review_detail">Ao voltar a ligar, procura texto recente da conversa privada associada. Fica neste dispositivo e não é executado nem respondido automaticamente. Veja os ficheiros e as conversas na aplicação original.</string>
+    <string name="channel_dm_review_start">Ativar revisão</string>
+    <string name="channel_dm_review_stop">Desativar e limpar</string>
+    <string name="channel_dm_review_check">Verificar agora</string>
+    <string name="channel_dm_review_incomplete">O histórico pode estar incompleto. Consulte a aplicação original.</string>
+    <string name="channel_dm_review_storage_error">Não foi possível atualizar o histórico local.</string>
+    <string name="channel_dm_review_copy">Copiar</string>
+    <string name="channel_dm_review_dismiss">Remover</string>
+</resources>

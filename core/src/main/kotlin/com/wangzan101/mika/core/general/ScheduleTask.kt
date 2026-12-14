@@ -225,7 +225,9 @@ internal object ScheduleTask : AgentTool {
             val first = runCatching { Instant.parse(at).toEpochMilli() }.getOrElse { throw ArgError("at", "must be ISO 8601 with timezone") }
             maxOf(now, first - 1)
         } else now
-        val updated = editedTrigger(draft, original, original.id, original.threadId, floor).copy(goal = goal, reminderText = reminder)
+        // An explicit chat reschedule can move a delayed first occurrence earlier.
+        val updated = editedTrigger(draft, original, original.id, original.threadId, floor, preserveFutureCalendarStart = false)
+            .copy(goal = goal, reminderText = reminder)
         val timingChanged = listOf("at", "intervalMinutes", "repeatAt", "repeatTimes", "repeatZone", "weekdays")
             .any { a.o[it] != null && a.o[it] !is JsonNull }
         return if (timingChanged) updated else updated.copy(nextAtMs = original.nextAtMs)

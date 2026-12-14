@@ -1,8 +1,12 @@
 package com.wangzan101.mika.backup
 
 import com.wangzan101.mika.settings.KeyCipher
+import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+import org.xml.sax.SAXException
+import org.xml.sax.SAXParseException
+import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -124,26 +128,80 @@ object BackupPrefs {
         Base64.getEncoder().encodeToString(cipherFor(alias).encrypt(value.toByteArray(Charsets.UTF_8)))
     }
 
-    /**
-     * Parse a SharedPreferences XML document, apply [transform] to each direct `<string>`
-     * child of `<map>`, and serialize it back. [transform] gets (key, current text) and
-     * returns the new text, or null to drop the entry. Throws [BackupException] on bad XML.
-     */
-    private fun transform(xml: ByteArray, transform: (key: String, value: String) -> String?): ByteArray {
+    internal fun validateAliases(fileName: String, aliases: Map<String, String>) {
+        if (aliases.any { (key, alias) -> aliasFor(fileName, key) != alias }) throw invalidPrefs()
+    }
+
+    /** Validate and compare preferences by values, not XML whitespace, order or ciphertext. */
+    internal fun values(
+        xml: ByteArray,
+        aliases: Map<String, String> = emptyMap(),
+        cipherFor: ((String) -> KeyCipher)? = null,
+    ): Map<String, Any> {
+        val values = mutableMapOf<String, Any>()
+        elements(readDocument(xml).documentElement).forEach { element ->
+            val key = element.getAttribute("name")
+            if (!element.hasAttribute("name") || key in values) throw invalidPrefs()
+            val value = element.getAttribute("value")
+            val alias = aliases[key]
+            if (alias != null && element.tagName != "string") throw invalidPrefs()
+            values[key] = when (element.tagName) {
+                "string" -> {
+                    if (elements(element).any()) throw invalidPrefs()
+                    val content = element.textContent.orEmpty()
+                    if (alias == null || cipherFor == null) content
+                    else String(cipherFor(alias).decrypt(Base64.getDecoder().decode(content)), Charsets.UTF_8)
+                }
+                "boolean" -> value.toBooleanStrictOrNull() ?: throw invalidPrefs()
+                "int" -> value.toIntOrNull() ?: throw invalidPrefs()
+                "long" -> value.toLongOrNull() ?: throw invalidPrefs()
+                "float" -> value.toFloatOrNull() ?: throw invalidPrefs()
+                "set" -> elements(element).map {
+                    if (it.tagName != "string" || elements(it).any()) throw invalidPrefs()
+                    it.textContent.orEmpty()
+                }.toSet()
+                else -> throw invalidPrefs()
+            }
+        }
+        if (!values.keys.containsAll(aliases.keys)) throw invalidPrefs()
+        return values
+    }
+
+    private fun elements(parent: Element): Sequence<Element> = sequence {
+        for (i in 0 until parent.childNodes.length) {
+            val child = parent.childNodes.item(i)
+            if (child is Element) yield(child)
+        }
+    }
+
+    private fun invalidPrefs() = BackupException("SharedPreferences file is not valid XML")
+
+    private fun readDocument(xml: ByteArray): Document {
         val factory = DocumentBuilderFactory.newInstance().apply {
-            // The file comes from the user's own backup, but never parse external entities.
-            // Best effort: some Android parsers do not support this feature flag.
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             isNamespaceAware = false
             isExpandEntityReferences = false
         }
         val doc = try {
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(xml))
-        } catch (e: Exception) {
-            throw BackupException("SharedPreferences file is not valid XML: ${e.message}")
+            factory.newDocumentBuilder().apply {
+                setEntityResolver { _, _ -> throw SAXException("External entities are not allowed") }
+                // Do not log parser messages from private preference content.
+                setErrorHandler(object : DefaultHandler() {
+                    override fun error(e: SAXParseException) { throw e }
+                    override fun fatalError(e: SAXParseException) { throw e }
+                })
+            }.parse(ByteArrayInputStream(xml))
+        } catch (_: Exception) {
+            throw invalidPrefs()
         }
+        if (doc.doctype != null || doc.documentElement?.tagName != "map") throw invalidPrefs()
+        return doc
+    }
+
+    /** Transform each direct string in a validated SharedPreferences document. */
+    private fun transform(xml: ByteArray, transform: (key: String, value: String) -> String?): ByteArray {
+        val doc = readDocument(xml)
         val root = doc.documentElement
-        if (root == null || root.tagName != "map") throw BackupException("SharedPreferences file has no <map> root")
         val children = root.childNodes
         val toRemove = mutableListOf<Node>()
         for (i in 0 until children.length) {
@@ -164,8 +222,8 @@ object BackupPrefs {
                 setOutputProperty(OutputKeys.STANDALONE, "yes")
                 setOutputProperty(OutputKeys.INDENT, "no")
             }.transform(DOMSource(doc), StreamResult(out))
-        } catch (e: Exception) {
-            throw BackupException("Could not write SharedPreferences file: ${e.message}")
+        } catch (_: Exception) {
+            throw BackupException("Could not write SharedPreferences file")
         }
         return out.toByteArray()
     }

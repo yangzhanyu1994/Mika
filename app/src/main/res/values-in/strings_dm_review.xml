@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Tinjau pesan langsung yang terlewat</string>
+    <string name="channel_dm_review_detail">Setelah terhubung kembali, teks terbaru dari obrolan pribadi tertaut diperiksa. Teks tetap di perangkat ini dan tidak otomatis dijalankan atau dibalas. Lihat aplikasi asal untuk berkas dan utas.</string>
+    <string name="channel_dm_review_start">Aktifkan tinjauan</string>
+    <string name="channel_dm_review_stop">Nonaktifkan dan hapus</string>
+    <string name="channel_dm_review_check">Periksa sekarang</string>
+    <string name="channel_dm_review_incomplete">Riwayat mungkin tidak lengkap. Lihat aplikasi asal.</string>
+    <string name="channel_dm_review_storage_error">Tidak dapat memperbarui riwayat lokal.</string>
+    <string name="channel_dm_review_copy">Salin</string>
+    <string name="channel_dm_review_dismiss">Hapus</string>
+</resources>

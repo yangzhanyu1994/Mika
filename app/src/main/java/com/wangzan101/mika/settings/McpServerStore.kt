@@ -120,6 +120,7 @@ class McpServerStore(
     val savedTokenIds: StateFlow<Set<String>> = _savedTokenIds.asStateFlow()
     private val oauth = McpOAuth(http)
     private val tokenJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val autoProbe = Mutex()
     private val _health = MutableStateFlow<Map<String, McpHealth>>(emptyMap())
     /** 最近一次连接/测试的结果;只在进程内,不落盘。 */
     val health: StateFlow<Map<String, McpHealth>> = _health.asStateFlow()
@@ -253,25 +254,53 @@ class McpServerStore(
         refreshFile.writeText(if (on) "1" else "0")
     }
 
+    /** 打开设置时刷新已启用的网络连接；尊重现有自动刷新开关，不在浏览设置时启动本地进程。 */
+    suspend fun probeOnSettingsOpen(budgetMs: Long = 12_000) {
+        if (refreshOnStart()) probeEnabled(budgetMs, networkOnly = true)
+    }
+
     /**
-     * 并行探测已启用的 server。先标成检查中，成功才是已连接，OAuth 失败是需授权，超时是失败。
-     * 不阻塞调用方的启动路径；由 [McpStartupRefresh] 放到后台。
+     * 与启动探测共享单次探测门闩。这里只握手并发现工具，不调用工具。
+     * 页面退出取消时还原仍在检查的状态，不把离开页面当成服务故障。
      */
-    suspend fun probeEnabled(budgetMs: Long = 12_000) {
-        val enabled = _servers.value.filter { it.enabled }
-        val now = System.currentTimeMillis()
-        enabled.forEach { cfg ->
-            _health.update { it + (cfg.id to McpHealth(false, null, emptyList(), now, McpProbe.Checking)) }
-        }
-        withTimeoutOrNull(budgetMs) {
-            coroutineScope { enabled.map { config -> async { test(config) } }.awaitAll() }
-        }
-        enabled.forEach { cfg ->
-            if (_health.value[cfg.id]?.probe == McpProbe.Checking) {
-                _health.update {
-                    it + (cfg.id to McpHealth(false, "timeout", emptyList(), System.currentTimeMillis(), McpProbe.Failed))
+    suspend fun probeEnabled(budgetMs: Long = 12_000, networkOnly: Boolean = false) {
+        if (!autoProbe.tryLock()) return
+        try {
+            val enabled = _servers.value.filter {
+                it.enabled && (!networkOnly || it.transport in setOf("streamable-http", "http-sse"))
+            }
+            val previous = _health.value
+            val now = System.currentTimeMillis()
+            val checking = enabled.associate { cfg ->
+                cfg.id to McpHealth(false, null, emptyList(), now, McpProbe.Checking)
+            }
+            _health.update { it + checking }
+            try {
+                val completed = withTimeoutOrNull(budgetMs) {
+                    coroutineScope { enabled.map { config -> async { test(config) } }.awaitAll() }
+                    true
+                } ?: false
+                if (!completed) _health.update { current ->
+                    current + checking.mapNotNull { (id, marker) ->
+                        if (current[id] === marker) {
+                            id to McpHealth(false, "timeout", emptyList(), System.currentTimeMillis(), McpProbe.Failed)
+                        } else null
+                    }.toMap()
+                }
+            } finally {
+                _health.update { current ->
+                    current.toMutableMap().apply {
+                        checking.forEach { (id, marker) ->
+                            if (get(id) === marker) {
+                                val old = previous[id]
+                                if (old != null) put(id, old) else remove(id)
+                            }
+                        }
+                    }
                 }
             }
+        } finally {
+            autoProbe.unlock()
         }
     }
 

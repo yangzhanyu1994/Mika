@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Kaçırılan özel mesajları incele</string>
+    <string name="channel_dm_review_detail">Yeniden bağlanınca eşleştirilmiş özel sohbetin son metinleri kontrol edilir. Bu cihazda kalır, otomatik çalıştırılmaz ve yanıtlanmaz. Dosya ve diziler için asıl uygulamaya bakın.</string>
+    <string name="channel_dm_review_start">İncelemeyi aç</string>
+    <string name="channel_dm_review_stop">Kapat ve temizle</string>
+    <string name="channel_dm_review_check">Şimdi kontrol et</string>
+    <string name="channel_dm_review_incomplete">Geçmiş eksik olabilir. Asıl uygulamaya bakın.</string>
+    <string name="channel_dm_review_storage_error">Yerel inceleme geçmişi güncellenemedi.</string>
+    <string name="channel_dm_review_copy">Kopyala</string>
+    <string name="channel_dm_review_dismiss">Kaldır</string>
+</resources>

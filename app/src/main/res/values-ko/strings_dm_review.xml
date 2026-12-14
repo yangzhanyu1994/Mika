@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">놓친 다이렉트 메시지 검토</string>
+    <string name="channel_dm_review_detail">다시 연결할 때 페어링한 비공개 채팅의 최근 텍스트를 확인합니다. 이 기기에만 보관하며 자동으로 실행하거나 답장하지 않습니다. 파일과 스레드는 원래 앱에서 확인하세요.</string>
+    <string name="channel_dm_review_start">검토 켜기</string>
+    <string name="channel_dm_review_stop">끄고 지우기</string>
+    <string name="channel_dm_review_check">지금 확인</string>
+    <string name="channel_dm_review_incomplete">기록이 완전하지 않을 수 있습니다. 원래 앱을 확인하세요.</string>
+    <string name="channel_dm_review_storage_error">이 기기의 검토 기록을 업데이트하지 못했습니다.</string>
+    <string name="channel_dm_review_copy">복사</string>
+    <string name="channel_dm_review_dismiss">제거</string>
+</resources>

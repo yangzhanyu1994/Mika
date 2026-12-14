@@ -46,8 +46,8 @@ accessibility service back on.
   SharedPreferences values that are stored as base64 ciphertext, and the XML
   transform that decrypts them on export and re-encrypts them on import.
 - `app/src/main/java/com/wangzan101/mika/ui/BackupScreen.kt`: the Settings
-  screen (export via the system file picker, import with a Replace all
-  confirmation when data already exists).
+  screen (export via the system file picker; import asks before replacing
+  matching local files, including entire preference files, and keeps unrelated files).
 - `app/src/test/java/com/wangzan101/mika/backup/BackupEngineTest.kt`:
   round-trip with two different keys, corrupt ZIP, unknown future format
-  version, and import over existing data.
+  version, and preference overwrite confirmation, cancellation and recovery.

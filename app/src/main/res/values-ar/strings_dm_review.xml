@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">مراجعة الرسائل الخاصة الفائتة</string>
+    <string name="channel_dm_review_detail">تُفحص الرسائل النصية الحديثة في محادثتك الخاصة المقترنة بعد إعادة الاتصال. تبقى على هذا الجهاز ولا تُنفّذ أو تُردّ تلقائيًا. راجع التطبيق الأصلي للملفات والمواضيع.</string>
+    <string name="channel_dm_review_start">تفعيل المراجعة</string>
+    <string name="channel_dm_review_stop">إيقاف ومسح</string>
+    <string name="channel_dm_review_check">الفحص الآن</string>
+    <string name="channel_dm_review_incomplete">قد يكون السجل غير مكتمل. راجع التطبيق الأصلي.</string>
+    <string name="channel_dm_review_storage_error">تعذّر تحديث سجل المراجعة المحلي.</string>
+    <string name="channel_dm_review_copy">نسخ</string>
+    <string name="channel_dm_review_dismiss">إزالة</string>
+</resources>

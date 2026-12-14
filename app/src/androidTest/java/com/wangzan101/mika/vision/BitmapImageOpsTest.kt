@@ -8,6 +8,8 @@ import com.wangzan101.mika.cap.phone.a11y.DeviceSupport
 import com.wangzan101.mika.cap.phone.a11y.DeviceSupport.SETTINGS
 import com.wangzan101.mika.core.uistate.ActionResult
 import com.wangzan101.mika.core.uistate.ScreenSnapshot
+import com.wangzan101.mika.core.model.Part
+import com.wangzan101.mika.core.vision.ModelImage
 import com.wangzan101.mika.core.vision.hamming
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -17,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 
 /** 图像处理在真机 Bitmap 上的行为;哈希两项在 Agent 虚拟屏上只读浏览系统设置(需要内置助手与无障碍服务)。 */
 @RunWith(AndroidJUnit4::class)
@@ -97,6 +100,29 @@ class BitmapImageOpsTest {
         assertEquals(Color.WHITE, bmp.getPixel(100, 50))
         assertEquals(Color.WHITE, bmp.getPixel(10, 10))
         bmp.recycle()
+    }
+
+    @Test
+    fun modelImageTurnsWebpIntoRealJpegAndReportsBrokenInput() {
+        val bitmap = Bitmap.createBitmap(1600, 400, Bitmap.Config.ARGB_8888)
+        val webp = try {
+            val buffer = ByteArrayOutputStream()
+            @Suppress("DEPRECATION")
+            val written = bitmap.compress(Bitmap.CompressFormat.WEBP, 80, buffer)
+            assertTrue(written)
+            buffer.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+        val part = ModelImage.part(webp, ops, 7) as Part.Image
+        assertEquals("image/jpeg", part.mime)
+        assertEquals(1280 to 320, part.width to part.height)
+        assertEquals(7, part.screenshotId)
+        val jpeg = Base64.getDecoder().decode(part.pngBase64)
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, options)
+        assertEquals("image/jpeg", options.outMimeType)
+        assertTrue(ModelImage.part(byteArrayOf(1, 2), ops) is Part.Text)
     }
 
     @Test

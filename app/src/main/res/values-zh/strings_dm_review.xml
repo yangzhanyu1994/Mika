@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">补收私信供查看</string>
+    <string name="channel_dm_review_detail">仅查看已配对私聊。开启后，重连会检查近期文字私信，存到本机供查看，不会自动执行或回复。附件和消息串请在原应用里查看。</string>
+    <string name="channel_dm_review_start">开启补收</string>
+    <string name="channel_dm_review_stop">关闭并清空</string>
+    <string name="channel_dm_review_check">立即检查</string>
+    <string name="channel_dm_review_incomplete">近期记录可能不完整，请到原应用查看完整对话。</string>
+    <string name="channel_dm_review_storage_error">无法更新本机补收记录。</string>
+    <string name="channel_dm_review_copy">复制</string>
+    <string name="channel_dm_review_dismiss">移除</string>
+</resources>

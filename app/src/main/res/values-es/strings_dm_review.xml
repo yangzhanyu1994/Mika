@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Revisar mensajes directos perdidos</string>
+    <string name="channel_dm_review_detail">Al volver a conectar, se busca texto reciente de tu chat privado vinculado. Se queda en este dispositivo y no se ejecuta ni responde automáticamente. Consulta la aplicación original para archivos e hilos.</string>
+    <string name="channel_dm_review_start">Activar revisión</string>
+    <string name="channel_dm_review_stop">Desactivar y borrar</string>
+    <string name="channel_dm_review_check">Buscar ahora</string>
+    <string name="channel_dm_review_incomplete">El historial puede estar incompleto. Consulta la aplicación original.</string>
+    <string name="channel_dm_review_storage_error">No se pudo actualizar el historial local.</string>
+    <string name="channel_dm_review_copy">Copiar</string>
+    <string name="channel_dm_review_dismiss">Quitar</string>
+</resources>

@@ -124,6 +124,43 @@ class McpServerStoreTest {
         }
     }
 
+    @Test fun settingsOpenOnlyDiscoversEnabledNetworkToolsAndRespectsOptOut() = runBlocking {
+        val server = MockWebServer().also { it.start() }
+        try {
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","serverInfo":{"name":"demo"}}}"""
+            ))
+            server.enqueue(MockResponse().setResponseCode(202))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                """{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","inputSchema":{"type":"object"}}]}}"""
+            ))
+            val s = store()
+            val localUrl = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString()
+            val remote = s.add(McpServerConfig(name = "Enabled HTTP", url = localUrl, allowLocalHttp = true)).getOrThrow()
+            val disabled = s.add(McpServerConfig(name = "Disabled HTTP", url = localUrl, allowLocalHttp = true, enabled = false)).getOrThrow()
+            val stdio = s.add(McpServerConfig(name = "Local process", url = "", transport = "stdio", command = "demo")).getOrThrow()
+
+            s.setRefreshOnStart(false)
+            s.probeOnSettingsOpen(1_000)
+            assertEquals(0, server.requestCount)
+            assertTrue(s.health.value.isEmpty())
+
+            s.setRefreshOnStart(true)
+            s.probeOnSettingsOpen(3_000)
+            assertEquals(McpProbe.Connected, s.health.value[remote.id]?.probe)
+            assertEquals(listOf("search"), s.health.value[remote.id]?.tools)
+            assertNull(s.health.value[disabled.id])
+            assertNull(s.health.value[stdio.id])
+            val methods = (1..3).map {
+                val body = checkNotNull(server.takeRequest(1, TimeUnit.SECONDS)).body.readUtf8()
+                Json.parseToJsonElement(body).jsonObject["method"]?.let { (it as? JsonPrimitive)?.contentOrNull }
+            }
+            assertEquals(listOf("initialize", "notifications/initialized", "tools/list"), methods)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     /** 假的 stdio server:只回答 initialize 和 tools/list,用来验证 store 的启动与接入。 */
     private fun stdioLauncher(): McpStdioLauncher = McpStdioLauncher { _, _ ->
         val toServer = PipedOutputStream()

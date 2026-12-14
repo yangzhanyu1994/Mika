@@ -15,9 +15,9 @@
     <string name="backup_exported_skipped">バックアップを保存しました：%1$d ファイル。%2$d 個のキーは復号できず除外しました。</string>
     <string name="backup_export_failed">バックアップを保存できませんでした。</string>
     <string name="backup_import_failed">このバックアップをインポートできませんでした。</string>
-    <string name="backup_import_confirm_title">現在のデータを置き換えますか？</string>
-    <string name="backup_import_confirm_body">この端末にはすでにチャットとプロバイダーがあります。インポートすると置き換えられます。</string>
-    <string name="backup_replace">すべて置き換え</string>
+    <string name="backup_import_confirm_title">一致するファイルを上書きしますか？</string>
+    <string name="backup_import_confirm_body">インポートすると、バックアップにも含まれる端末上のファイルが置き換わります。設定ファイルはファイル全体が置き換わります。</string>
+    <string name="backup_replace">置き換える</string>
     <string name="backup_imported_title">バックアップを復元しました</string>
     <string name="backup_imported_body">%1$d ファイルを復元しました。</string>
     <string name="backup_after_import_body">復元データを使うには Mika を閉じて開き直してください。その後ワイヤレスデバッグを再ペアリングし、Android 設定でアクセシビリティサービスを再度有効化し、バックアップ ZIP を削除してください。</string>

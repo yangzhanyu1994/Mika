@@ -11,6 +11,7 @@ import com.wangzan101.mika.core.workspace.WorkspaceFileGate
 import com.wangzan101.mika.core.cap.sandbox.ShareRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -23,6 +24,8 @@ data class ImportResult(
     val added: List<Pair<String, Long>>,
     val rejected: List<String>,
     val failures: List<AttachmentFailure> = rejected.map { AttachmentFailure(it, AttachmentFailureReason.IO_ERROR) },
+    // The caller must resolve a staged import after the message is accepted or abandoned.
+    internal val finish: suspend (keep: Boolean) -> Unit = {},
 )
 
 data class AttachmentFailure(val name: String, val reason: AttachmentFailureReason)
@@ -64,23 +67,75 @@ object Attachments {
     suspend fun importInto(
         context: Context, uris: List<Uri>, workspace: File, gate: WorkspaceFileGate, tree: SandboxTree,
         freeBytes: () -> Long = { workspace.usableSpace }, workspaceBytes: () -> Long = { 0L },
-    ): ImportResult = tree.shared { withContext(Dispatchers.IO) { // 写进 files/sandbox/:和重置互斥
-        val added = mutableListOf<Pair<String, Long>>()
-        val failures = mutableListOf<AttachmentFailure>()
-        for (uri in uris) {
-            currentCoroutineContext().ensureActive()
-            val display = displayName(context, uri) ?: uri.lastPathSegment ?: "attachment"
-            val base = safeName(display)
-            val result = importOne(workspace, gate, base, freeBytes, workspaceBytes, {
-                context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open attachment")
-            }) { e ->
-                Log.w(TAG, "Attachment import failed for \"$base\" (${e.javaClass.simpleName}: ${e.message})")
-            }
-            added += result.added
-            failures += result.failures
+    ): ImportResult = importBatch(workspace, gate, tree, freeBytes, workspaceBytes, sources = {
+        uris.map { uri ->
+            val name = safeName(displayName(context, uri) ?: uri.lastPathSegment ?: "attachment")
+            name to { context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open attachment") }
         }
-        ImportResult(added, failures.map { it.name }, failures)
-    } }
+    }, logFailure = { name, error ->
+        Log.w(TAG, "Attachment import failed for \"$name\" (${error.javaClass.simpleName})")
+    })
+
+    /**
+     * Hold the precise file handles until chat accepts the message. Any failed copy discards the
+     * whole batch; a failure after copying can still discard only files owned by this send.
+     */
+    internal suspend fun importBatch(
+        workspace: File, gate: WorkspaceFileGate, tree: SandboxTree,
+        freeBytes: () -> Long, workspaceBytes: () -> Long,
+        sources: () -> List<Pair<String, () -> InputStream>>,
+        logFailure: (String, Exception) -> Unit = { _, _ -> },
+    ): ImportResult {
+        val staged = mutableListOf<GatedFile>()
+
+        suspend fun finish(keep: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
+            try {
+                if (!keep && staged.isNotEmpty()) tree.shared {
+                    staged.forEach { file ->
+                        try {
+                            file.delete()
+                        } catch (e: Exception) {
+                            logFailure(file.name, e)
+                        }
+                    }
+                }
+            } finally {
+                staged.forEach { it.close() }
+                staged.clear()
+            }
+        }
+
+        return try {
+            val result = tree.shared {
+                withContext(Dispatchers.IO) {
+                    val failures = mutableListOf<AttachmentFailure>()
+                    for ((name, open) in sources()) {
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            roomFailure(freeBytes, workspaceBytes)?.let { throw AttachmentLimitException(it) }
+                            staged += copyOne(workspace, gate, name, { roomFailure(freeBytes, workspaceBytes) }, open)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logFailure(name, e)
+                            failures += AttachmentFailure(name, failureReason(e))
+                            break
+                        }
+                    }
+                    if (failures.isEmpty()) ImportResult(staged.map { it.entry() }, emptyList(), finish = ::finish)
+                    else ImportResult(emptyList(), failures.map { it.name }, failures)
+                }
+            }
+            if (result.rejected.isNotEmpty()) finish(false)
+            result
+        } catch (e: Throwable) {
+            finish(false)
+            throw e
+        }
+    }
+
+    private fun failureReason(error: Exception): AttachmentFailureReason =
+        (error as? AttachmentLimitException)?.reason ?: AttachmentFailureReason.IO_ERROR
 
     private fun roomFailure(freeBytes: () -> Long, workspaceBytes: () -> Long): AttachmentFailureReason? = when {
         freeBytes() < MIN_FREE -> AttachmentFailureReason.LOW_DEVICE_SPACE
@@ -102,7 +157,7 @@ object Attachments {
             throw e
         } catch (e: Exception) {
             logFailure(e)
-            val reason = (e as? AttachmentLimitException)?.reason ?: AttachmentFailureReason.IO_ERROR
+            val reason = failureReason(e)
             ImportResult(emptyList(), listOf(base), listOf(AttachmentFailure(base, reason)))
         }
     }

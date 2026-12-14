@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">未受信のダイレクトメッセージを確認</string>
+    <string name="channel_dm_review_detail">再接続時にペアリング済みの個別チャットの最近のテキストを確認し、端末に保存します。自動実行や自動返信はしません。ファイルやスレッドは元のアプリで確認してください。</string>
+    <string name="channel_dm_review_start">確認を有効にする</string>
+    <string name="channel_dm_review_stop">無効にして消去</string>
+    <string name="channel_dm_review_check">今すぐ確認</string>
+    <string name="channel_dm_review_incomplete">履歴が不完全な場合があります。元のアプリで確認してください。</string>
+    <string name="channel_dm_review_storage_error">端末の確認履歴を更新できませんでした。</string>
+    <string name="channel_dm_review_copy">コピー</string>
+    <string name="channel_dm_review_dismiss">削除</string>
+</resources>

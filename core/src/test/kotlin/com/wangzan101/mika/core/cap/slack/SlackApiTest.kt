@@ -18,6 +18,23 @@ import java.util.concurrent.TimeUnit
 
 class SlackApiTest {
 
+    @Test fun privateHistoryUsesReadOnlyBoundsAndReturnsPagination() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setBody("""{"ok":true,"has_more":true,"messages":[{"ts":"100.25","user":"U123","text":"text"}]}"""))
+            val api = SlackApi(OkHttpClient(), server.url("/api").toString().trimEnd('/'))
+            val page = api.privateHistoryPage("xoxb-synthetic", "D123", "90.00", "110.00", 50)
+            assertTrue(page.hasMore)
+            assertEquals(listOf("100.25"), page.messages.map { it.ts })
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/conversations.history?channel=D123&oldest=90.00&latest=110.00&limit=50", request.path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun tokenValidationAndManifest() {
         val bot = "xoxb-1234567890-1234567890-abcdefghij"
         val app = "xapp-1-A0123456789-1234567890-abcdefghij"

@@ -16,9 +16,9 @@
     <string name="backup_exported_skipped">Backup saved: %1$d files. %2$d keys could not be decrypted and were left out.</string>
     <string name="backup_export_failed">Could not save the backup.</string>
     <string name="backup_import_failed">Could not import this backup.</string>
-    <string name="backup_import_confirm_title">Replace current data?</string>
-    <string name="backup_import_confirm_body">This phone already has chats and providers. Importing will replace them.</string>
-    <string name="backup_replace">Replace all</string>
+    <string name="backup_import_confirm_title">Overwrite matching files?</string>
+    <string name="backup_import_confirm_body">Importing replaces local files that are also in the backup, including entire preference files.</string>
+    <string name="backup_replace">Replace</string>
     <string name="backup_imported_title">Backup restored</string>
     <string name="backup_imported_body">Restored %1$d files.</string>
     <string name="backup_after_import_body">Close Mika and open it again to use the restored data. Then re-pair wireless debugging, turn the accessibility service back on in Android Settings, and delete the backup ZIP file.</string>
