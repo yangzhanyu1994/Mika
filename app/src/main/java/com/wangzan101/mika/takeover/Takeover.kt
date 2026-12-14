@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** 接管要用到的设备能力与 Agent 动作;由任务服务按当前任务实现。任务编号无效时为 -1。 */
 interface TakeoverPort {
@@ -116,6 +117,7 @@ class Takeover(
     val handedOver: Boolean get() = _stage.value == Stage.HandedOver
 
     private val mutex = Mutex()
+    private val stopping = AtomicBoolean(false)
     /** 当前这次等待,和已经交还的那次;同一个状态在循环往下走之前被再次发布时不能重新进入等待。 */
     @Volatile private var current: TaskState.WaitingTakeover? = null
     @Volatile private var answered: TaskState.WaitingTakeover? = null
@@ -132,7 +134,7 @@ class Takeover(
 
     fun onState(state: TaskState) {
         when (state) {
-            is TaskState.WaitingTakeover -> if (state !== answered && _stage.value == Stage.None) {
+            is TaskState.WaitingTakeover -> if (!stopping.get() && state !== answered && _stage.value == Stage.None) {
                 current = state
                 queue?.join(this)
                 waitKey++
@@ -159,7 +161,7 @@ class Takeover(
 
     /** 「我来处理」。 */
     suspend fun handOver(key: Int? = null): Boolean = mutex.withLock {
-        if (_stage.value != Stage.Waiting || !keyMatches(key)) return false
+        if (stopping.get() || _stage.value != Stage.Waiting || !keyMatches(key)) return false
         if (queue != null && !queue.isFirst(this)) return false
         // 先标记再挪:轮询「被挪走」的监视器可能在挪动刚完成时就看到
         _stage.value = Stage.HandedOver
@@ -226,7 +228,7 @@ class Takeover(
      * 等待会重新按间隔提醒。只在已经接手时有效。
      */
     suspend fun putAside(key: Int? = null): Boolean = mutex.withLock {
-        if (_stage.value != Stage.HandedOver || !handedWeb || !keyMatches(key)) return false
+        if (stopping.get() || _stage.value != Stage.HandedOver || !handedWeb || !keyMatches(key)) return false
         port.returnWeb(loggedIn = false)
         handedWeb = false
         _stage.value = Stage.Waiting
@@ -235,26 +237,33 @@ class Takeover(
     }
 
     /** 「取消任务」:App 若在主屏就留在主屏,不从用户眼前抽走;网页标签则放回后台(任务的标签随后关掉)。 */
-    suspend fun cancel() = mutex.withLock {
-        stopTimer()
-        if (handedWeb) {
-            port.returnWeb(loggedIn = false)
-            handedWeb = false
-        }
-        if (_stage.value == Stage.HandedOver) port.stopWatching()
-        handed = -1
-        handedPackage = null
-        _stage.value = Stage.None
-        _problem.value = null
-        queue?.leave(this)
+    suspend fun cancel() {
+        if (!stopping.compareAndSet(false, true)) return
+        // A handover may be waiting on a window move or a browser callback. Stop
+        // the agent before taking its lock; returning the surface is cleanup.
         port.cancel()
+        stopTimer()
+        queue?.leave(this)
+        mutex.withLock {
+            try {
+                if (handedWeb) port.returnWeb(loggedIn = false)
+            } finally {
+                handedWeb = false
+                if (_stage.value == Stage.HandedOver) port.stopWatching()
+                handed = -1
+                handedPackage = null
+                current = null
+                _stage.value = Stage.None
+                _problem.value = null
+            }
+        }
     }
 
     /** 没带 key(应用内按钮)总是认;带了的必须是当前这次等待。 */
     private fun keyMatches(key: Int?) = key == null || key == waitKey
 
     private suspend fun giveBack(result: HandBack, key: Int?): Boolean = mutex.withLock {
-        if (!keyMatches(key)) false else giveBackLocked(result)
+        if (stopping.get() || !keyMatches(key)) false else giveBackLocked(result)
     }
 
     private suspend fun giveBackLocked(given: HandBack): Boolean {
@@ -291,6 +300,7 @@ class Takeover(
         _stage.value = Stage.None
         answered = current
         queue?.leave(this)
+        if (stopping.get()) return false
         port.resume(result)
         return true
     }
@@ -298,7 +308,7 @@ class Takeover(
     /** 前面的接管处理完,轮到这一个:从现在起按间隔提醒。 */
     internal fun reachedFront() {
         val waiting = current
-        if (_stage.value == Stage.Waiting && waiting != null && timer == null) armTimer(waiting)
+        if (!stopping.get() && _stage.value == Stage.Waiting && waiting != null && timer == null) armTimer(waiting)
     }
 
     private fun armTimer(state: TaskState.WaitingTakeover) {
@@ -308,7 +318,7 @@ class Takeover(
                 delay(TAKEOVER_WAIT_TIMEOUT_MS)
                 val waiting = mutex.withLock {
                     // 已经接手、交还或换成了下一次等待时不再提醒。
-                    _stage.value == Stage.Waiting && current === state
+                    !stopping.get() && _stage.value == Stage.Waiting && current === state
                 }
                 if (!waiting) break
                 remind()

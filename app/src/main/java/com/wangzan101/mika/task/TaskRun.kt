@@ -350,7 +350,15 @@ class TaskRun(
         val running = loop
         val t = takeover
         when {
-            t != null -> scope.launch { t.cancel() }
+            t != null -> scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    t.cancel()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "task stopped but takeover cleanup failed", e)
+                }
+            }
             running != null -> inbox.cancel()
             else -> {
                 // 刚从队里放出来、协程还没挂上时点的取消:挂上时立即取消

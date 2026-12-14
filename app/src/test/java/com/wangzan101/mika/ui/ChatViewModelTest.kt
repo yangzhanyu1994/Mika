@@ -1845,11 +1845,14 @@ class ChatViewModelTest {
         assertTrue(vm.toggleAttachment(PendingAttachment("content://m/1", "a.jpg", 1L)))
         assertTrue(vm.send("看图", ok))
         runCurrent()
+        assertEquals(1, tries)
         vm.openConversation("b")
+        assertEquals("b", vm.ui.value.conversationId)
         proceed.complete(Unit)
         runCurrent()
         assertTrue(liveCopies.isEmpty())
-        assertTrue(calls.isEmpty())
+        // Switching conversations drains the destination queue; it must not start or queue this message.
+        assertTrue(calls.none { it.startsWith("start:") || it.startsWith("queue:") })
 
         vm.openConversation("a")
         assertEquals("看图", vm.ui.value.input)
@@ -1857,7 +1860,9 @@ class ChatViewModelTest {
         assertTrue(vm.send("看图", ok))
         runCurrent()
         assertEquals(setOf("/workspace/inbox/a.jpg"), liveCopies)
-        assertEquals(listOf("start:看图\n附件:/workspace/inbox/a.jpg(1 B)"), calls)
+        assertEquals(2, tries)
+        assertEquals(listOf("start:看图\n附件:/workspace/inbox/a.jpg(1 B)"),
+            calls.filter { it.startsWith("start:") || it.startsWith("queue:") })
         assertFalse(vm.ui.value.importing)
     }
 
