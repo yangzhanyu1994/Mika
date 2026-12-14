@@ -21,6 +21,11 @@ import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.run.MemoryOwnerIdentity
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.channel.MissedDmPage
+import com.wangzan101.mika.channel.MissedDmReview
+import com.wangzan101.mika.channel.MissedDmText
+import com.wangzan101.mika.settings.KeystoreKeyCipher
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +74,51 @@ class DiscordRuntime(
     private val owners = MemoryOwnerIdentity()
     private val app get() = context.applicationContext as MikaApp
     private val taskGateway = channelTaskGateway(context, owners)
+
+    internal val missedDm = MissedDmReview(
+        File(context.filesDir, "discord/missed-dm.enc"),
+        KeystoreKeyCipher("mika-discord-missed-dm"),
+    )
+
+    internal fun reviewBinding(account: DiscordAccount): String =
+        listOf(account.botUserId, account.ownerUserId, account.dmChannelId).joinToString(":")
+
+    internal fun setMissedDmReview(enabled: Boolean) {
+        val account = store.current() ?: return
+        if (enabled && !account.enabled) return
+        missedDm.setEnabled(reviewBinding(account), MissedDmReview.discordCursor(System.currentTimeMillis()), enabled)
+    }
+
+    private var reviewJob: Job? = null
+    @Synchronized private fun launchReviewCheck(account: DiscordAccount) {
+        val boundary = MissedDmReview.discordCursor(System.currentTimeMillis())
+        if (reviewJob?.isActive == true || missedDm.state.value.binding != reviewBinding(account)) return
+        reviewJob = scope.launch { checkMissedDm(account, boundary) }
+    }
+
+    internal fun refreshMissedDmReview() {
+        val account = store.current()?.takeIf { it.enabled } ?: return
+        launchReviewCheck(account)
+    }
+
+    private suspend fun checkMissedDm(account: DiscordAccount, boundary: String) {
+        missedDm.check(reviewBinding(account), boundary, { store.current() == account && account.enabled }) { lower, before, limit ->
+            val items = api.privateHistoryPage(account.botToken, account.dmChannelId, before, limit)
+            val ids = items.map { it.id }
+            val owner = items.filter { it.channelId == account.dmChannelId && it.guildId == null &&
+                it.author.id == account.ownerUserId && !it.author.bot }
+                .mapNotNull { reviewText(it.id, it.content) }
+            MissedDmPage(ids, owner, items.size >= limit)
+        }
+    }
+
+    private fun reviewText(id: String, raw: String): MissedDmText? {
+        val text = raw.trim().take(2000)
+        if (text.isBlank() || text.startsWith("!pair ", ignoreCase = true) ||
+            text.startsWith("/pair ", ignoreCase = true)
+        ) return null
+        return MissedDmText(id, text)
+    }
 
     override val channel = DiscordChannel(
         api = api,
@@ -121,6 +171,8 @@ class DiscordRuntime(
         network.stop()
         monitor?.cancel()
         monitor = null
+        reviewJob?.cancel()
+        reviewJob = null
         registration?.close()
         registration = null
         // token 失效时已改成「需要重新绑定」;服务随后销毁再调到这里,别把它盖回「已关闭」
@@ -150,6 +202,8 @@ class DiscordRuntime(
     fun setUnlockAllowed(allowed: Boolean) = store.setUnlockAllowed(allowed)
 
     fun unbind() {
+        runCatching { missedDm.setEnabled("", "", false) }
+
         stop()
         store.current()?.let { owners.unbind(ChannelPeer(DiscordChannel.ID, it.ownerUserId, it.dmChannelId)) }
         store.clear()
@@ -203,6 +257,9 @@ class DiscordRuntime(
             enabled = true,
         )
         stop()
+        if (missedDm.state.value.binding.isNotEmpty() && missedDm.state.value.binding != reviewBinding(account)) {
+            runCatching { missedDm.setEnabled("", "", false) }
+        }
         store.saveAccount(account)
         store.acknowledge(message.id)
         runCatching { api.sendMessage(token, message.channelId, confirmationText, message.id) }
@@ -244,8 +301,15 @@ class DiscordRuntime(
                             _state.value = ChannelConnectionState.Connected
                             backoffMs = 1_000L
                             channel.replayPending()
+                            launchReviewCheck(account)
                         }
-                        is DiscordGateway.Event.Message -> channel.handleIncoming(event.message)
+                        is DiscordGateway.Event.Message -> {
+                            channel.handleIncoming(event.message)
+                            val incoming = event.message
+                            if (store.current() == account && incoming.author.id == account.ownerUserId &&
+                                !incoming.author.bot && incoming.channelId == account.dmChannelId && incoming.guildId == null
+                            ) runCatching { missedDm.receivedLive(reviewBinding(account), incoming.id) }
+                        }
                     }
                 }
                 // 服务端要求重连、会话结束:带着续接信息马上重连

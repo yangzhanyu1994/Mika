@@ -35,6 +35,22 @@ class DiscordApiTest {
         assertFalse(DiscordApi.extractPairCode("", "AB23CD"))
     }
 
+    @Test fun privateHistoryUsesReadOnlyBoundedChannelRequest() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setBody("""[{"id":"130","channel_id":"321","author":{"id":"111","username":"owner"},"content":"text"}]"""))
+            val api = DiscordApi(OkHttpClient(), server.url("/api/v10").toString().trimEnd('/'))
+            val page = api.privateHistoryPage(sampleToken, "321", "150", 50)
+            assertEquals(listOf("130"), page.map { it.id })
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v10/channels/321/messages?before=150&limit=50", request.path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun splitDiscordTextRespectsMaxLength() {
         val para1 = "a".repeat(1200)
         val para2 = "b".repeat(1200)

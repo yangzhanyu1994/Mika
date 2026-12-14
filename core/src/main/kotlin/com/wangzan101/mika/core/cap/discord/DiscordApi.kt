@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -292,6 +293,19 @@ class DiscordApi(
             out.toByteArray()
         }
     }
+
+    /** Read only the already paired DM; no credentials or message bodies in exceptions exposed to UI. */
+    suspend fun privateHistoryPage(rawToken: String, channelId: String, before: String, limit: Int): List<DiscordMessage> =
+        withContext(Dispatchers.IO) {
+            require(channelId.toULongOrNull() != null && before.toULongOrNull() != null && limit in 1..100)
+            val token = sanitizeToken(rawToken)
+            val request = Request.Builder()
+                .url("$baseUrl/channels/$channelId/messages?before=$before&limit=$limit")
+                .header("Authorization", "Bot $token")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            json.decodeFromString(ListSerializer(DiscordMessage.serializer()), executeJsonWithRateLimit(request))
+        }
 
     private suspend fun executeJsonWithRateLimit(req: Request): String {
         return try {

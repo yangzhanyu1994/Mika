@@ -4,8 +4,8 @@
     <string name="drawer_needs_auth">Needs sign-in</string>
     <string name="drawer_failed">Needs attention</string>
     <string name="drawer_wechat">WeChat</string>
-    <string name="mcp_refresh_on_start">Refresh on startup</string>
-    <string name="mcp_refresh_on_start_sub">After Mika starts, check enabled connectors in the background. The sidebar uses that result. Test all still works.</string>
+    <string name="mcp_refresh_on_start">Refresh connections automatically</string>
+    <string name="mcp_refresh_on_start_sub">Check enabled connectors on startup and enabled network connectors when you open MCP settings. You can still test manually.</string>
     <string name="capsule_tap_title">Tap</string>
     <string name="capsule_tap_menu">Open the shortcut menu</string>
     <string name="capsule_tap_menu_sub">Four actions arc out from the capsule. Tap again to close them along the same path.</string>

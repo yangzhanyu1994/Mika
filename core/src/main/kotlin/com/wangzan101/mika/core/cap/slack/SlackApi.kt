@@ -63,6 +63,21 @@ data class SlackMessage(
     val files: List<SlackFile> = emptyList(),
 )
 
+@Serializable
+data class SlackHistoryText(
+    val ts: String = "",
+    val user: String = "",
+    val text: String = "",
+    val subtype: String? = null,
+    @SerialName("bot_id") val botId: String? = null,
+)
+
+@Serializable
+data class SlackHistoryPage(
+    val messages: List<SlackHistoryText> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false,
+)
+
 class SlackApiException(
     val errorCode: String,
     override val message: String,
@@ -208,6 +223,20 @@ class SlackApi(
             }
             out.toByteArray()
         }
+    }
+
+    /** Existing im:history scope only. Caller supplies the owner’s paired direct conversation. */
+    suspend fun privateHistoryPage(
+        rawToken: String, channelId: String, after: String, before: String, limit: Int,
+    ): SlackHistoryPage = withContext(Dispatchers.IO) {
+        require(channelId.startsWith("D") && channelId.all { it.isLetterOrDigit() })
+        require(after.toBigDecimalOrNull() != null && before.toBigDecimalOrNull() != null && limit in 1..100)
+        val request = Request.Builder()
+            .url("$baseUrl/conversations.history?channel=${urlEncode(channelId)}&oldest=${urlEncode(after)}" +
+                "&latest=${urlEncode(before)}&limit=$limit")
+            .header("Authorization", "Bearer ${sanitizeToken(rawToken)}")
+            .build()
+        json.decodeFromString(SlackHistoryPage.serializer(), executeSlackCall(request))
     }
 
     private suspend fun postJson(url: String, token: String, payload: String): String {

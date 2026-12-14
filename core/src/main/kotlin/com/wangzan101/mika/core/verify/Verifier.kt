@@ -119,8 +119,9 @@ class Verifier(
         val chosen = evidence.ledger.forAnswer(goal, answer)
         val reads = evidence.sources(chosen)
         if (evidence.protected && reads.isEmpty()) return cannot("结果页受系统防截屏保护,看不到画面,没法核实")
-        val image = evidence.freshImage?.takeIf { visionModel != null && !evidence.protected }
-        val model = if (image != null) visionModel!! else textModel
+        val image = evidence.freshImage?.takeIf { visionModel != null && !evidence.protected }?.let { ModelImage.part(it, ops) }
+        val imageSent = image is Part.Image
+        val model = if (imageSent) visionModel!! else textModel
         val v = when (val first = ask(model, goal, criteria, answer, evidence, chosen, EvidenceLedger.EXCERPT_CHARS, earlierGoals, image)) {
             is Asked.Done -> first.v
             is Asked.Failed -> return cannot(first.reason)
@@ -136,7 +137,7 @@ class Verifier(
                 // 没有逐条核对每一条标准的 pass 不算数
                 v.checks.size < criteria.items.size -> v.copy(verdict = Verdict.CannotVerify, reason = NOT_EVERY_CRITERION)
                 evidence.nothingRead -> v
-                else -> backstop(v, goal, answer, reads, imageSent = image != null, evidence.today)
+                else -> backstop(v, goal, answer, reads, imageSent = imageSent, evidence.today)
             }
             // 接着上文的追问没列出标准,只能对照一句没头没尾的原话,判 fail 不可靠
             Verdict.Fail -> if (criteria.fallback && earlierGoals.isNotEmpty()) v.copy(verdict = Verdict.CannotVerify, reason = FOLLOW_UP_UNCLEAR)
@@ -155,13 +156,13 @@ class Verifier(
 
     private suspend fun ask(
         model: ChatModel, goal: String, criteria: Criteria, answer: String, evidence: Evidence, chosen: List<Observation>, budget: Int,
-        earlierGoals: List<String>, image: ByteArray?,
+        earlierGoals: List<String>, image: Part?,
     ): Asked {
         val body = request(goal, criteria, answer, evidence, excerpts(goal, answer, chosen, budget, evidence.today), earlierGoals)
-        val parts = listOfNotNull(Part.Text(body), image?.let { ModelImage.part(it, ops) })
+        val parts = listOfNotNull(Part.Text(body), image)
         var unparsed = false
         return try {
-            withTimeoutOrNull(timeoutMs(body.length, if (image != null) 1 else 0)) {
+            withTimeoutOrNull(timeoutMs(body.length, if (image is Part.Image) 1 else 0)) {
                 // 回复走容错解析;读不出来时再问一次、只要 JSON;还不行才算解析不了
                 ModelJson.completeParsed(model, PROMPT, listOf(Message(Role.User, parts, Author.Mika)), ::parse).also { unparsed = it == null }
             }?.let { Asked.Done(it) } ?: if (unparsed) Asked.Failed("核查器的回复无法解析") else Asked.TimedOut

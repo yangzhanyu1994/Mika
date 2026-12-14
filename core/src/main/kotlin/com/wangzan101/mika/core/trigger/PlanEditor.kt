@@ -93,6 +93,7 @@ fun editedTrigger(
     newThreadId: String,
     nowMs: Long,
     source: TriggerSource = TriggerSource.User,
+    preserveFutureCalendarStart: Boolean = true,
 ): TriggerDefinition {
     val content = draft.content.trim()
     if (content.isEmpty()) invalid(PlanValidation.MissingContent)
@@ -144,7 +145,11 @@ fun editedTrigger(
             } catch (e: Exception) {
                 invalid(PlanValidation.InvalidClock)
             }
-            nextAt = nextCalendarAt(clocks, zone.id, days, nowMs)
+            // Text-only edits must not bring a deliberately delayed first occurrence forward.
+            val originalStart = original?.takeIf {
+                preserveFutureCalendarStart && it.nextAtMs > nowMs && it.matchesCalendarRule(clocks, zone.id, days)
+            }?.nextAtMs
+            nextAt = originalStart ?: nextCalendarAt(clocks, zone.id, days, nowMs)
             calendarTime = clocks.first()
             calendarTimes = clocks.takeIf { it.size > 1 }.orEmpty()
             calendarZone = zone.id

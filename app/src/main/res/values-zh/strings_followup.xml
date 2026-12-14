@@ -4,8 +4,8 @@
     <string name="drawer_needs_auth">需授权</string>
     <string name="drawer_failed">失败需处理</string>
     <string name="drawer_wechat">微信</string>
-    <string name="mcp_refresh_on_start">启动时自动刷新</string>
-    <string name="mcp_refresh_on_start_sub">Mika 启动后在后台检查已启用的连接器，侧栏用这次的结果。测试全部仍可手动用。</string>
+    <string name="mcp_refresh_on_start">自动刷新连接</string>
+    <string name="mcp_refresh_on_start_sub">启动后检查已启用的连接器，打开此页时检查已启用的网络连接。也可以手动测试。</string>
     <string name="capsule_tap_title">点按</string>
     <string name="capsule_tap_menu">展开快捷菜单</string>
     <string name="capsule_tap_menu_sub">四个操作从胶囊沿弧线展开。再点一次沿原路收回。</string>

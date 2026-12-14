@@ -2,9 +2,12 @@ package com.wangzan101.mika.core.child
 
 import com.wangzan101.mika.core.trigger.Scheduled
 import com.wangzan101.mika.core.agent.AgentLoop
+import com.wangzan101.mika.core.agent.AttachmentLines
 import com.wangzan101.mika.core.agent.FakeModel
 import com.wangzan101.mika.core.assembly.toolDispatcher
+import com.wangzan101.mika.core.cap.sandbox.FakeSandbox
 import com.wangzan101.mika.core.cap.web.FakeWebPort
+import com.wangzan101.mika.core.vision.JvmTestImageOps
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.observation.Trust
 import com.wangzan101.mika.core.run.Attendance
@@ -16,6 +19,8 @@ import com.wangzan101.mika.core.testing.answerReply
 import com.wangzan101.mika.core.tool.ActionPass
 import com.wangzan101.mika.core.tool.FakeScreen
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +42,36 @@ class ChildRunsTest {
         assertEquals("子结论", record.result)
         assertEquals(Trust.Untrusted, result.observations.single().trust)
         assertEquals("子结论", result.observations.single().text)
+    }
+
+    @Test fun childAttachmentSendsNormalizedImageOrAnHonestDecodeNotice() = runBlocking {
+        val parent = RunSpec(RunId("parent"), "look at the image", "thread")
+        val sb = FakeSandbox()
+        val out = sb.workspaceDir(parent.threadId).resolve("inbox/sample.webp")
+        out.parentFile.mkdirs()
+        for (broken in listOf(false, true)) {
+            out.writeBytes(if (broken) byteArrayOf(1, 2) else JvmTestImageOps.encode(1800, 200) { _, _ -> 50 })
+            val childModel = FakeModel(answerReply("Inspected."))
+            val goal = AttachmentLines.compose("Inspect the workspace image.", listOf("/workspace/inbox/sample.webp" to "1 KB"))
+            val runner = ChildAgentRunner({ spec ->
+                val childTools = toolDispatcher(FakeScreen(), visionEnabled = true, runSpec = spec, web = FakeWebPort(),
+                    sandbox = sb, workspace = { spec.threadId }, imageOps = JvmTestImageOps)
+                AgentLoop(childModel, childTools, "BASE", confirmations = null, reviewFinalAnswer = false)
+            }, MemoryChildRunStore())
+            val tools = toolDispatcher(FakeScreen(), runSpec = parent, childHost = runner)
+            val call = Part.ToolCall("s", "spawn_agent", buildJsonObject { put("goal", goal) }.toString())
+            val result = tools.execute(call, ActionPass())
+            assertEquals(result.content.toString(), "true", result.content["ok"].toString())
+            val parts = childModel.requests.first().flatMap { it.parts }
+            val images = parts.filterIsInstance<Part.Image>()
+            if (broken) {
+                assertTrue(images.isEmpty())
+                assertTrue(parts.filterIsInstance<Part.Text>().any { it.text.contains("Image could not be decoded") })
+            } else {
+                assertEquals("image/jpeg", images.single().mime)
+                assertEquals(1280, images.single().width)
+            }
+        }
     }
 
     @Test fun childRestrictionsCannotBeBypassedByRunSpecFlags() = runBlocking {

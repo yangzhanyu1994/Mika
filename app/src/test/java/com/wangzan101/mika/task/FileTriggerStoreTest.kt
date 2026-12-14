@@ -9,7 +9,9 @@ import com.wangzan101.mika.core.trigger.TriggerSnapshot
 import com.wangzan101.mika.core.trigger.TriggerSource
 import com.wangzan101.mika.core.trigger.TriggerWindowState
 import com.wangzan101.mika.core.trigger.editedTrigger
+import com.wangzan101.mika.core.trigger.rescheduledTo
 import com.wangzan101.mika.core.trigger.toPlanDraft
+import com.wangzan101.mika.core.trigger.upcoming
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -22,6 +24,120 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FileTriggerStoreTest {
+    @Test fun savingTextKeepsTheDelayedStartOfDailyAndWeeklyReminders() {
+        val now = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val early = Instant.parse("2026-12-14T09:00:00Z").toEpochMilli()
+        val first = Instant.parse("2026-12-30T09:00:00Z").toEpochMilli()
+        val second = Instant.parse("2026-12-30T17:00:00Z").toEpochMilli()
+
+        for (days in listOf(emptyList(), listOf(3, 1))) {
+            val file = Files.createTempDirectory("trigger-calendar-edit").resolve("triggers.json").toFile()
+            val store = FileTriggerStore(file)
+            store.upsert(TriggerDefinition(
+                "reminder", "chat", "old text", first, reminderText = "old text",
+                calendarTime = "09:00", calendarTimes = listOf("09:00", "17:00"),
+                calendarZone = "UTC", calendarDays = days,
+            ))
+            val opened = store.get("reminder")!!
+            val draft = opened.toPlanDraft().copy(content = "new text")
+            val preview = editedTrigger(draft, opened, "unused", "unused", now)
+            assertEquals(listOf(first, second), upcoming(preview, now, 2))
+
+            val savedAt = now + 60_000
+            val edited = editedTrigger(draft, opened, "unused", "unused", savedAt)
+            assertTrue(store.edit(edited, original = opened))
+            val reopened = FileTriggerStore(file)
+            val saved = reopened.get(opened.id)!!
+            assertEquals(first, saved.nextAtMs)
+            assertEquals("new text", saved.reminderText)
+
+            var armed: Long? = null
+            val delivered = mutableListOf<Pair<Long, String?>>()
+            val engine = TriggerEngine(reopened, { armed = it }) { trigger, window ->
+                delivered += window.dueAtMs to trigger.reminderText
+                reopened.mark(window.key, TriggerWindowState.Delivered)
+            }
+            engine.rearm(savedAt)
+            assertEquals(first, armed)
+            engine.fire(early)
+            assertTrue(delivered.isEmpty())
+            engine.fire(first)
+            assertEquals(listOf(first to "new text"), delivered)
+            assertEquals(second, armed)
+        }
+    }
+
+    @Test fun savingAnOpenCalendarEditorKeepsTheChatRescheduleUnlessTheClockWasEdited() {
+        val openedAt = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val movedTo = Instant.parse("2026-12-14T09:00:00Z").toEpochMilli()
+        val delayedStart = Instant.parse("2026-12-30T09:00:00Z").toEpochMilli()
+        val changedClock = Instant.parse("2026-12-14T11:00:00Z").toEpochMilli()
+
+        for ((clock, expected) in listOf("09:00" to movedTo, "11:00" to changedClock)) {
+            val file = Files.createTempDirectory("trigger-calendar-reschedule").resolve("triggers.json").toFile()
+            FileTriggerStore(file).upsert(TriggerDefinition(
+                "reminder", "chat", "old text", delayedStart, reminderText = "old text",
+                calendarTime = "09:00", calendarZone = "UTC",
+            ))
+            val opened = FileTriggerStore(file).get("reminder")!!
+            val draft = opened.toPlanDraft().copy(content = "new text", clock = clock)
+
+            // 聊天先改日期，重复钟点仍为 09:00；设置里的表单仍拿着打开时的计划。
+            val chatStore = FileTriggerStore(file)
+            val current = chatStore.get(opened.id)!!
+            chatStore.upsert(current.rescheduledTo(movedTo, chatStore.windows()))
+
+            val savedAt = openedAt + 60_000
+            val edited = editedTrigger(draft, opened, "unused", "unused", savedAt)
+            assertTrue(FileTriggerStore(file).edit(edited, original = opened))
+            val reopened = FileTriggerStore(file)
+            val saved = reopened.get(opened.id)!!
+            assertEquals(expected, saved.nextAtMs)
+            assertEquals(listOf(clock), saved.calendarClocks())
+            assertEquals("new text", saved.reminderText)
+
+            var armed: Long? = null
+            val delivered = mutableListOf<String?>()
+            val engine = TriggerEngine(reopened, { armed = it }) { trigger, window ->
+                delivered += trigger.reminderText
+                reopened.mark(window.key, TriggerWindowState.Delivered)
+            }
+            engine.rearm(savedAt)
+            assertEquals(expected, armed)
+            engine.fire(expected - 1)
+            assertTrue(delivered.isEmpty())
+            engine.fire(expected)
+            assertEquals(listOf("new text"), delivered)
+            assertEquals(expected + 86_400_000, armed)
+        }
+    }
+
+    @Test fun savingCalendarTextKeepsAConcurrentPauseAndChangedRule() {
+        val now = Instant.parse("2026-12-14T08:00:00Z").toEpochMilli()
+        val later = Instant.parse("2026-12-16T12:00:00Z").toEpochMilli()
+        val file = Files.createTempDirectory("trigger-calendar-paused").resolve("triggers.json").toFile()
+        val store = FileTriggerStore(file)
+        val opened = TriggerDefinition(
+            "reminder", "chat", "old text", now + 3_600_000L,
+            reminderText = "old text", calendarTime = "09:00", calendarZone = "UTC",
+        )
+        store.upsert(opened)
+        val draft = opened.toPlanDraft().copy(content = "new text")
+        store.upsert(opened.rescheduledTo(later).copy(enabled = false))
+
+        val edited = editedTrigger(draft, opened, "unused", "unused", now)
+        assertTrue(store.edit(edited, original = opened))
+        val reopened = FileTriggerStore(file)
+        val saved = checkNotNull(reopened.get(opened.id))
+        assertEquals(later, saved.nextAtMs)
+        assertEquals(listOf("12:00"), saved.calendarClocks())
+        assertEquals("new text", saved.reminderText)
+        assertEquals(false, saved.enabled)
+        val engine = TriggerEngine(reopened, {}) { _, _ -> error("paused reminder was dispatched") }
+        engine.fire(later)
+        assertTrue(reopened.windows().isEmpty())
+    }
+
     @Test fun savingReminderTextAfterDeliveryKeepsTheAdvancedSchedule() {
         assertReminderEditKeepsCadence(openAfterDelivery = false, saveAfterDelivery = true)
     }

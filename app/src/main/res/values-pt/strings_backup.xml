@@ -15,9 +15,9 @@
     <string name="backup_exported_skipped">Backup salvo: %1$d arquivos. %2$d chaves não puderam ser descriptografadas e foram deixadas de fora.</string>
     <string name="backup_export_failed">Não foi possível salvar o backup.</string>
     <string name="backup_import_failed">Não foi possível importar este backup.</string>
-    <string name="backup_import_confirm_title">Substituir os dados atuais?</string>
-    <string name="backup_import_confirm_body">Este telefone já tem conversas e provedores. A importação os substituirá.</string>
-    <string name="backup_replace">Substituir tudo</string>
+    <string name="backup_import_confirm_title">Sobrescrever os arquivos correspondentes?</string>
+    <string name="backup_import_confirm_body">A importação substitui os arquivos locais que também estão no backup, incluindo os arquivos de preferências inteiros.</string>
+    <string name="backup_replace">Substituir</string>
     <string name="backup_imported_title">Backup restaurado</string>
     <string name="backup_imported_body">%1$d arquivos restaurados.</string>
     <string name="backup_after_import_body">Feche o Mika e abra-o novamente para usar os dados restaurados. Em seguida, emparelhe novamente a depuração sem fio, reative o serviço de acessibilidade nas Configurações do Android e exclua o arquivo ZIP de backup.</string>

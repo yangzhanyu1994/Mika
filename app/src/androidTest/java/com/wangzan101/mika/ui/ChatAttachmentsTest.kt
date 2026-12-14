@@ -49,6 +49,7 @@ class ChatAttachmentsTest {
         text: String = "",
         mode: ComposerMode = ComposerMode.Idle,
         onSend: () -> Unit = {},
+        onStop: () -> Unit = {},
     ) = compose.setContent {
         MikaTheme {
             CompositionLocalProvider(LocalAttachImages provides images) {
@@ -57,7 +58,7 @@ class ChatAttachmentsTest {
                 val canAttach = mode == ComposerMode.Idle || followUpMode == FollowUpMode.Queue
                 Box(Modifier.fillMaxSize()) {
                     Composer(
-                        Modifier, t, { t = it }, mode, hasHistory = false, onSend = onSend, onStop = {},
+                        Modifier, t, { t = it }, mode, hasHistory = false, onSend = onSend, onStop = onStop,
                         followUpMode = followUpMode,
                         onFollowUpMode = { followUpMode = it },
                         attachPanel = if (canAttach) ({ Box(Modifier.fillMaxSize().testTag("panel-body")) }) else null,
@@ -70,6 +71,15 @@ class ChatAttachmentsTest {
     }
 
     private fun waitGone(tag: String) = compose.waitUntil(3_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
+
+    @Test fun busyComposerStopRemainsClickableWithADraft() {
+        var stopped = 0
+        var sent = 0
+        composer(text = "补充说明", mode = ComposerMode.Busy, onSend = { sent++ }, onStop = { stopped++ })
+        compose.onNodeWithContentDescription("停止").assertIsDisplayed().performClick()
+        assertEquals(1, stopped)
+        assertEquals(0, sent)
+    }
 
     @Test fun plusOpensThePanelAndTurnsIntoClose() {
         composer()

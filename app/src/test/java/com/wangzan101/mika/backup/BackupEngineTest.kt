@@ -302,6 +302,113 @@ class BackupEngineTest {
         assertEquals("""{"messages":[]}""", File(dstFiles, "conversations/abc.json").readText())
     }
 
+    @Test fun equivalentPreferencesNeedNoConfirmation() {
+        val source = tmp.newFolder("equivalent-source")
+        source.write("plain.xml", """<map><int name="count" value="1"/><set name="items"><string>a</string><string>b</string></set></map>""")
+        val archive = exportBytes(tmp.newFolder("equivalent-files"), source)
+        val prefs = tmp.newFolder("equivalent-target")
+        prefs.write("plain.xml", """<map>
+            <set name="items"><string>b</string><string>a</string></set>
+            <int name="count" value="1"/>
+            </map>""".trimIndent())
+        val result = engine(tmp.newFolder("equivalent-dest"), prefs, importCipher)
+            .import(ByteArrayInputStream(archive))
+        assertEquals(1, result.entries.size)
+    }
+
+    @Test fun equivalentEncryptedPreferencesComparePlaintext() {
+        val source = tmp.newFolder("encrypted-match-source")
+        val prefs = tmp.newFolder("encrypted-match-target")
+        val fileName = "web_search.xml"
+        fun preference(cipher: KeyCipher) = """<map><string name="api_key_encrypted">${b64(cipher.encrypt("test-value".encodeToByteArray()))}</string></map>"""
+        source.write(fileName, preference(exportCipher))
+        prefs.write(fileName, preference(importCipher))
+        val archive = exportBytes(tmp.newFolder("encrypted-match-files"), source)
+        val result = engine(tmp.newFolder("encrypted-match-dest"), prefs, importCipher)
+            .import(ByteArrayInputStream(archive))
+        assertEquals(1, result.entries.size)
+    }
+
+    @Test fun conflictingPreferencesStopBeforeWritingAndRequireExplicitConfirmation() {
+        val source = tmp.newFolder("conflict-source")
+        source.write("plain.xml", """<map><string name="label">new</string></map>""")
+        val files = tmp.newFolder("conflict-source-files")
+        files.write("settings/aux.txt", "new file")
+        val archive = exportBytes(files, source)
+        val prefs = tmp.newFolder("conflict-target")
+        val original = """<map><string name="label">existing</string><string name="other">preserve until confirmed</string></map>"""
+        val existing = prefs.write("plain.xml", original)
+        val unrelated = prefs.write("unrelated.xml", """<map/>""")
+        val dest = tmp.newFolder("conflict-dst")
+        val completed = mutableListOf<BackupManifest>()
+        val restore = BackupEngine(dest, prefs, { importCipher }, onRestored = { completed += it })
+
+        val pending = runCatching { restore.import(ByteArrayInputStream(archive)) }.exceptionOrNull()
+        assertTrue(pending is BackupOverwriteRequired)
+        assertEquals(original, existing.readText()) // cancellation performs no import
+        assertTrue(dest.listFiles().isNullOrEmpty())
+        assertTrue(completed.isEmpty())
+
+        val changedArchive = writeZip(readZip(archive).toMutableMap().apply {
+            put("shared_prefs/plain.xml", """<map><string name="label">different archive</string></map>""".encodeToByteArray())
+        })
+        val mismatched = runCatching {
+            restore.importConfirmed(ByteArrayInputStream(changedArchive), (pending as BackupOverwriteRequired).fingerprint)
+        }.exceptionOrNull()
+        assertTrue(mismatched is BackupOverwriteRequired)
+        assertEquals(original, existing.readText())
+        assertTrue(completed.isEmpty())
+
+        val result = restore.importConfirmed(ByteArrayInputStream(archive), (pending as BackupOverwriteRequired).fingerprint)
+        assertEquals(listOf(result), completed)
+        assertTrue(existing.readText().contains(">new<"))
+        assertFalse(existing.readText().contains("other"))
+        assertEquals("<map/>", unrelated.readText())
+        assertEquals("new file", File(dest, "settings/aux.txt").readText())
+    }
+
+    @Test fun validBackupCanRecoverCorruptLocalPreferenceAfterConfirmation() {
+        val source = tmp.newFolder("recovery-source")
+        source.write("plain.xml", """<map><boolean name="enabled" value="true"/></map>""")
+        val archive = exportBytes(tmp.newFolder("recovery-files"), source)
+        val prefs = tmp.newFolder("recovery-dst-prefs")
+        val corrupted = prefs.write("plain.xml", "<map><string")
+        val restore = engine(tmp.newFolder("recovery-dst-files"), prefs, importCipher)
+        val pending = runCatching { restore.import(ByteArrayInputStream(archive)) }.exceptionOrNull()
+        assertTrue(pending is BackupOverwriteRequired)
+        assertEquals("<map><string", corrupted.readText())
+        restore.importConfirmed(ByteArrayInputStream(archive), (pending as BackupOverwriteRequired).fingerprint)
+        assertEquals(mapOf("enabled" to true), BackupPrefs.values(corrupted.readBytes()))
+    }
+
+    @Test fun corruptIncomingPreferencesNeverWriteAnyEntriesEvenWithReplace() {
+        val files = tmp.newFolder("invalid-xml-source")
+        files.write("settings/early.txt", "no partial writes")
+        val prefs = tmp.newFolder("invalid-xml-source-prefs")
+        prefs.write("plain.xml", "<map/>")
+        val original = exportBytes(files, prefs)
+        val cases = listOf(
+            "<map><string",
+            """<map><int name="count" value="not-an-int"/></map>""",
+            """<!DOCTYPE map SYSTEM "file:///nonexistent"><map/>""",
+            """<map><string name="name">a</string><string name="name">b</string></map>""",
+        )
+        val dest = tmp.newFolder("invalid-xml-dst")
+        val target = tmp.newFolder("invalid-xml-dst-prefs")
+        val existing = target.write("plain.xml", "<map/>")
+        for (invalid in cases) {
+            val archive = writeZip(readZip(original).toMutableMap().apply {
+                put("shared_prefs/plain.xml", invalid.encodeToByteArray())
+            })
+            val failure = runCatching {
+                engine(dest, target, importCipher).import(ByteArrayInputStream(archive), replace = true)
+            }.exceptionOrNull()
+            assertTrue(failure is BackupException && failure !is BackupOverwriteRequired)
+            assertTrue(dest.listFiles().isNullOrEmpty())
+            assertEquals("<map/>", existing.readText())
+        }
+    }
+
     @Test fun undecryptableFileFailsExportLoudly() {
         val srcFiles = tmp.newFolder("src-files")
         val srcPrefs = tmp.newFolder("src-prefs")

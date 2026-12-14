@@ -64,6 +64,12 @@ data class TriggerDefinition(
     fun calendarClocks(): List<String> = calendarTimes.ifEmpty { listOfNotNull(calendarTime) }
 }
 
+/** Compare normalized clocks, zone and weekdays from a calendar draft. */
+internal fun TriggerDefinition.matchesCalendarRule(clocks: List<String>, zone: String, days: List<Int>): Boolean =
+    calendarTime != null && calendarDays.distinct().sorted() == days && runCatching {
+        ZoneId.of(calendarZone).id == zone && normalizedCalendarTimes(calendarClocks()) == clocks
+    }.getOrDefault(false)
+
 @Serializable
 enum class TriggerWindowState { Claimed, Dispatched, ActionDispatched, Delivered, Skipped, Failed, Unknown }
 
@@ -141,8 +147,22 @@ class MemoryTriggerStore(initial: TriggerSnapshot = TriggerSnapshot(emptyList(),
         val keepCadence = original != null && trigger.intervalMs != null &&
             trigger.intervalMs == original.intervalMs && trigger.intervalMs == previous.intervalMs &&
             trigger.nextAtMs == original.nextAtMs
-        val updated = trigger.copy(
-            nextAtMs = if (keepCadence) previous.nextAtMs else trigger.nextAtMs,
+        // An open editor must not roll back a delivery or concurrent reschedule when its rule is untouched.
+        val zone = trigger.calendarZone
+        val clocks = trigger.calendarClocks()
+        val days = trigger.calendarDays
+        val keepLatestCalendar = original != null && zone != null && original.matchesCalendarRule(clocks, zone, days) &&
+            (previous.nextAtMs != original.nextAtMs || !previous.matchesCalendarRule(clocks, zone, days))
+        val schedule = if (keepLatestCalendar) trigger.copy(
+            nextAtMs = previous.nextAtMs,
+            intervalMs = previous.intervalMs,
+            calendarTime = previous.calendarTime,
+            calendarTimes = previous.calendarTimes,
+            calendarZone = previous.calendarZone,
+            calendarDays = previous.calendarDays,
+        ) else trigger
+        val updated = schedule.copy(
+            nextAtMs = if (keepCadence) previous.nextAtMs else schedule.nextAtMs,
             enabled = if (original != null && trigger.enabled == original.enabled) previous.enabled else trigger.enabled,
         )
         if (previous.conditionGoal != null) {

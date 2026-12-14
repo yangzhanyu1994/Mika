@@ -13,6 +13,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -35,6 +37,8 @@ import java.util.zip.ZipOutputStream
  */
 open class BackupException(message: String) : Exception(message)
 class BackupTooLargeException : BackupException("Backup exceeds the size limit")
+internal class BackupOverwriteRequired(val fingerprint: String) :
+    BackupException("Import needs confirmation before replacing existing data")
 
 @Serializable
 data class BackupEntryInfo(
@@ -246,17 +250,51 @@ class BackupEngine(
 
     /**
      * Restore a backup. Validates the whole ZIP (manifest, version, entry list, paths) before
-     * writing anything. When [replace] is false and this install already has data, refuses.
+     * writing anything. With [replace] false, overwriting local data needs confirmation.
      * Returns the manifest of the restored backup.
      */
-    fun import(input: InputStream, replace: Boolean): BackupManifest {
+    fun import(input: InputStream, replace: Boolean = false): BackupManifest =
+        import(input, confirmedFingerprint = null, replace = replace)
+
+    /** The interactive confirmation authorizes the selected archive, not another file at the URI. */
+    internal fun importConfirmed(input: InputStream, fingerprint: String): BackupManifest =
+        import(input, confirmedFingerprint = fingerprint, replace = false)
+
+    private fun import(input: InputStream, confirmedFingerprint: String?, replace: Boolean): BackupManifest {
         val (manifest, payloads) = readBackup(input)
-        if (!replace && hasExistingData()) {
-            throw BackupException("This install already has chats and providers; import needs Replace all")
-        }
         val byPath = payloads.toMap()
         val consentFile = targetFile(SMS_CONSENT_PATH)
-        val restored = manifest.entries.filterNot { targetFile(it.path) == consentFile }
+        val targets = manifest.entries.associateWith { targetFile(it.path) }
+        if (targets.values.toSet().size != targets.size) throw BackupException("Duplicate backup destination")
+        val restored = manifest.entries.filterNot { targets.getValue(it) == consentFile }
+        var wouldOverwrite = hasExistingData()
+        for (entry in restored) {
+            val target = targets.getValue(entry)
+            val bytes = byPath.getValue(entry.path)
+            if (target.exists() && !target.isFile) throw BackupException("Invalid backup destination")
+            if (entry.path.startsWith("shared_prefs/")) {
+                val fileName = entry.path.removePrefix("shared_prefs/")
+                if ('/' in fileName || !fileName.endsWith(".xml")) throw BackupException("Invalid preference destination")
+                val aliases = manifest.decryptedPrefs[fileName].orEmpty()
+                BackupPrefs.validateAliases(fileName, aliases)
+                val values = BackupPrefs.values(bytes, aliases)
+                if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
+                    // Damaged/unreadable local XML can be restored only after confirmation.
+                    val current = runCatching {
+                        if (target.length() > maxBackupBytes) throw BackupTooLargeException()
+                        BackupPrefs.values(target.readBytes(), aliases, cipherFor)
+                    }.getOrNull()
+                    wouldOverwrite = current != values
+                }
+            } else if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
+                wouldOverwrite = entry.encrypted || target.length() != bytes.size.toLong() ||
+                    runCatching { !target.readBytes().contentEquals(bytes) }.getOrDefault(true)
+            }
+        }
+        if (confirmedFingerprint != null || !replace && wouldOverwrite) {
+            val currentFingerprint = fingerprint(manifest, payloads)
+            if (confirmedFingerprint != currentFingerprint) throw BackupOverwriteRequired(currentFingerprint)
+        }
         val prefs = restored.mapNotNull { entry ->
             entry.path.takeIf { it.startsWith("shared_prefs/") && it.endsWith(".xml") }
                 ?.removePrefix("shared_prefs/")?.removeSuffix(".xml")
@@ -265,7 +303,7 @@ class BackupEngine(
             restored.forEach { info ->
                 val bytes = byPath[info.path]
                     ?: throw BackupException("Backup is missing ${info.path}")
-                val target = targetFile(info.path)
+                val target = targets.getValue(info)
                 val out: ByteArray = when {
                     info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
                         val alias = info.alias ?: PROVIDER_KEYS_ALIAS
@@ -296,6 +334,20 @@ class BackupEngine(
             if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
         }
         return manifest.copy(entries = restored).also(onRestored)
+    }
+
+    private fun fingerprint(manifest: BackupManifest, payloads: List<Pair<String, ByteArray>>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun add(bytes: ByteArray) {
+            digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        add(json.encodeToString(manifest).encodeToByteArray())
+        payloads.forEach { (path, bytes) ->
+            add(path.encodeToByteArray())
+            add(bytes)
+        }
+        return Base64.getEncoder().encodeToString(digest.digest())
     }
 
     /** Files to include, as (ZIP path, file), in deterministic order. */

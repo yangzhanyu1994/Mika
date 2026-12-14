@@ -470,13 +470,13 @@ class ToolDispatcher internal constructor(
     private fun stepLabel() = if (ctx.currentStep > 0) "第${ctx.currentStep}步" else "回放"
 
     /** 发给主模型的一张图,按 [ModelImage] 统一编码;[screenshotId] 是屏幕画面的回看编号。 */
-    fun modelImage(img: ByteArray, screenshotId: Int?): Part.Image = ModelImage.part(img, imageOps, screenshotId)
+    fun modelImage(img: ByteArray, screenshotId: Int?): Part = ModelImage.part(img, imageOps, screenshotId)
 
     /**
-     * 把用户消息里附带的沙箱图片([AttachmentLines])编成 [Part.Image] 交给主模型直观看图,
+     * 把用户消息里附带的沙箱图片([AttachmentLines])转给主模型(解码失败时附文字说明),
      * 避免主模型开局只看到路径文字而误判自己看不到图片。只取前 [maxImages] 张以防撑爆请求。
      */
-    suspend fun attachmentImages(text: String, maxImages: Int = 4): List<Part.Image> {
+    suspend fun attachmentImages(text: String, maxImages: Int = 4): List<Part> {
         if (!seesImages) return emptyList()
         val paths = AttachmentLines.parse(text).files.map { it.first }.distinct().take(maxImages)
         if (paths.isEmpty()) return emptyList()

@@ -350,7 +350,15 @@ class TaskRun(
         val running = loop
         val t = takeover
         when {
-            t != null -> scope.launch { t.cancel() }
+            t != null -> scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    t.cancel()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "task stopped but takeover cleanup failed", e)
+                }
+            }
             running != null -> inbox.cancel()
             else -> {
                 // 刚从队里放出来、协程还没挂上时点的取消:挂上时立即取消
@@ -762,7 +770,7 @@ class TaskRun(
             val routedLight = light?.takeIf {
                 !ProviderStore.get(service).roles.value.sameModel(ModelRole.Main, ModelRole.Light)
             }
-            val vision = env.visionModelFactory(service, session)
+            val vision = env.visionModelFactory(service, session)?.let { VisionService(it, BitmapImageOps) }
 
             val (knowledge, skills) = withContext(Dispatchers.IO) {
                 // 用户对某个 App/站点的补充放在私有目录 personal/apps、personal/sites 下
@@ -1024,7 +1032,7 @@ class TaskRun(
                 { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })
             val miniApps = createMiniAppPort()
             val childRunner = if (provenance.origin == RunOrigin.Ui && web != null) {
-                createChildRunner(privatePhone, model, web, catalog, pace, sandbox, speed, miniApps, basePrompt, runApproval, promptHook, personaLabel).also { children = it }
+                createChildRunner(privatePhone, model, vision, web, catalog, pace, sandbox, speed, miniApps, basePrompt, runApproval, promptHook, personaLabel).also { children = it }
             } else null
             // 自身端口:只给手机上、有用户的 UI 主任务;子任务、条件检查、定时、渠道、MCP 都没有。
             // 状态只读工具一直给;操作类工具等用户打开「允许 Mika 操作自己的界面」。
@@ -1270,6 +1278,7 @@ class TaskRun(
     private fun createChildRunner(
         privatePhone: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen,
         model: ChatModel,
+        vision: VisionService?,
         web: LazyWebPort,
         catalog: GuideCatalog,
         pace: com.wangzan101.mika.core.cap.phone.OperatingPace,
@@ -1284,6 +1293,7 @@ class TaskRun(
         create = { childSpec ->
             val (childSearch, childFetch) = resolveWebSearchAndFetch()
             val childTools = toolDispatcher(privatePhone, model.capabilities.vision,
+                vision = vision, imageOps = BitmapImageOps,
                 deviceLocation = com.wangzan101.mika.location.AndroidDeviceLocation(service),
                 clock = true,
                 calendar = com.wangzan101.mika.calendar.AndroidCalendarToday(service),
@@ -1322,7 +1332,7 @@ class TaskRun(
         val privatePhone: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen,
         val model: ChatModel,
         val catalog: GuideCatalog,
-        val vision: ChatModel?,
+        val vision: VisionService?,
         val accessedPhone: com.wangzan101.mika.core.uistate.AppAccessScreenPort,
         val speed: com.wangzan101.mika.core.agent.SpeedFlags,
         val memory: com.wangzan101.mika.core.memory.MemoryStore?,
@@ -1355,7 +1365,7 @@ class TaskRun(
         val (resolvedSearch, resolvedFetch) = resolveWebSearchAndFetch()
         toolDispatcher(
         a.privatePhone, a.model.capabilities.vision, a.catalog, recordFrames = true,
-        vision = a.vision?.let { VisionService(it, BitmapImageOps) },
+        vision = a.vision,
         smsLogin = if (provenance.origin == RunOrigin.Ui && !conditionCheck && !a.runSpec.readOnly) {
             com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin(
                 service, phoneServices.smsLogin, (service.application as MikaApp).appAccess,

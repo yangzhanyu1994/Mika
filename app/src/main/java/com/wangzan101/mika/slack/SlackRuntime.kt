@@ -22,6 +22,11 @@ import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.run.MemoryOwnerIdentity
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.channel.MissedDmPage
+import com.wangzan101.mika.channel.MissedDmReview
+import com.wangzan101.mika.channel.MissedDmText
+import com.wangzan101.mika.settings.KeystoreKeyCipher
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +76,50 @@ class SlackRuntime(
     private val owners = MemoryOwnerIdentity()
     private val app get() = context.applicationContext as MikaApp
     private val taskGateway = channelTaskGateway(context, owners)
+
+    internal val missedDm = MissedDmReview(
+        File(context.filesDir, "slack/missed-dm.enc"),
+        KeystoreKeyCipher("mika-slack-missed-dm"),
+    )
+
+    internal fun reviewBinding(account: SlackAccount): String =
+        listOf(account.botUserId, account.ownerUserId, account.dmChannelId).joinToString(":")
+
+    internal fun setMissedDmReview(enabled: Boolean) {
+        val account = store.current() ?: return
+        if (enabled && !account.enabled) return
+        missedDm.setEnabled(reviewBinding(account), MissedDmReview.slackCursor(System.currentTimeMillis()), enabled)
+    }
+
+    private var reviewJob: Job? = null
+    @Synchronized private fun launchReviewCheck(account: SlackAccount) {
+        val boundary = MissedDmReview.slackCursor(System.currentTimeMillis())
+        if (reviewJob?.isActive == true || missedDm.state.value.binding != reviewBinding(account)) return
+        reviewJob = scope.launch { checkMissedDm(account, boundary) }
+    }
+
+    internal fun refreshMissedDmReview() {
+        val account = store.current()?.takeIf { it.enabled } ?: return
+        launchReviewCheck(account)
+    }
+
+    private suspend fun checkMissedDm(account: SlackAccount, boundary: String) {
+        missedDm.check(reviewBinding(account), boundary, { store.current() == account && account.enabled }) { lower, before, limit ->
+            val page = api.privateHistoryPage(account.botToken, account.dmChannelId, lower, before, limit)
+            val ids = page.messages.map { it.ts }
+            val owner = page.messages.filter { it.user == account.ownerUserId && it.botId == null && it.subtype == null }
+                .mapNotNull { reviewText(it.ts, it.text) }
+            MissedDmPage(ids, owner, page.hasMore)
+        }
+    }
+
+    private fun reviewText(id: String, raw: String): MissedDmText? {
+        val text = raw.trim().take(2000)
+        if (text.isBlank() || text.startsWith("!pair ", ignoreCase = true) ||
+            text.startsWith("/pair ", ignoreCase = true)
+        ) return null
+        return MissedDmText(id, text)
+    }
 
     override val channel = SlackChannel(
         api = api,
@@ -123,6 +172,8 @@ class SlackRuntime(
         network.stop()
         monitor?.cancel()
         monitor = null
+        reviewJob?.cancel()
+        reviewJob = null
         registration?.close()
         registration = null
         // token 失效时已改成「需要重新绑定」;服务随后销毁再调到这里,别把它盖回「已关闭」
@@ -152,6 +203,8 @@ class SlackRuntime(
     fun setUnlockAllowed(allowed: Boolean) = store.setUnlockAllowed(allowed)
 
     fun unbind() {
+        runCatching { missedDm.setEnabled("", "", false) }
+
         stop()
         store.current()?.let { owners.unbind(ChannelPeer(SlackChannel.ID, it.ownerUserId, it.dmChannelId)) }
         store.clear()
@@ -208,6 +261,9 @@ class SlackRuntime(
             enabled = true,
         )
         stop()
+        if (missedDm.state.value.binding.isNotEmpty() && missedDm.state.value.binding != reviewBinding(account)) {
+            runCatching { missedDm.setEnabled("", "", false) }
+        }
         store.saveAccount(account)
         store.acknowledge(message.eventId)
         runCatching { api.postMessage(botToken, message.channelId, confirmationText, message.threadTs) }
@@ -256,8 +312,15 @@ class SlackRuntime(
                                 is SlackSocket.Event.Connected -> {
                                     _state.value = ChannelConnectionState.Connected
                                     backoffMs = 1_000L
+                                    launchReviewCheck(account)
                                 }
-                                is SlackSocket.Event.Message -> channel.stageIncoming(event.message, account)
+                                is SlackSocket.Event.Message -> {
+                                    channel.stageIncoming(event.message, account)
+                                    val incoming = event.message
+                                    if (store.current() == account && incoming.userId == account.ownerUserId &&
+                                        incoming.channelId == account.dmChannelId && incoming.channelType == "im"
+                                    ) runCatching { missedDm.receivedLive(reviewBinding(account), incoming.ts) }
+                                }
                             }
                             wakeInbox.trySend(Unit)
                         }

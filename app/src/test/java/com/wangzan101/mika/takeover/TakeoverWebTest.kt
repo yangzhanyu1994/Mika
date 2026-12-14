@@ -3,6 +3,8 @@ package com.wangzan101.mika.takeover
 import com.wangzan101.mika.core.agent.TaskState
 import com.wangzan101.mika.core.tool.HandBackOutcome
 import com.wangzan101.mika.task.restorePipSound
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -20,6 +22,7 @@ class TakeoverWebTest {
         var busy = false
         override fun webBusy() = busy
         var counts = HandoverActivity(3, "登录 - 示例商城")
+        var waitForReturn: CompletableDeferred<Unit>? = null
         val log get() = base.log
         val results get() = base.results
         override suspend fun showWeb(reason: String, key: Int): Boolean? {
@@ -29,6 +32,7 @@ class TakeoverWebTest {
         }
         override suspend fun returnWeb(loggedIn: Boolean): HandoverActivity? {
             log += "returnWeb:$loggedIn"
+            waitForReturn?.await()
             return counts
         }
     }
@@ -153,7 +157,31 @@ class TakeoverWebTest {
         takeover.onState(waiting)
         takeover.handOver()
         takeover.cancel()
-        assertEquals(listOf("showWeb:login:1", "returnWeb:false", "cancel"), port.log)
+        assertEquals(listOf("showWeb:login:1", "cancel", "returnWeb:false"), port.log)
+    }
+
+    @Test
+    fun stopReachesAgentWhileHandBackStillOwnsTheLock() = test {
+        takeover.onState(waiting)
+        assertTrue(takeover.handOver())
+        val gate = CompletableDeferred<Unit>()
+        port.waitForReturn = gate
+        val handBack = launch { assertFalse(takeover.handBack()) }
+        runCurrent()
+        assertEquals(listOf("showWeb:login:1", "returnWeb:true"), port.log)
+
+        val stop = launch { takeover.cancel() }
+        runCurrent()
+        assertEquals("cancel", port.log.last())
+        assertFalse(handBack.isCompleted)
+        assertFalse(stop.isCompleted)
+        assertTrue(port.results.isEmpty())
+
+        gate.complete(Unit)
+        handBack.join()
+        stop.join()
+        assertTrue(port.results.isEmpty())
+        assertEquals(Takeover.Stage.None, takeover.stage.value)
     }
 
     /** 并行的两个任务都要接管:同一时间只有排在最前的能把东西拿到主屏,网页的也一样。 */

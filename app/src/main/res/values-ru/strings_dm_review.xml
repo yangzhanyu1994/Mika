@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">Просмотр пропущенных личных сообщений</string>
+    <string name="channel_dm_review_detail">При переподключении проверяется недавний текст из привязанного личного чата. Он хранится на устройстве без автоматического выполнения и ответов. Файлы и ветки смотрите в исходном приложении.</string>
+    <string name="channel_dm_review_start">Включить просмотр</string>
+    <string name="channel_dm_review_stop">Выключить и очистить</string>
+    <string name="channel_dm_review_check">Проверить сейчас</string>
+    <string name="channel_dm_review_incomplete">История может быть неполной. Проверьте исходное приложение.</string>
+    <string name="channel_dm_review_storage_error">Не удалось обновить локальный список.</string>
+    <string name="channel_dm_review_copy">Копировать</string>
+    <string name="channel_dm_review_dismiss">Убрать</string>
+</resources>

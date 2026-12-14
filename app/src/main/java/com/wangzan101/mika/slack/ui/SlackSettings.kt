@@ -3,6 +3,7 @@ package com.wangzan101.mika.slack.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import com.wangzan101.mika.channel.MissedDmReviewCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -446,6 +447,8 @@ fun SlackSettingsScreen(
                 }
             }
 
+            MissedDmReviewCard(runtime.missedDm, runtime.reviewBinding(bound), bound.enabled,
+                runtime::setMissedDmReview, runtime::refreshMissedDmReview)
             GroupLabel(stringResource(R.string.slack_account_section))
             GroupCard {
                 ListRow(

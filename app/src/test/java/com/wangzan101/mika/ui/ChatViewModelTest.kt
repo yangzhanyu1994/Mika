@@ -1807,19 +1807,63 @@ class ChatViewModelTest {
         assertEquals(listOf("content://x/1", "content://x/2"), vm.ui.value.attachments.map { it.uri })
         assertTrue(imported.isEmpty())
 
-        // 发送时才复制进工作区,路径写进消息
+        // 发送时才复制；任一附件失败就保留草稿，不发部分消息。
+        vm.input("汇总一下")
         assertTrue(vm.send("汇总一下", ok))
         runCurrent()
         val id = vm.ui.value.conversationId!!
         assertEquals(listOf(id to listOf("content://x/1", "content://x/2")), imported)
-        assertEquals(listOf("start:汇总一下\n附件:/workspace/inbox/报表 (1).csv(2 KB)"), calls)
-        assertTrue(vm.ui.value.attachments.isEmpty())
+        assertTrue(calls.isEmpty())
+        assertEquals("汇总一下", vm.ui.value.input)
+        assertEquals(listOf("content://x/1", "content://x/2"), vm.ui.value.attachments.map { it.uri })
         assertEquals(listOf("big.iso"), vm.ui.value.rejectedAttachments)
         assertFalse(vm.ui.value.importing)
-        // 任务在跑时不收附件
-        vm.attach(listOf("content://x/3"))
+    }
+
+    @Test fun abandonedAttachmentSendIsDiscardedAndRetryKeepsExactlyOneCopy() = runTest {
+        val conversations = ConversationStore(tmp.newFolder())
+        conversations.append("a", Turn("第一件事", "好了", "succeeded"))
+        conversations.append("b", Turn("第二件事", "好了", "succeeded"))
+        val proceed = CompletableDeferred<Unit>()
+        val liveCopies = mutableSetOf<String>()
+        var tries = 0
+        val vm = ChatViewModel(
+            backgroundScope, state, stage, actions, conversations,
+            sandboxReady = MutableStateFlow(true),
+            importAttachments = { _, _ ->
+                val path = "/workspace/inbox/a.jpg"
+                val attempt = ++tries
+                assertTrue("an abandoned send must not leave a copy", liveCopies.add(path))
+                if (attempt == 1) proceed.await()
+                ImportResult(listOf(path to 1L), emptyList(), finish = { keep ->
+                    if (!keep) assertTrue(liveCopies.remove(path))
+                })
+            },
+        ).also { runCurrent() }
+        vm.openConversation("a")
+        vm.input("看图")
+        assertTrue(vm.toggleAttachment(PendingAttachment("content://m/1", "a.jpg", 1L)))
+        assertTrue(vm.send("看图", ok))
         runCurrent()
-        assertTrue(vm.ui.value.attachments.isEmpty())
+        assertEquals(1, tries)
+        vm.openConversation("b")
+        assertEquals("b", vm.ui.value.conversationId)
+        proceed.complete(Unit)
+        runCurrent()
+        assertTrue(liveCopies.isEmpty())
+        // Switching conversations drains the destination queue; it must not start or queue this message.
+        assertTrue(calls.none { it.startsWith("start:") || it.startsWith("queue:") })
+
+        vm.openConversation("a")
+        assertEquals("看图", vm.ui.value.input)
+        assertEquals(1, vm.ui.value.attachments.size)
+        assertTrue(vm.send("看图", ok))
+        runCurrent()
+        assertEquals(setOf("/workspace/inbox/a.jpg"), liveCopies)
+        assertEquals(2, tries)
+        assertEquals(listOf("start:看图\n附件:/workspace/inbox/a.jpg(1 B)"),
+            calls.filter { it.startsWith("start:") || it.startsWith("queue:") })
+        assertFalse(vm.ui.value.importing)
     }
 
     @Test fun attachmentsAloneCanBeSent() = runTest {

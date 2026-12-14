@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">مرور پیام‌های خصوصی ازدست‌رفته</string>
+    <string name="channel_dm_review_detail">پس از اتصال دوباره، متن‌های اخیر گفتگوی خصوصی متصل بررسی می‌شوند. روی همین دستگاه می‌مانند و خودکار اجرا یا پاسخ داده نمی‌شوند. پرونده‌ها و رشته‌ها را در برنامهٔ اصلی ببینید.</string>
+    <string name="channel_dm_review_start">فعال‌کردن مرور</string>
+    <string name="channel_dm_review_stop">خاموش و پاک‌کردن</string>
+    <string name="channel_dm_review_check">بررسی اکنون</string>
+    <string name="channel_dm_review_incomplete">ممکن است سابقه کامل نباشد. برنامهٔ اصلی را ببینید.</string>
+    <string name="channel_dm_review_storage_error">به‌روزرسانی سابقهٔ محلی ممکن نبود.</string>
+    <string name="channel_dm_review_copy">کپی</string>
+    <string name="channel_dm_review_dismiss">حذف</string>
+</resources>

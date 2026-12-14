@@ -11,6 +11,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.wangzan101.mika.R
+import com.wangzan101.mika.settings.McpProbe
 import com.wangzan101.mika.settings.McpServerConfig
 import com.wangzan101.mika.settings.McpServerStore
 import com.wangzan101.mika.ui.components.GroupCard
@@ -50,6 +52,8 @@ fun McpServersScreen(store: McpServerStore, onBack: () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     var refreshOnStart by remember { mutableStateOf(store.refreshOnStart()) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(store) { store.probeOnSettingsOpen() }
+    val autoChecking = health.values.any { it.probe == McpProbe.Checking }
 
     PageScaffold(stringResource(R.string.mcp_servers_title), onBack) {
         GroupCard {
@@ -79,8 +83,11 @@ fun McpServersScreen(store: McpServerStore, onBack: () -> Unit) {
                     ListRow(
                         MikaIcons.Link, server.name,
                         subtitle = (state?.let {
-                            if (it.ok) stringResource(R.string.mcp_servers_status_ok, it.tools.size)
-                            else stringResource(R.string.mcp_servers_status_fail, it.message.orEmpty())
+                            when {
+                                it.probe == McpProbe.Checking -> stringResource(R.string.mcp_servers_testing)
+                                it.ok -> stringResource(R.string.mcp_servers_status_ok, it.tools.size)
+                                else -> stringResource(R.string.mcp_servers_status_fail, it.message.orEmpty())
+                            }
                         } ?: address),
                         detail = state?.let { address },
                         first = i == 0,
@@ -94,16 +101,19 @@ fun McpServersScreen(store: McpServerStore, onBack: () -> Unit) {
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MikaButton(stringResource(R.string.mcp_servers_add), { adding = true }, size = ButtonSize.Small)
             MikaButton(
-                stringResource(if (refreshing) R.string.mcp_servers_testing else R.string.mcp_servers_refresh_all),
+                stringResource(if (refreshing || autoChecking) R.string.mcp_servers_testing else R.string.mcp_servers_refresh_all),
                 {
                     refreshing = true
                     scope.launch {
-                        store.testAll()
-                        refreshing = false
+                        try {
+                            store.testAll()
+                        } finally {
+                            refreshing = false
+                        }
                     }
                 },
                 size = ButtonSize.Small,
-                enabled = !refreshing && servers.isNotEmpty(),
+                enabled = !refreshing && !autoChecking && servers.any { it.enabled },
             )
         }
         GroupLabel(stringResource(R.string.mcp_servers_help))

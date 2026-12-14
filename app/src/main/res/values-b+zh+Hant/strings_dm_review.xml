@@ -1,0 +1,11 @@
+<resources>
+    <string name="channel_dm_review_title">補收私訊供查看</string>
+    <string name="channel_dm_review_detail">僅限已配對的私人對話。開啟後，重新連線會檢查近期文字私訊，保留在裝置上供查看，不會自動執行或回覆。附件及討論串請在原應用程式查看。</string>
+    <string name="channel_dm_review_start">開啟補收</string>
+    <string name="channel_dm_review_stop">關閉並清除</string>
+    <string name="channel_dm_review_check">立即檢查</string>
+    <string name="channel_dm_review_incomplete">近期記錄可能不完整，請在原應用程式查看。</string>
+    <string name="channel_dm_review_storage_error">無法更新本機補收記錄。</string>
+    <string name="channel_dm_review_copy">複製</string>
+    <string name="channel_dm_review_dismiss">移除</string>
+</resources>
