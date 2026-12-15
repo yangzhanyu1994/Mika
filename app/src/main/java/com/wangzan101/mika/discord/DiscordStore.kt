@@ -1,5 +1,8 @@
 package com.wangzan101.mika.discord
 
+import com.wangzan101.mika.channel.acknowledging
+import com.wangzan101.mika.channel.decryptAccount
+import com.wangzan101.mika.channel.encryptAccount
 import android.content.Context
 import android.util.Log
 import com.wangzan101.mika.channel.PendingChannelMessage
@@ -29,6 +32,8 @@ data class DiscordAccount(
 
 @Serializable
 private data class DiscordState(
+    /** Null only in the legacy journal, where the encrypted credentials carry this flag. */
+    val enabled: Boolean? = null,
     /** 每个对话最近一条用户消息:回复时引用它,让回复挂在那条消息下面。 */
     val recentSources: Map<String, String> = emptyMap(),
     val pending: List<PendingChannelMessage> = emptyList(),
@@ -54,32 +59,47 @@ class DiscordStore internal constructor(
     private val stateFile get() = File(dir, "state.json")
     private val unlockFile get() = File(dir, "unlock.json")
 
+    private var state = readState()
     private val _account = MutableStateFlow(readAccount())
     val account: StateFlow<DiscordAccount?> = _account.asStateFlow()
 
     private val _unlockAllowed = MutableStateFlow(readUnlock()?.allowed == true)
     val unlockAllowed: StateFlow<Boolean> = _unlockAllowed.asStateFlow()
 
-    private var state = readState()
-
     @Synchronized fun current(): DiscordAccount? = _account.value
 
     /** 换了主人或机器人就从空收件箱重新开始;同一账号重新绑定保留未处理的消息。 */
     @Synchronized fun saveAccount(account: DiscordAccount) {
         val previous = _account.value
-        if (previous == null || previous.ownerUserId != account.ownerUserId || previous.botUserId != account.botUserId) {
-            writeState(DiscordState())
-            setUnlockAllowed(false)
-        }
+        val sameBinding = previous != null && previous.ownerUserId == account.ownerUserId &&
+            previous.botUserId == account.botUserId && previous.dmChannelId == account.dmChannelId &&
+            previous.applicationId == account.applicationId
+        val encrypted = json.encryptAccount(DiscordAccount.serializer(), account, cipher)
         dir.mkdirs()
-        val raw = json.encodeToString(DiscordAccount.serializer(), account).encodeToByteArray()
-        AtomicFiles.write(accountFile, cipher.encrypt(raw), durable = true)
-        _account.value = account
+        if (!sameBinding) setUnlockAllowed(false)
+        // A crash between the two files must leave neither account enabled with the other's inbox.
+        writeState(if (sameBinding) state.copy(enabled = false) else DiscordState(enabled = false))
+        _account.value = previous?.copy(enabled = false)
+        AtomicFiles.write(accountFile, encrypted, durable = true)
+        _account.value = account.copy(enabled = false)
+        if (account.enabled) setEnabled(true)
     }
 
+    /** No Keystore I/O on token rejection or on the notification's off switch. */
     @Synchronized fun setEnabled(enabled: Boolean) {
         val current = _account.value ?: return
-        if (current.enabled != enabled) saveAccount(current.copy(enabled = enabled))
+        val next = current.copy(enabled = enabled)
+        if (!enabled) _account.value = next
+        try {
+            writeState(state.copy(enabled = enabled))
+        } catch (failure: Exception) {
+            if (!enabled) {
+                state = state.copy(enabled = false)
+                runCatching { setUnlockAllowed(false) }.onFailure { failure.addSuppressed(it) }
+            }
+            throw failure
+        }
+        _account.value = next
     }
 
     @Synchronized fun isOwner(userId: String, channelId: String): Boolean {
@@ -141,8 +161,7 @@ class DiscordStore internal constructor(
         writeState(
             state.copy(
                 pending = state.pending.filterNot { it.messageId == messageId },
-                acknowledgedMessages = (state.acknowledgedMessages.filterNot { it == messageId } + messageId)
-                    .takeLast(MAX_ACKNOWLEDGED_MESSAGES),
+                acknowledgedMessages = state.acknowledgedMessages.acknowledging(messageId, MAX_ACKNOWLEDGED_MESSAGES),
             ),
         )
     }
@@ -158,12 +177,14 @@ class DiscordStore internal constructor(
 
     private fun readAccount(): DiscordAccount? = runCatching {
         if (!accountFile.isFile) return@runCatching null
-        json.decodeFromString(DiscordAccount.serializer(), cipher.decrypt(accountFile.readBytes()).decodeToString())
+        json.decryptAccount(DiscordAccount.serializer(), accountFile.readBytes(), cipher, state.enabled) { account, enabled ->
+            account.copy(enabled = enabled ?: account.enabled)
+        }
     }.onFailure { Log.w(TAG, "Failed to read discord account", it) }.getOrNull()
 
     private fun readState(): DiscordState = runCatching {
-        if (!stateFile.isFile) DiscordState() else json.decodeFromString(DiscordState.serializer(), stateFile.readText())
-    }.getOrElse { DiscordState() }
+        if (!stateFile.isFile) DiscordState(enabled = false) else json.decodeFromString(DiscordState.serializer(), stateFile.readText())
+    }.getOrElse { DiscordState(enabled = false) }
 
     private fun writeState(next: DiscordState) {
         dir.mkdirs()

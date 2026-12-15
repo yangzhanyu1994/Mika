@@ -1,5 +1,6 @@
 package com.wangzan101.mika.ui
 
+import com.wangzan101.mika.channel.ChannelConnectionState
 import com.wangzan101.mika.R
 import com.wangzan101.mika.pocket.PocketGuardManager
 import com.wangzan101.mika.i18n.tr
@@ -78,10 +79,8 @@ import com.wangzan101.mika.ui.components.TileTone
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.i18n.AppLanguage
-import com.wangzan101.mika.telegram.TelegramConnectionState
 import com.wangzan101.mika.telegram.ui.TelegramEntryStatus
 import com.wangzan101.mika.telegram.ui.TelegramSettingsScreen
-import com.wangzan101.mika.wechat.WechatConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -643,10 +642,10 @@ fun SettingsContent(
     onOpenModels: () -> Unit,
     onOpenPhoneOps: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
-    wechatState: WechatConnectionState = WechatConnectionState.NeedsBinding,
+    wechatState: ChannelConnectionState = ChannelConnectionState.NeedsBinding,
     wechatBound: Boolean = false,
     onOpenWechat: () -> Unit = {},
-    telegramState: TelegramConnectionState = TelegramConnectionState.NeedsBinding,
+    telegramState: ChannelConnectionState = ChannelConnectionState.NeedsBinding,
     telegramBound: Boolean = false,
     onOpenTelegram: () -> Unit = {},
     discord: com.wangzan101.mika.discord.DiscordRuntime? = null,
