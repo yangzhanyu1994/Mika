@@ -8,6 +8,8 @@ import com.wangzan101.mika.core.run.Delivery
 import com.wangzan101.mika.core.run.DeliveryRecord
 import com.wangzan101.mika.core.run.DeliveryState
 import com.wangzan101.mika.core.run.OutboxStore
+import com.wangzan101.mika.core.run.RunPhase
+import com.wangzan101.mika.core.run.RunStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -20,7 +22,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** 送达账本持久化；Attempting 在进程重启后是结果不明，不能自动重发。 */
-class FileOutboxStore(private val file: File) : OutboxStore {
+class FileOutboxStore(private val file: File, private val runs: RunStore? = null) : OutboxStore {
+    private var damaged = false
     private val records = linkedMapOf<String, DeliveryRecord>()
 
     init {
@@ -46,8 +49,9 @@ class FileOutboxStore(private val file: File) : OutboxStore {
                 records[id] = DeliveryRecord(peer, delivery, DeliveryState.valueOf(o.getValue("state").jsonPrimitive.content))
             }
         }.onFailure {
-            Log.e("MikaOutbox", "outbox could not be read; preserving damaged file", it)
-            file.copyTo(File(file.parentFile, file.name + ".corrupt"), overwrite = true)
+            damaged = true
+            runCatching { Log.e("MikaOutbox", "outbox could not be read; preserving damaged file", it) }
+            runCatching { file.copyTo(File(file.parentFile, file.name + ".corrupt")) }
             records.clear()
         }
     }
@@ -57,10 +61,32 @@ class FileOutboxStore(private val file: File) : OutboxStore {
 
     @Synchronized override fun save(record: DeliveryRecord) = saveAll(listOf(record))
 
+    private fun prune(next: LinkedHashMap<String, DeliveryRecord>, incoming: List<DeliveryRecord>) {
+        if (next.size <= 200) return
+        val pinned = incoming.mapTo(hashSetOf()) { it.delivery.id }
+        // RunRecovery.told and ResultDelivery depend on the *whole* result batch, even for
+        // long-interrupted runs. Never evict those or split off an in-flight image.
+        runs?.all()?.forEach { run ->
+            if (run.phase != RunPhase.Ended) {
+                pinned.add("interrupted:${run.id.value}")
+                pinned.add("result:${run.id.value}")
+                run.deliveryId?.let { pinned.add(it) }
+            }
+        }
+        fun batch(id: String) = id.removePrefix("uncertain:").removePrefix("failed:").substringBefore(":image:")
+        fun settled(row: DeliveryRecord) = row.state == DeliveryState.Delivered || row.state == DeliveryState.Failed
+        next.forEach { (id, row) -> if (!settled(row)) pinned.add(batch(id)) }
+        val recent = next.values.filter { settled(it) }.map { it.delivery.id }.takeLast(200).mapTo(hashSetOf()) { batch(it) }
+        val keep = pinned.mapTo(recent) { batch(it) }
+        next.keys.removeAll { batch(it) !in keep }
+    }
+
     @Synchronized override fun saveAll(records: List<DeliveryRecord>) {
         if (records.isEmpty()) return
+        check(!damaged) { "refusing to replace damaged outbox" }
         val next = LinkedHashMap(this.records)
         records.forEach { next[it.delivery.id] = it }
+        prune(next, records)
         file.parentFile?.mkdirs()
         val json = JsonArray(next.values.map { r -> buildJsonObject {
             val d = r.delivery

@@ -13,6 +13,24 @@ import java.io.File
 class FileProfileBackendTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    @Test fun archivesCorruptDataButNotATransientKeyServiceFailure() {
+        val file = File(tmp.root, "profile.bin").apply { writeText("broken") }
+        var transient = true
+        val store = FileProfileBackend(file, object : KeyCipher {
+            override fun encrypt(plain: ByteArray) = plain
+            override fun decrypt(data: ByteArray): ByteArray {
+                if (transient) throw java.security.ProviderException()
+                throw javax.crypto.AEADBadTagException()
+            }
+        })
+        assertEquals(true, runCatching { store.read() }.isFailure)
+        assertEquals("broken", file.readText())
+        transient = false
+        assertEquals(emptyList<ProfileEntry>(), store.read())
+        assertFalse(file.exists())
+        assertEquals("broken", tmp.root.listFiles()!!.single { it.name.startsWith("profile.bin.broken-") }.readText())
+    }
+
     @Test fun encryptedRoundTripKeepsSupersededHistory() {
         val cipher = object : KeyCipher {
             override fun encrypt(plain: ByteArray) = plain.reversedArray()

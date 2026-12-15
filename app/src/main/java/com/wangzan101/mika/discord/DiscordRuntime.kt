@@ -7,6 +7,7 @@ import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.channel.ChannelConnectionState
 import com.wangzan101.mika.channel.ChannelNetworkWatch
+import com.wangzan101.mika.channel.ChannelReconnect
 import com.wangzan101.mika.channel.ChannelRuntime
 import com.wangzan101.mika.channel.channelTaskGateway
 import com.wangzan101.mika.channel.startChannelService
@@ -43,7 +44,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
-import kotlin.math.min
 
 data class DiscordPairingSession(
     val code: String,
@@ -136,6 +136,7 @@ class DiscordRuntime(
 
     private var registration: AutoCloseable? = null
     private var monitor: Job? = null
+    private var retry = ChannelReconnect()
     private val network = ChannelNetworkWatch(context) { restartMonitor() }
     private val _state = MutableStateFlow<ChannelConnectionState>(
         if (store.current() == null) ChannelConnectionState.NeedsBinding else ChannelConnectionState.Off,
@@ -162,7 +163,7 @@ class DiscordRuntime(
         network.start()
         if (monitor?.isActive != true) {
             _state.value = ChannelConnectionState.Connecting
-            monitor = scope.launch { monitorLoop() }
+            startMonitor()
         }
         return true
     }
@@ -268,12 +269,14 @@ class DiscordRuntime(
     }
 
     private suspend fun pairingSessions(token: String, onMessage: (DiscordMessage) -> Unit) {
+        val pairingRetry = ChannelReconnect()
         var resume = DiscordGateway.ResumeState()
         while (currentCoroutineContext().isActive) {
             resume = gateway.runSession(api.getGatewayUrl(token), token, resume) { event ->
+                if (event is DiscordGateway.Event.Connected) pairingRetry.connected()
                 if (event is DiscordGateway.Event.Message) onMessage(event.message)
             }
-            delay(SESSION_RESTART_MS)
+            delay(pairingRetry.nextDelay())
         }
     }
 
@@ -283,14 +286,25 @@ class DiscordRuntime(
     }
 
     @Synchronized private fun restartMonitor() {
-        if (store.current()?.enabled != true || monitor?.isActive != true) return
-        monitor?.cancel()
+        // A transient network callback must not cancel a growing backoff or a new handshake.
+        if (_state.value != ChannelConnectionState.Connected || !retry.stable() ||
+            store.current()?.enabled != true || monitor?.isActive != true) return
+        val previous = monitor
+        previous?.cancel()
         _state.value = ChannelConnectionState.Connecting
-        monitor = scope.launch { monitorLoop() }
+        startMonitor(previous)
     }
 
-    private suspend fun monitorLoop() {
-        var backoffMs = 1_000L
+    private fun startMonitor(previous: Job? = null) {
+        val backoff = ChannelReconnect()
+        retry = backoff
+        monitor = scope.launch {
+            previous?.join()
+            monitorLoop(backoff)
+        }
+    }
+
+    private suspend fun monitorLoop(backoff: ChannelReconnect) {
         var resume = DiscordGateway.ResumeState()
         while (currentCoroutineContext().isActive) {
             val account = store.current()?.takeIf { it.enabled } ?: return
@@ -298,8 +312,8 @@ class DiscordRuntime(
                 resume = gateway.runSession(api.getGatewayUrl(account.botToken), account.botToken, resume) { event ->
                     when (event) {
                         is DiscordGateway.Event.Connected -> {
+                            backoff.connected()
                             _state.value = ChannelConnectionState.Connected
-                            backoffMs = 1_000L
                             channel.replayPending()
                             launchReviewCheck(account)
                         }
@@ -312,9 +326,7 @@ class DiscordRuntime(
                         }
                     }
                 }
-                // 服务端要求重连、会话结束:带着续接信息马上重连
                 _state.value = ChannelConnectionState.Connecting
-                delay(SESSION_RESTART_MS)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DiscordAuthException) {
@@ -327,14 +339,12 @@ class DiscordRuntime(
             } catch (e: Exception) {
                 Log.w(TAG, "Discord gateway failed", e)
                 _state.value = ChannelConnectionState.Failed(e.message ?: e::class.simpleName.orEmpty())
-                delay(backoffMs)
-                backoffMs = min(backoffMs * 2, 60_000L)
             }
+            delay(backoff.nextDelay())
         }
     }
 
     companion object {
         private const val TAG = "MikaDiscord"
-        private const val SESSION_RESTART_MS = 1_000L
     }
 }

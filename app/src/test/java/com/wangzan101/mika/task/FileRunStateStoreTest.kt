@@ -11,6 +11,30 @@ import org.junit.Test
 import java.nio.file.Files
 
 class FileRunStateStoreTest {
+    @Test fun compactionEvictsOnlyDisposableCompletionsAndNeverReplacesDamage() {
+        val dir = Files.createTempDirectory("mika-run-retention").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file, java.util.concurrent.Executor { it.run() })
+            val live = StoredRun(RunId("live"), "thread", "input", RunPhase.Interrupted)
+            val pinned = live.copy(id = RunId("pin"), phase = RunPhase.Ended, triggerWindowKey = "key")
+            store.save(live)
+            store.save(pinned)
+            repeat(233) { store.save(live.copy(id = RunId("done-$it"), phase = RunPhase.Ended)) }
+            val loaded = FileRunStateStore(file)
+            assertEquals(store.all(), loaded.all())
+            assertEquals(202, loaded.all().size)
+            assertEquals(live, loaded.get(live.id))
+            assertEquals(pinned, loaded.get(pinned.id))
+            assertEquals(null, loaded.get(RunId("done-0")))
+            file.writeText("bad")
+            val damaged = FileRunStateStore(file)
+            assertTrue(runCatching { damaged.save(live) }.isFailure)
+            assertEquals("bad", file.readText())
+            assertEquals("bad", dir.resolve("runs.json.corrupt").readText())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun incrementalSaveAndRecoveryIgnoreOnlyTheUnterminatedTail() {
         val dir = Files.createTempDirectory("mika-run-incremental").toFile()
         try {

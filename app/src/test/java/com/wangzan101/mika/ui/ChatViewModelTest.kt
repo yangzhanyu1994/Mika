@@ -400,7 +400,8 @@ class ChatViewModelTest {
         runCurrent()
         vm.openConversation("a")
         vm.importDeviceAttachments("a", listOf("/file")) { _, _ ->
-            gate.await()
+            // Simulate a physical copy which cannot be interrupted until the OS releases the file.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { gate.await() }
             com.wangzan101.mika.core.cap.devicefiles.DeviceFileImport("/workspace/inbox/file", 1)
         }
         runCurrent()
@@ -410,6 +411,37 @@ class ChatViewModelTest {
         gate.complete(Unit)
         runCurrent()
         assertTrue(deleted)
+        assertTrue(vm.draftConversations.value.none { it.id == "a" })
+    }
+
+    @Test fun deletingConversationWaitsForCancelledAttachmentSendCleanup() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val vm = ChatViewModel(backgroundScope, state, stage, actions, ConversationStore(tmp.newFolder()),
+            sandboxReady = MutableStateFlow(true),
+            importAttachments = { _, _ ->
+                events += "copy"
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    events += "cancel"
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+                    events += "cleanup"
+                }
+            },
+            removeConversation = { events += "delete" })
+        runCurrent()
+        vm.openConversation("a")
+        assertTrue(vm.toggleAttachment(PendingAttachment("content://m/file", "item.jpg", 1L)))
+        assertTrue(vm.send("test", ok))
+        runCurrent()
+        vm.deleteConversation("a")
+        runCurrent()
+        assertEquals(listOf("copy", "cancel"), events)
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("copy", "cancel", "cleanup", "delete"), events)
+        assertTrue(calls.none { it.startsWith("start:") || it.startsWith("queue:") })
         assertTrue(vm.draftConversations.value.none { it.id == "a" })
     }
 

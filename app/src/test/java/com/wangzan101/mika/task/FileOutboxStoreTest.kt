@@ -14,6 +14,27 @@ import java.io.IOException
 import java.nio.file.Files
 
 class FileOutboxStoreTest {
+    @Test fun retentionPinsRecoveryNoticesAndInFlightRowsAcrossReopen() {
+        val dir = Files.createTempDirectory("mika-outbox-retention").toFile()
+        try {
+            val file = dir.resolve("outbox.json")
+            val runs = com.wangzan101.mika.core.run.MemoryRunStore()
+            runs.save(com.wangzan101.mika.core.run.StoredRun(com.wangzan101.mika.core.run.RunId("old"),
+                "thread", "goal", com.wangzan101.mika.core.run.RunPhase.Interrupted))
+            val store = FileOutboxStore(file, runs)
+            val peer = ChannelPeer("wechat", "owner", "thread")
+            fun row(id: String) = DeliveryRecord(peer, Delivery.Notice(id, "thread", "notice"), DeliveryState.Delivered)
+            store.saveAll(listOf(row("interrupted:old"), row("pending").copy(state = DeliveryState.Pending),
+                row("unknown").copy(state = DeliveryState.Attempting), row("stale")))
+            store.saveAll(List(200) { row("recent-$it") })
+            val loaded = FileOutboxStore(file, runs)
+            assertEquals(null, loaded.get("stale"))
+            assertEquals(DeliveryState.Pending, loaded.get("pending")?.state)
+            assertEquals(DeliveryState.Attempting, loaded.get("unknown")?.state)
+            assertEquals(row("interrupted:old"), loaded.get("interrupted:old"))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun failedBatchWriteKeepsTheDiskAndMemoryAtThePreviousCommittedState() = runTest {
         val dir = Files.createTempDirectory("mika-outbox-failure").toFile()
         try {

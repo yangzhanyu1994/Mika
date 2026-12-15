@@ -7,6 +7,7 @@ import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
 import com.wangzan101.mika.channel.ChannelConnectionState
 import com.wangzan101.mika.channel.ChannelNetworkWatch
+import com.wangzan101.mika.channel.ChannelReconnect
 import com.wangzan101.mika.channel.ChannelRuntime
 import com.wangzan101.mika.channel.channelTaskGateway
 import com.wangzan101.mika.channel.startChannelService
@@ -46,7 +47,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
-import kotlin.math.min
 
 data class SlackPairingSession(
     val code: String,
@@ -137,6 +137,7 @@ class SlackRuntime(
 
     private var registration: AutoCloseable? = null
     private var monitor: Job? = null
+    private var retry = ChannelReconnect()
     private val network = ChannelNetworkWatch(context) { restartMonitor() }
     private val _state = MutableStateFlow<ChannelConnectionState>(
         if (store.current() == null) ChannelConnectionState.NeedsBinding else ChannelConnectionState.Off,
@@ -163,7 +164,7 @@ class SlackRuntime(
         network.start()
         if (monitor?.isActive != true) {
             _state.value = ChannelConnectionState.Connecting
-            monitor = scope.launch { monitorLoop() }
+            startMonitor()
         }
         return true
     }
@@ -272,11 +273,13 @@ class SlackRuntime(
     }
 
     private suspend fun pairingSessions(appToken: String, onMessage: (SlackMessage) -> Unit) {
+        val pairingRetry = ChannelReconnect()
         while (currentCoroutineContext().isActive) {
             socket.runSession(api.openSocketConnection(appToken)) { event ->
+                if (event is SlackSocket.Event.Connected) pairingRetry.connected()
                 if (event is SlackSocket.Event.Message) onMessage(event.message)
             }
-            delay(SESSION_RESTART_MS)
+            delay(pairingRetry.nextDelay())
         }
     }
 
@@ -286,14 +289,25 @@ class SlackRuntime(
     }
 
     @Synchronized private fun restartMonitor() {
-        if (store.current()?.enabled != true || monitor?.isActive != true) return
-        monitor?.cancel()
+        // A transient network callback must not cancel a growing backoff or a new handshake.
+        if (_state.value != ChannelConnectionState.Connected || !retry.stable() ||
+            store.current()?.enabled != true || monitor?.isActive != true) return
+        val previous = monitor
+        previous?.cancel()
         _state.value = ChannelConnectionState.Connecting
-        monitor = scope.launch { monitorLoop() }
+        startMonitor(previous)
     }
 
-    private suspend fun monitorLoop() {
-        var backoffMs = 1_000L
+    private fun startMonitor(previous: Job? = null) {
+        val backoff = ChannelReconnect()
+        retry = backoff
+        monitor = scope.launch {
+            previous?.join()
+            monitorLoop(backoff)
+        }
+    }
+
+    private suspend fun monitorLoop(backoff: ChannelReconnect) {
         while (currentCoroutineContext().isActive) {
             val account = store.current()?.takeIf { it.enabled } ?: return
             try {
@@ -310,8 +324,8 @@ class SlackRuntime(
                         socket.runSession(api.openSocketConnection(account.appToken)) { event ->
                             when (event) {
                                 is SlackSocket.Event.Connected -> {
+                                    backoff.connected()
                                     _state.value = ChannelConnectionState.Connected
-                                    backoffMs = 1_000L
                                     launchReviewCheck(account)
                                 }
                                 is SlackSocket.Event.Message -> {
@@ -328,9 +342,7 @@ class SlackRuntime(
                         inbox.cancel()
                     }
                 }
-                // Slack 下发 disconnect(刷新连接)或正常关闭:马上重连
                 _state.value = ChannelConnectionState.Connecting
-                delay(SESSION_RESTART_MS)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SlackAuthException) {
@@ -345,15 +357,13 @@ class SlackRuntime(
                 _state.value = ChannelConnectionState.Failed(
                     if (e is SlackSocketDisabledException) SOCKET_DISABLED else e.message ?: e::class.simpleName.orEmpty(),
                 )
-                delay(backoffMs)
-                backoffMs = min(backoffMs * 2, 60_000L)
             }
+            delay(backoff.nextDelay())
         }
     }
 
     companion object {
         private const val TAG = "MikaSlack"
-        private const val SESSION_RESTART_MS = 1_000L
         /** [ChannelConnectionState.Failed] 的说明:应用里 Socket Mode 被关了,设置页提示用户去打开;打开后退避重试会自己连上。 */
         const val SOCKET_DISABLED = "socket_mode_disabled"
     }

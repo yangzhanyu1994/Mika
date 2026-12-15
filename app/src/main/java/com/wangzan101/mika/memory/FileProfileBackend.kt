@@ -13,8 +13,21 @@ import java.nio.file.StandardCopyOption
 class FileProfileBackend(private val file: File, private val cipher: KeyCipher) : ProfileBackend {
     private val codec = ListSerializer(ProfileEntry.serializer())
 
-    @Synchronized override fun read(): List<ProfileEntry> =
-        if (!file.exists()) emptyList() else Json.decodeFromString(codec, cipher.decrypt(file.readBytes()).toString(Charsets.UTF_8))
+    @Synchronized override fun read(): List<ProfileEntry> {
+        if (!file.exists()) return emptyList()
+        val bytes = file.readBytes()
+        return try {
+            Json.decodeFromString(codec, cipher.decrypt(bytes).toString(Charsets.UTF_8))
+        } catch (e: Exception) {
+            // Only archive positive evidence of invalid ciphertext / invalid JSON. Never discard
+            // valid data when the key service or storage is temporarily unavailable.
+            if (e !is javax.crypto.BadPaddingException && e !is javax.crypto.IllegalBlockSizeException &&
+                e !is IllegalArgumentException) throw e
+            val backup = File(file.parentFile, "${file.name}.broken-${System.currentTimeMillis()}")
+            Files.move(file.toPath(), backup.toPath())
+            emptyList()
+        }
+    }
 
     @Synchronized override fun write(entries: List<ProfileEntry>) {
         file.parentFile.mkdirs()

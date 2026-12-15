@@ -186,7 +186,9 @@ class CapsuleController(
     private var shownTurns = CapsuleThreads.PAGE
     private var threadMark: Any? = null
     private var threadJob: Job? = null
-    private val placesOf = HashMap<String, List<String>>()
+    private val placesOf = object : LinkedHashMap<String, List<String>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>) = size > 32
+    }
     private val runStore by lazy { RunStore(context) }
 
     /** 卡片看得见的最高高度(像素,按屏幕和输入法定);0 是还没摆过。[cardFraction] 是卡片上边的比例,记在 [FeatureFlags]。 */
@@ -373,6 +375,7 @@ class CapsuleController(
         last = s
         val service = s.service
         if (windowOn != null && windowOn !== service) {
+            releaseWindowMotion()
             talk.abort()
             window = null
             cardWindow = null
@@ -470,10 +473,11 @@ class CapsuleController(
         refresh()
     }
 
-    private fun hide() {
+    private fun releaseWindowMotion() {
         arc.release()
         resetTaps()
         snap?.cancel()
+        snap = null
         fadeJob?.cancel()
         look = null
         imeJob?.cancel()
@@ -481,6 +485,10 @@ class CapsuleController(
         imeTop = null
         cardImeTop = null
         dragging = false
+    }
+
+    private fun hide() {
+        releaseWindowMotion()
         talk.abort()
         talkIdle = null
         noteJob?.cancel()
@@ -643,31 +651,48 @@ class CapsuleController(
      */
     private fun previewScreen() {
         val v = view ?: return
-        if (capturing) return
-        scope.launch {
-            if (v.kind == CapsuleKind.Idle || v.kind == CapsuleKind.Notice) idle = loadIdle()
+        launchCapture {
+            val owner = window
+            if (v.kind == CapsuleKind.Idle || v.kind == CapsuleKind.Notice) {
+                val currentIdle = loadIdle()
+                if (owner !== window) return@launchCapture
+                idle = currentIdle
+            }
             val target = CapsuleCards.of(model.cardRuns(), follow, idle)
             val kind = target?.let(CapsuleCards::input)?.kind
             if (target == null || kind == null) {
                 expand()
-                return@launch
+                return@launchCapture
             }
             CapsuleCards.conversationOf(target)?.let { follow = it }
             open()
             refresh()
-            val shot = captureScreen() ?: return@launch
-            val thumb = withContext(Dispatchers.Default) { shot.jpeg?.let(::screenThumbnail) }
-            if (expanded) inputUi = inputUi.copy(screen = PendingScreen(shot, thumb))
+            attachCapture()
         }
     }
 
     /** 卡片里的截屏按钮:截下来挂在输入框上面,补不补一句都行。 */
-    private fun captureForCard() {
+    private fun captureForCard() = launchCapture { attachCapture() }
+
+    private fun launchCapture(block: suspend () -> Unit) {
         if (capturing) return
+        capturing = true
         scope.launch {
-            val shot = captureScreen() ?: return@launch
-            val thumb = withContext(Dispatchers.Default) { shot.jpeg?.let(::screenThumbnail) }
-            if (expanded) inputUi = inputUi.copy(screen = PendingScreen(shot, thumb))
+            try {
+                block()
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
+    private suspend fun attachCapture() {
+        val owner = window ?: return
+        val target = card?.let(CapsuleCards::conversationOf)
+        val shot = captureScreen() ?: return
+        val thumb = withContext(Dispatchers.Default) { shot.jpeg?.let(::screenThumbnail) }
+        if (expanded && owner === window && target == card?.let(CapsuleCards::conversationOf)) {
+            inputUi = inputUi.copy(screen = PendingScreen(shot, thumb))
         }
     }
 
@@ -680,39 +705,35 @@ class CapsuleController(
         val service = windowOn ?: return null
         val w = window ?: return null
         val c = cardWindow ?: return null
-        capturing = true
-        try {
-            if (inputUi.open) {
-                closeInput()
-                withTimeoutOrNull(IME_GONE_MS) { while (imeTop != null) delay(IME_POLL_MS) }
-            }
-            // 空着的那个窗口(展开时一颗那个、收起时卡片那个)不画东西,不用等它
-            suspend fun <T> OverlayWindow.hidden(block: suspend () -> T): T = if (height > 0) hiddenWhile(block) else block()
-            val store = (context.applicationContext as MikaApp).appAccess
-            val sources = MainScreenCapture.sourcePackages(service) ?: return null
-            if (context.packageName in sources || !store.current().available) return null
-            for (pkg in sources) {
-                if (!store.current().canShare(pkg) && !com.wangzan101.mika.cap.phone.a11y.requestScreenShare(service, store, pkg, appLabel(pkg))) return null
-            }
-            val capture = w.hidden { c.hidden {
-                if (MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) null
-                else MainScreenCapture.shoot(service)
-            } } ?: return null
-            val (shot, read) = capture
-            if (MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) {
-                (shot as? ScreenAccessibility.MainShot.Ok)?.bitmap?.recycle()
-                return null
-            }
-            flash++
-            wake()
-            val area = service.overlays().area()
-            val r = MainScreenCapture.build(service, shot, read, area.insetTop, area.insetBottom) { ConfirmationNotifier.appLabel(context, it) }
-            if (sources.any { !store.current().canShare(it) } || MainScreenCapture.sourcePackages(service) != sources) return null
-            val captured = (r as? MainScreenCapture.Result.Captured)?.shot ?: return null
-            return CapturedScreen(captured.jpeg, captured.screen, sources)
-        } finally {
-            capturing = false
+        if (inputUi.open) {
+            closeInput()
+            withTimeoutOrNull(IME_GONE_MS) { while (imeTop != null) delay(IME_POLL_MS) }
         }
+        // 空着的那个窗口(展开时一颗那个、收起时卡片那个)不画东西,不用等它
+        suspend fun <T> OverlayWindow.hidden(block: suspend () -> T): T = if (height > 0) hiddenWhile(block) else block()
+        val store = (context.applicationContext as MikaApp).appAccess
+        val sources = MainScreenCapture.sourcePackages(service) ?: return null
+        if (context.packageName in sources || !store.current().available) return null
+        for (pkg in sources) {
+            if (!store.current().canShare(pkg) && !com.wangzan101.mika.cap.phone.a11y.requestScreenShare(service, store, pkg, appLabel(pkg))) return null
+        }
+        if (window !== w || cardWindow !== c || windowOn !== service) return null
+        val capture = w.hidden { c.hidden {
+            if (MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) null
+            else MainScreenCapture.shoot(service)
+        } } ?: return null
+        val (shot, read) = capture
+        if (window !== w || windowOn !== service || MainScreenCapture.sourcePackages(service) != sources || sources.any { !store.current().canShare(it) }) {
+            (shot as? ScreenAccessibility.MainShot.Ok)?.bitmap?.recycle()
+            return null
+        }
+        flash++
+        wake()
+        val area = service.overlays().area()
+        val r = MainScreenCapture.build(service, shot, read, area.insetTop, area.insetBottom) { ConfirmationNotifier.appLabel(context, it) }
+        if (sources.any { !store.current().canShare(it) } || MainScreenCapture.sourcePackages(service) != sources) return null
+        val captured = (r as? MainScreenCapture.Result.Captured)?.shot ?: return null
+        return CapturedScreen(captured.jpeg, captured.screen, sources)
     }
 
     /**
@@ -806,10 +827,11 @@ class CapsuleController(
                 turns to turns.takeLast(n).mapNotNull { it.runId }.filter { it !in known }.associateWith(::placesIn)
             }
             val title = withContext(Dispatchers.IO) { ConversationStore.shared(context).title(id) }
-            placesOf += found
             if (threadOf != id) return@launch
+            known.putAll(found)
+            turns.takeLast(n).forEach { turn -> turn.runId?.let { key -> known[key]?.let { placesOf[key] = it } } }
             pastTitle = title
-            past = turns.map { PastTurn(it, it.runId?.let(placesOf::get).orEmpty()) }
+            past = turns.map { PastTurn(it, it.runId?.let(known::get).orEmpty()) }
             rebuildThread()
         }
     }
@@ -1069,16 +1091,21 @@ class CapsuleController(
             place()
             return
         }
-        snap = ValueAnimator.ofInt(fromX, toX).setDuration(SNAP_MS).apply {
+        val completion = SnapCompletion()
+        val animator = ValueAnimator.ofInt(fromX, toX).setDuration(SNAP_MS).apply {
             addUpdateListener { w.place(OverlayPlacement(Gravity.TOP or Gravity.LEFT, it.animatedValue as Int, y)) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) = completion.cancel()
+
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (snap !== animation) return
                     snap = null
-                    place()
+                    completion.end { if (window === w) place() }
                 }
             })
-            start()
         }
+        snap = animator
+        animator.start()
     }
 
     /** 读屏时代替拖动:换到另一边。 */
