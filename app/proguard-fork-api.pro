@@ -51,7 +51,9 @@
 # 独立测试 APK的 Kotlin、协程、Compose 测试库复用应用提供的运行时类。
 # 保留其公共 ABI；不对整个应用或 Compose Material/Foundation 禁用裁剪。
 -keep,allowoptimization class kotlin.** { public *; protected *; }
--keep,allowoptimization class kotlinx.coroutines.** { public *; protected *; }
+# The separate test APK subclasses CoroutineScope/JobSupport internals. R8 cannot
+# see those subclasses, so shared methods must not be finalized or rewritten.
+-keep class kotlinx.coroutines.** { public *; protected *; }
 -keep,allowoptimization class androidx.compose.runtime.** { public *; protected *; }
 -keep,allowoptimization class androidx.compose.ui.** { public *; protected *; }
 -keep,allowoptimization class androidx.activity.ComponentActivity { public *; protected *; }
