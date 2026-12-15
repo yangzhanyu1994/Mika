@@ -906,26 +906,28 @@ class TaskRun(
                 fun stillUsed(pkg: String, user: Int?): () -> Boolean = {
                     runCatching { if (user == null) shell.displayOfPackage(pkg) else shell.displayOfPackageInUser(pkg, user) }.getOrDefault(-1) >= 0
                 }
-                val screen = AndroidScreen(
-                    a11y, shell, agentDisplay, { recovery.markClipHeld(it) },
-                    clipLock = service.clipLock, checkOtherTasks = true,
-                    reserve = { pkg -> service.reservePackage(pkg, key, stillUsed(pkg, null)) },
-                    reserveCopy = { pkg, user -> service.reservePackage(claimKey(pkg, user), key, stillUsed(pkg, user)) },
-                    appFree = { pkg, user -> service.packageFree(claimKey(pkg, user), key, stillUsed(pkg, user)) },
-                    // 模型要了等:等的时候界面写「等另一个任务用完某 App」(仍是在干活,不算要你处理),等完放回原来那句
-                    awaitApp = { pkg, user, timeoutMs, free ->
-                        waitingForApp(ConfirmationNotifier.appLabel(service, pkg)) { service.awaitPackage(claimKey(pkg, user), key, timeoutMs, free) }
-                    },
-                    clipSaved = { original, ours -> recovery.saveClip(original, ours) },
-                    handedOver = { handoverRef?.handedOver == true },
-                    // 打字一段一段出来;App 知识说限制浏览快慢的 App 打得更慢
-                    typing = { pkg -> pace.typing(PlacePace.of(pkg?.let(skills::appPace))) },
-                    // 启动前就静上,开头几秒也没声;启动被拒就还原
-                    beforeOpen = muter::beforeOpen,
-                    notOpened = muter::notOpened,
-                    appAccess = appAccess,
-                    shareAudioFile = { path -> shareWorkspaceAudio(path) },
-                )
+                val screen = resources.acquire(kotlin.coroutines.EmptyCoroutineContext, AndroidScreen::close) {
+                    AndroidScreen(
+                        a11y, shell, agentDisplay, { recovery.markClipHeld(it) },
+                        clipLock = service.clipLock, checkOtherTasks = true,
+                        reserve = { pkg -> service.reservePackage(pkg, key, stillUsed(pkg, null)) },
+                        reserveCopy = { pkg, user -> service.reservePackage(claimKey(pkg, user), key, stillUsed(pkg, user)) },
+                        appFree = { pkg, user -> service.packageFree(claimKey(pkg, user), key, stillUsed(pkg, user)) },
+                        // 模型要了等:等的时候界面写「等另一个任务用完某 App」(仍是在干活,不算要你处理),等完放回原来那句
+                        awaitApp = { pkg, user, timeoutMs, free ->
+                            waitingForApp(ConfirmationNotifier.appLabel(service, pkg)) { service.awaitPackage(claimKey(pkg, user), key, timeoutMs, free) }
+                        },
+                        clipSaved = { original, ours -> recovery.saveClip(original, ours) },
+                        handedOver = { handoverRef?.handedOver == true },
+                        // 打字一段一段出来;App 知识说限制浏览快慢的 App 打得更慢
+                        typing = { pkg -> pace.typing(PlacePace.of(pkg?.let(skills::appPace))) },
+                        // 启动前就静上,开头几秒也没声;启动被拒就还原
+                        beforeOpen = muter::beforeOpen,
+                        notOpened = muter::notOpened,
+                        appAccess = appAccess,
+                        shareAudioFile = { path -> shareWorkspaceAudio(path) },
+                    )
+                }
                 val side0 = PhoneSide(shell, a11y, screen, agentDisplay, muter)
                 phone = side0
                 watchTarget(side0, states)

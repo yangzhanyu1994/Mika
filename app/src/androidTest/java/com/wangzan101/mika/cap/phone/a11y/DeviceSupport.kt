@@ -51,7 +51,9 @@ object DeviceSupport {
     }
 
     class Agent(val display: AgentDisplay, val screen: AndroidScreen) {
-        fun release() = display.release()
+        fun release() {
+            try { screen.close() } finally { display.release() }
+        }
     }
 
     fun newAgent(): Agent {
