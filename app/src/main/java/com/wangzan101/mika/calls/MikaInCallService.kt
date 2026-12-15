@@ -9,6 +9,11 @@ import android.util.Log
 import com.wangzan101.mika.BuildConfig
 import com.wangzan101.mika.MikaApp
 
+/** setMuted is global: ringing alone must not strand our mute, but never unmute another active call. */
+internal fun canReleaseTelecomMute(attached: Boolean, state: Int, otherStates: List<Int>): Boolean =
+    attached && (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) &&
+        otherStates.all { it == Call.STATE_RINGING || it == Call.STATE_DISCONNECTED }
+
 /** Non-UI companion service; the user's dialer owns the native call screens and ring tone. */
 class MikaInCallService : InCallService() {
     private val runtime get() = (application as MikaApp).calls
@@ -26,12 +31,19 @@ class MikaInCallService : InCallService() {
         calls.filter { it.state != Call.STATE_DISCONNECTED }.singleOrNull() === call
 
     @Suppress("DEPRECATION")
-    internal fun requestMute(call: Call, muted: Boolean): Boolean =
-        (call.state == Call.STATE_ACTIVE || (!muted && call.state == Call.STATE_HOLDING)) &&
-            tracks(call) && runCatching {
-                debugMute("request", muted)
-                setMuted(muted)
-            }.isSuccess
+    internal fun canReleaseMute(call: Call): Boolean = canReleaseTelecomMute(
+        call in attached && calls.any { it === call }, call.state, calls.filterNot { it === call }.map { it.state },
+    )
+
+    @Suppress("DEPRECATION")
+    internal fun requestMute(call: Call, muted: Boolean): Boolean {
+        val allowed = if (muted) call.state == Call.STATE_ACTIVE && tracks(call) else canReleaseMute(call)
+        if (!allowed) return false
+        return runCatching {
+            debugMute("request", muted)
+            setMuted(muted)
+        }.isSuccess
+    }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onCallAudioStateChanged(audioState: CallAudioState) {

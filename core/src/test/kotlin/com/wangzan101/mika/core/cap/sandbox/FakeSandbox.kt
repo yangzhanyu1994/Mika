@@ -67,7 +67,12 @@ class FakeSandbox(var status: SandboxStatus = SandboxStatus.Ready(network = fals
         else -> skillsDir to normalized.removePrefix(SandboxPaths.SKILLS).trimStart('/')
     }
 
-    override suspend fun share(file: File, name: String): String { shared += file to name; return "Download/Mika/$name" }
+    override suspend fun share(workspace: String, rel: String, name: String): String {
+        val root = workspaceDir(workspace)
+        files.openRead(root, rel).use { ShareRules.checkSize(it.size) }
+        shared += File(root, rel) to name
+        return "Download/Mika/$name"
+    }
     override fun freeBytes() = free
     override fun workspaceBytes(workspace: String) = used
 

@@ -48,6 +48,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -341,6 +344,7 @@ data class ChatUi(
     val pendingSharedDraft: SharedDraft? = null,
     /** 输入框上方要随下一句话发出去的引用(长按消息选「引用」);没有为 null。随会话草稿保留。 */
     val quote: QuoteMessage.Quote? = null,
+    internal val liveIndex: Int = -1,
 ) {
     /** 任务此刻正在后台的虚拟屏上操作(输入框上方那行提示):开过屏、在干活,不在等你或等解锁。 */
     val operatingPhone: Boolean
@@ -380,6 +384,7 @@ private fun ChatUi.rebuildForConversation(
 ) = copy(
     conversationId = conversationId,
     exchanges = exchanges,
+    liveIndex = -1,
     blocked = null,
     pip = PipUi(),
     composer = ComposerMode.Idle,
@@ -561,7 +566,24 @@ class ChatViewModel(
     private val libraryCopies = mutableMapOf<String, () -> Unit>()
     private val librarySources = mutableMapOf<String, LibraryFileHandle>()
     private val libraryImports = mutableMapOf<String, Int>()
-    private val deviceImports = mutableMapOf<String, kotlinx.coroutines.Job>()
+    // Like the draft maps, this belongs to the UI scope. Register before the first suspension,
+    // including when Main.immediate runs an entire import synchronously. Never replace a job
+    // while its staging cleanup may still be using the workspace.
+    private val workspaceImports = mutableMapOf<String, Job>()
+
+    private fun importInFlight(id: String) = id in workspaceImports || id in deleting || id in _deleted.value
+
+    private fun launchImport(id: String, block: suspend () -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val owner = checkNotNull(coroutineContext[Job])
+            workspaceImports[id] = owner
+            try {
+                block()
+            } finally {
+                if (workspaceImports[id] === owner) workspaceImports.remove(id)
+            }
+        }
+    }
 
     /** 只回收本进程登记的副本；导入中或任何草稿引用中的 URI 继续保留。 */
     private fun releaseUnusedLibraryCopies() {
@@ -690,7 +712,7 @@ class ChatViewModel(
     private fun parkLive() {
         val ui = _ui.value
         val id = ui.conversationId ?: return
-        val live = ui.exchanges.getOrNull(liveIndex) ?: return
+        val live = ui.exchanges.getOrNull(ui.liveIndex) ?: return
         if (!live.status.active() || (id !in activeConversations.value && pendingStart?.isActive != true)) return
         parked[id] = Parked(live, screenSeen, pipClosed)
         parkedJobs.remove(id)?.cancel()
@@ -727,7 +749,7 @@ class ChatViewModel(
     }
 
     /** 正在跟踪的任务在 exchanges 里的位置;-1 表示没有。 */
-    private var liveIndex = -1
+    private val liveIndex get() = _ui.value.liveIndex
     private var lingerJob: Job? = null
     /** 排在服务收尾后面、还没交给服务的开始;在这期间点停止就直接作废它。 */
     private var pendingStart: Job? = null
@@ -806,9 +828,9 @@ class ChatViewModel(
         if (liveIndex < 0) return
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) {
-                val ex = exchanges[liveIndex].copy(activities = list)
-                exchanges[liveIndex] = ex.copy(
+            if (ui.liveIndex in exchanges.indices) {
+                val ex = exchanges[ui.liveIndex].copy(activities = list)
+                exchanges[ui.liveIndex] = ex.copy(
                     steps = rows(ex, toolLabels::label, appLabel),
                     stepActions = actionsOf(list, appLabel, toolLabels::label),
                 )
@@ -829,7 +851,7 @@ class ChatViewModel(
             ui.copy(exchanges = ui.exchanges.mapIndexed { i, ex ->
                 val updated = if (ex.steers.none { it.id in byId }) ex
                     else ex.copy(steers = ex.steers.map { n -> byId[n.id]?.let { n.copy(state = it.state, interrupted = it.interrupted ?: n.interrupted, finished = it.finished ?: n.finished) } ?: n })
-                if (i == liveIndex && added.isNotEmpty() && ex.status.active()) updated.copy(steers = updated.steers + added) else updated
+                if (i == ui.liveIndex && added.isNotEmpty() && ex.status.active()) updated.copy(steers = updated.steers + added) else updated
             })
         }
     }
@@ -938,7 +960,7 @@ class ChatViewModel(
         if (liveIndex < 0) return
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(audios = audios)
+            if (ui.liveIndex in exchanges.indices) exchanges[ui.liveIndex] = exchanges[ui.liveIndex].copy(audios = audios)
             ui.copy(exchanges = exchanges)
         }
     }
@@ -947,7 +969,7 @@ class ChatViewModel(
         if (liveIndex < 0) return
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(miniapps = miniapps)
+            if (ui.liveIndex in exchanges.indices) exchanges[ui.liveIndex] = exchanges[ui.liveIndex].copy(miniapps = miniapps)
             ui.copy(exchanges = exchanges)
         }
     }
@@ -956,7 +978,7 @@ class ChatViewModel(
         if (liveIndex < 0) return
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(files = files)
+            if (ui.liveIndex in exchanges.indices) exchanges[ui.liveIndex] = exchanges[ui.liveIndex].copy(files = files)
             ui.copy(exchanges = exchanges)
         }
     }
@@ -984,7 +1006,7 @@ class ChatViewModel(
     /** Copy selected device files into the conversation that opened the browser. */
     internal fun importDeviceAttachments(conversationId: String, paths: List<String>,
         copy: suspend (String, String) -> com.wangzan101.mika.core.cap.devicefiles.DeviceFileImport) {
-        if (_ui.value.conversationId != conversationId || !canAttach(_ui.value) || paths.isEmpty()) return
+        if (_ui.value.conversationId != conversationId || !canAttach(_ui.value) || paths.isEmpty() || importInFlight(conversationId)) return
         val slots = (AttachTray.LIMIT - _ui.value.attachments.size).coerceAtLeast(0)
         val selected = paths.distinct().take(slots)
         val dropped = (paths.distinct().size - selected.size).coerceAtLeast(0)
@@ -993,13 +1015,14 @@ class ChatViewModel(
             return
         }
         updateDraft(conversationId) { it.copy(importing = true, rejected = emptyList(), overLimit = dropped) }
-        val job = scope.launch {
+        launchImport(conversationId) {
             val added = mutableListOf<PendingAttachment>()
             val failures = mutableListOf<String>()
             try {
                 for (path in selected) {
                     if (conversationId in _deleted.value || conversationId in deleting) break
                     try {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         val result = copy(path, conversationId)
                         added += PendingAttachment("workspace:$conversationId:${result.path}", result.path.substringAfterLast('/'), result.size,
                             workspaceConversationId = conversationId, workspacePath = result.path)
@@ -1014,8 +1037,6 @@ class ChatViewModel(
                 }
             }
         }
-        deviceImports[conversationId] = job
-        job.invokeOnCompletion { deviceImports.remove(conversationId, job) }
     }
 
     /** 为当前新会话分配草稿编号；调用方在主线程调用。 */
@@ -1163,7 +1184,7 @@ class ChatViewModel(
         if (liveIndex < 0 || screenSeen) return
         screenSeen = true
         _ui.update { ui ->
-            val live = ui.exchanges.getOrNull(liveIndex)
+            val live = ui.exchanges.getOrNull(ui.liveIndex)
             if (live != null && live.status.active()) ui.copy(pip = gated(ui.pip.copy(visible = true))) else ui
         }
     }
@@ -1256,6 +1277,7 @@ class ChatViewModel(
             return false
         }
         val id = draftConversation()
+        if (importInFlight(id)) return false
         val submitted = _ui.value.draft()
         val serialBefore = sharedDraftSerial
         val importingImage = submitted.sharedDraft?.image?.fileName
@@ -1263,7 +1285,7 @@ class ChatViewModel(
         val importedUris = items.map { it.uri }.distinct()
         importedUris.forEach { uri -> libraryImports[uri] = (libraryImports[uri] ?: 0) + 1 }
         _ui.update { it.copy(importing = true, rejectedAttachments = emptyList(), overLimit = 0) }
-        scope.launch {
+        launchImport(id) {
             val staged = mutableListOf<ImportResult>()
             var rejected = emptyList<String>()
             var accepted = false
@@ -1305,10 +1327,11 @@ class ChatViewModel(
                     ImportResult(emptyList(), items.map { it.name })
                 }
                 rejected = r.rejected
-                if (rejected.isNotEmpty()) return@launch
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (rejected.isNotEmpty()) return@launchImport
                 val goal = withAttachments(text, r.added)
                 val now = _ui.value
-                if (goal.isEmpty() || now.conversationId != id || id in _deleted.value) return@launch
+                if (goal.isEmpty() || now.conversationId != id || id in _deleted.value || id in deleting) return@launchImport
                 val currentAttachments = now.attachments
                 val draftReplaced = sharedDraftSerial != serialBefore
                 val keepNewerAttachments = draftReplaced || currentAttachments != submitted.attachments
@@ -1370,10 +1393,10 @@ class ChatViewModel(
         screenSeen = false
         pipClosed = false
         _ui.update {
-            liveIndex = it.exchanges.size
             val nextAttachments = if (clearDraftAttachments) emptyList() else it.attachments
             it.copy(
                 conversationId = id,
+                liveIndex = it.exchanges.size,
                 exchanges = it.exchanges + Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, startedAt = clock()),
                 blocked = null,
                 attachments = nextAttachments,
@@ -1389,7 +1412,8 @@ class ChatViewModel(
             // 等着的这段时间说清楚在等什么,不让它看着像卡住了;交给服务后由任务自己的状态接着写
             _ui.update { ui ->
                 val exchanges = ui.exchanges.toMutableList()
-                exchanges[liveIndex] = exchanges[liveIndex].copy(line = tr(R.string.chat_wait_previous_task))
+                val current = exchanges.getOrNull(ui.liveIndex) ?: return@update ui
+                exchanges[ui.liveIndex] = current.copy(line = tr(R.string.chat_wait_previous_task))
                 ui.copy(exchanges = exchanges)
             }
             // 交过去时别处(定时、电脑)可能刚好先开始了一个:服务把它排在那个后面,不丢
@@ -1420,7 +1444,9 @@ class ChatViewModel(
         val note = SteerNote(java.util.UUID.randomUUID().toString(), text, SteerState.Pending)
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            exchanges[liveIndex] = exchanges[liveIndex].let { it.copy(steers = it.steers + note) }
+            if (ui.conversationId != id) return@update ui
+            val current = exchanges.getOrNull(ui.liveIndex) ?: return@update ui
+            exchanges[ui.liveIndex] = current.copy(steers = current.steers + note)
             ui.copy(exchanges = exchanges)
         }
         if (pendingStart?.isActive == true) held += note else actions.steer(id, note.id, text)
@@ -1483,7 +1509,7 @@ class ChatViewModel(
     fun withdrawSteer(messageId: String): Boolean {
         val ui = _ui.value
         val id = ui.conversationId ?: return false
-        val note = ui.exchanges.getOrNull(liveIndex)?.steers?.firstOrNull { it.id == messageId } ?: return false
+        val note = ui.exchanges.getOrNull(ui.liveIndex)?.steers?.firstOrNull { it.id == messageId } ?: return false
         if (!note.state.unconsumed || note.remote) return false
         if (!held.removeAll { it.id == messageId } && !actions.withdrawSteer(id, messageId)) return false
         _ui.update { now -> now.copy(exchanges = now.exchanges.map { ex ->
@@ -1495,7 +1521,7 @@ class ChatViewModel(
     fun editSteer(messageId: String): String? {
         val ui = _ui.value
         if (ui.input.isNotBlank() || ui.quote != null || ui.attachments.isNotEmpty() || ui.importing) return null
-        val note = ui.exchanges.getOrNull(liveIndex)?.steers?.firstOrNull { it.id == messageId } ?: return null
+        val note = ui.exchanges.getOrNull(ui.liveIndex)?.steers?.firstOrNull { it.id == messageId } ?: return null
         if (!editableSteer(note.text) || !withdrawSteer(messageId)) return null
         val parsed = QuoteMessage.parse(note.text)
         _ui.update { it.copy(input = parsed.words, quote = parsed.quote) }
@@ -1540,7 +1566,6 @@ class ChatViewModel(
         lingerJob?.cancel()
         if (conversationId != _ui.value.conversationId) parkLive()
         val past = saved(conversationId)
-        liveIndex = -1
         // 没有任务的对话不带别的任务的接管进度;输入内容只恢复目标对话自己的草稿。
         _ui.update { restoreDraft(it.rebuildForConversation(conversationId = conversationId, exchanges = past)) }
         markCurrent(CurrentChat.Open(conversationId))
@@ -1558,7 +1583,6 @@ class ChatViewModel(
         lingerJob?.cancel()
         parkLive()
         val past = saved(conversationId)
-        liveIndex = -1
         _ui.update { restoreDraft(it.rebuildForConversation(conversationId = conversationId, exchanges = past)) }
         markCurrent(CurrentChat.Open(conversationId))
         if (conversationId !in activeConversations.value) { unpark(conversationId); return }
@@ -1573,7 +1597,6 @@ class ChatViewModel(
         lingerJob?.cancel()
         parkLive()
         val past = saved(conversationId)
-        liveIndex = -1
         _ui.update { restoreDraft(it.rebuildForConversation(conversationId = conversationId, exchanges = past)).copy(personaId = personaFor(conversationId)) }
         markCurrent(CurrentChat.Open(conversationId))
         if (conversationId !in activeConversations.value) { unpark(conversationId); return }
@@ -1593,8 +1616,7 @@ class ChatViewModel(
             screenSeen = p?.screenSeen ?: false
             pipClosed = p?.pipClosed ?: false
             _ui.update {
-                liveIndex = it.exchanges.size
-                it.copy(exchanges = it.exchanges + live, composer = ComposerMode.Busy, pip = gated(PipUi(visible = true)),
+                it.copy(liveIndex = it.exchanges.size, exchanges = it.exchanges + live, composer = ComposerMode.Busy, pip = gated(PipUi(visible = true)),
                     followUpMode = when {
                         it.attachments.isNotEmpty() -> FollowUpMode.Queue
                         it.draft().hasContent -> it.followUpMode
@@ -1644,8 +1666,8 @@ class ChatViewModel(
         val stored = saved(conversationId)
         _ui.update { ui ->
             if (ui.conversationId != conversationId) return@update ui
-            val live = ui.exchanges.getOrNull(liveIndex)
-            val tracked = ui.exchanges.filterIndexed { i, ex -> ex.live && i != liveIndex }.toMutableList()
+            val live = ui.exchanges.getOrNull(ui.liveIndex)
+            val tracked = ui.exchanges.filterIndexed { i, ex -> ex.live && i != ui.liveIndex }.toMutableList()
             // 从最近的往前配:同一句原话说过好几次时,配上的是最近那次
             val merged = stored.asReversed().map { s ->
                 val mine = tracked.lastOrNull { if (s.runId != null) it.runId == s.runId else it.runId == null && it.goal == s.goal }
@@ -1659,8 +1681,7 @@ class ChatViewModel(
             }.asReversed()
             val exchanges = merged + tracked + listOfNotNull(live)
             if (exchanges == ui.exchanges) return@update ui
-            liveIndex = if (live != null) exchanges.lastIndex else -1
-            ui.copy(exchanges = exchanges)
+            ui.copy(exchanges = exchanges, liveIndex = if (live != null) exchanges.lastIndex else -1)
         }
     }
 
@@ -1670,7 +1691,7 @@ class ChatViewModel(
     fun cancel() {
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].let { ex ->
+            if (ui.liveIndex in exchanges.indices) exchanges[ui.liveIndex] = exchanges[ui.liveIndex].let { ex ->
                 ex.copy(steers = ex.steers.map { if (it.state.unconsumed) it.copy(state = SteerState.Cancelled) else it })
             }
             ui.copy(exchanges = exchanges)
@@ -1689,11 +1710,10 @@ class ChatViewModel(
         held.clear()
         _ui.update { ui ->
             val exchanges = ui.exchanges.toMutableList()
-            if (liveIndex in exchanges.indices) exchanges[liveIndex] = exchanges[liveIndex].copy(status = ExchangeStatus.Cancelled())
+            if (ui.liveIndex in exchanges.indices) exchanges[ui.liveIndex] = exchanges[ui.liveIndex].copy(status = ExchangeStatus.Cancelled())
             // 明确排队的下一件有独立持久生命周期,取消原话开始也不删它。
-            ui.copy(exchanges = exchanges, pip = PipUi(), composer = ComposerMode.Idle)
+            ui.copy(exchanges = exchanges, liveIndex = -1, pip = PipUi(), composer = ComposerMode.Idle)
         }
-        liveIndex = -1
     }
     fun resume() {
         val id = _ui.value.conversationId
@@ -1794,7 +1814,6 @@ class ChatViewModel(
         // 原任务还在等服务收尾时,直接按服务既有的排队能力交过去;它的开始和插话不能跟着新草稿走。
         handOffPendingStart()
         lingerJob?.cancel()
-        liveIndex = -1
         screenSeen = false
         pipClosed = false
         _ui.update {
@@ -1927,7 +1946,6 @@ class ChatViewModel(
         cancelPendingSharedDraft()
         keepDraft()
         val past = saved(id)
-        liveIndex = -1
         _ui.update {
             restoreDraft(it.rebuildForConversation(conversationId = id, exchanges = past, takeoverStage = it.takeoverStage))
                 .copy(personaId = personaFor(id))
@@ -1956,7 +1974,6 @@ class ChatViewModel(
             // 别的任务可能还在跑:先给新对话编号,它的状态就不会被当成这个对话的
             lingerJob?.cancel()
             parkLive()
-            liveIndex = -1
             _ui.update { it.rebuildForConversation(conversationId = store.newConversation()) }
             // 还没说过话:胶囊上是一张新对话卡片(编号等说出来再定,见 begin)
             markCurrent(CurrentChat.Fresh)
@@ -1965,7 +1982,6 @@ class ChatViewModel(
         if (busy()) return
         cancelPendingSharedDraft()
         keepDraft()
-        liveIndex = -1
         _ui.update { it.rebuildForConversation(conversationId = null, takeoverStage = it.takeoverStage) }
         markCurrent(CurrentChat.Fresh)
     }
@@ -2107,7 +2123,7 @@ class ChatViewModel(
             // 一条删不掉(存储读写失败等)不挡住后面的;最后照实说几条失败
             targets.forEach { id ->
                 try {
-                    deviceImports[id]?.join()
+                    workspaceImports[id]?.cancelAndJoin()
                     removeConversation(id)
                 } catch (e: CancellationException) {
                     val unfinished = targets.drop(done).toSet()
@@ -2147,10 +2163,10 @@ class ChatViewModel(
         pendingStart = null
         held.clear()
         unpark(id)
-        liveIndex = -1
         screenSeen = false
         pipClosed = false
-        val fresh = if (parallel()) store.newConversation() else null
+        if (activeConversations.value.isEmpty()) parallelOn = parallelFlag()
+        val fresh = if (parallelOn) store.newConversation() else null
         _ui.update { it.rebuildForConversation(conversationId = fresh) }
         // 屏上换成了一个新的空对话:胶囊不再接着删掉的那个
         markCurrent(CurrentChat.Fresh)
@@ -2175,14 +2191,13 @@ class ChatViewModel(
             screenSeen = screenOpen.value
             pipClosed = false
             _ui.update {
-                liveIndex = it.exchanges.size
                 // 原话、文件按对话取:这条状态属于屏上这个对话的任务
                 val goal = it.conversationId?.let(runGoal).orEmpty()
                 val files = if (ownTask()) sharedFiles.value else emptyList()
                 val audios = if (ownTask()) generatedAudios.value else emptyList()
                 val miniapps = if (ownTask()) generatedMiniApps.value else emptyList()
                 val ex = Exchange(goal, emptyList(), ExchangeStatus.Working, live = true, files = files, audios = audios, miniapps = miniapps, startedAt = clock())
-                it.copy(exchanges = it.exchanges + ex,
+                it.copy(liveIndex = it.exchanges.size, exchanges = it.exchanges + ex,
                     followUpMode = when {
                         it.attachments.isNotEmpty() -> FollowUpMode.Queue
                         it.draft().hasContent -> it.followUpMode
@@ -2192,7 +2207,7 @@ class ChatViewModel(
             }
         }
         _ui.update { ui ->
-            val old = ui.exchanges[liveIndex]
+            val old = ui.exchanges.getOrNull(ui.liveIndex) ?: return@update ui
             val ex = reduce(withGoal(old, ui.conversationId), s, appLabel, toolLabels::label).let {
                 if (it.status.active() || !old.status.active()) {
                     // 跑的时候就挂上这个对话的任务的编号,「运行过程」当场可用;结束那一下仍走下面那一支
@@ -2203,7 +2218,7 @@ class ChatViewModel(
                 else withSummarizing(withNotes(it.copy(runId = endedRunFor(ui.conversationId), elapsedMs = elapsedOf(old),
                     steers = it.steers.map { n -> if (n.state.unconsumed) n.copy(state = SteerState.Next) else n }), runNotes.value))
             }
-            val exchanges = ui.exchanges.toMutableList().also { it[liveIndex] = ex }
+            val exchanges = ui.exchanges.toMutableList().also { it[ui.liveIndex] = ex }
             ui.copy(
                 exchanges = exchanges,
                 pip = gated(pipFor(ui.pip, old.status, ex)),
@@ -2216,7 +2231,7 @@ class ChatViewModel(
         }
         _ui.value.exchanges.getOrNull(liveIndex)?.let(::maybeAutoRead)
         if (!s.active() && s != TaskState.Idle) {
-            liveIndex = -1
+            _ui.update { it.copy(liveIndex = -1) }
             // 这一轮可能已先一步存进对话、补到了屏上:按运行编号并成一条
             _ui.value.conversationId?.let(::syncSaved)
             if (s is TaskState.Succeeded) {
@@ -2230,9 +2245,9 @@ class ChatViewModel(
 
     /** 正在跟的那一问一答还没有原话(接上别处开始的任务时它还没登记):按屏上这个对话的任务补上。 */
     private fun fillGoal() = _ui.update { ui ->
-        val ex = ui.exchanges.getOrNull(liveIndex) ?: return@update ui
+        val ex = ui.exchanges.getOrNull(ui.liveIndex) ?: return@update ui
         val filled = withGoal(ex, ui.conversationId)
-        if (filled === ex) ui else ui.copy(exchanges = ui.exchanges.toMutableList().also { it[liveIndex] = filled })
+        if (filled === ex) ui else ui.copy(exchanges = ui.exchanges.toMutableList().also { it[ui.liveIndex] = filled })
     }
 
     private fun withGoal(ex: Exchange, conversationId: String?): Exchange {

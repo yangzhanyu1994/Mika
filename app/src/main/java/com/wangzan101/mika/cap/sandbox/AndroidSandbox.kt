@@ -353,27 +353,29 @@ class AndroidSandbox internal constructor(
         }
     }
 
-    /**
-     * [file] 已由 ShareRules 按工作区检查过;导出时经关口打开一次(根目录是它所在的那个工作区),额度按句柄上的大小算,
-     * 复制也从这个句柄读。意外的错误只记在 Mika 这边,交出去的只有错误码和一句话,不带 Mika 的私有路径。
-     */
-    override suspend fun share(file: File, name: String): String {
+    /** Keep the caller's workspace fixed through open. Quota and export use the same verified handle. */
+    override suspend fun share(workspace: String, rel: String, name: String): String {
         val export = exporter ?: throw SandboxError("share_unavailable", "Saving files to Downloads is not available in this version.")
-        val (within, rel) = withContext(Dispatchers.IO) { workspaceOf(file) }
-            ?: throw SandboxError("path_outside_workspace", "Only files inside /workspace can be shared.", recoverable = true)
-        val opened = withContext(Dispatchers.IO) { files.openRead(within, rel) }
-        return opened.use { g ->
-            val reserved = g.size
-            quota.reserve(reserved)
-            val shared = try {
-                export(g, name)
+        if (rel.startsWith('/')) throw SandboxError("path_outside_workspace", "A relative path is required.", recoverable = true)
+        return withContext(Dispatchers.IO) {
+            try {
+                files.openRead(dirs.workspace(workspace), rel).use { g ->
+                    val reserved = g.size
+                    ShareRules.checkSize(reserved)
+                    quota.reserve(reserved)
+                    val shared = try {
+                        export(g, name)
+                    } catch (e: Throwable) {
+                        quota.release(reserved)
+                        throw e
+                    }
+                    quota.settle(reserved, shared.size)
+                    onShared(shared)
+                    shared.savedAs
+                }
             } catch (e: Throwable) {
-                quota.release(reserved)
                 throw mapExportError(e)
             }
-            quota.settle(reserved, shared.size)
-            onShared(shared)
-            shared.savedAs
         }
     }
 
@@ -385,14 +387,6 @@ class AndroidSandbox internal constructor(
             SandboxError("share_failed", "Saving to Downloads failed.", recoverable = true)
         }
         else -> e
-    }
-
-    /** 文件所在的那个工作区目录(work/ 下的第一层)与工作区里的相对路径;不在任何工作区里为 null。 */
-    private fun workspaceOf(file: File): Pair<File, String>? {
-        val work = dirs.work.canonicalFile
-        val rel = file.canonicalFile.toRelativeString(work).takeIf { !it.startsWith("..") && it.isNotEmpty() && !File(it).isAbsolute } ?: return null
-        val first = rel.substringBefore(File.separatorChar)
-        return if (first == rel) null else File(work, first) to rel.substringAfter(File.separatorChar).replace(File.separatorChar, '/')
     }
 
     override fun freeBytes(): Long = dirs.root.takeIf { it.exists() }?.usableSpace ?: dirs.root.parentFile?.usableSpace ?: 0L
@@ -459,8 +453,8 @@ class AndroidSandbox internal constructor(
         return SandboxBridge(
         onProgress = onProgress,
         onShare = { path, name ->
-            val (f, n) = withContext(Dispatchers.IO) { ShareRules.check(this@AndroidSandbox, workspace, path, name) }
-            share(f, n)
+            val (rel, n) = ShareRules.check(path, name)
+            share(workspace, rel, n)
         },
         info = {
             buildJsonObject { put("version", version); put("network", network); put("workspace", SandboxPaths.WORKSPACE) }

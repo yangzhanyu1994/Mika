@@ -36,7 +36,12 @@ class FileRunStateStore(
     private var committedBytes = 0L
     private var revision = 0L
     private var staleFrames = 0
+    private var eligibleCount = 0
     private var compacting = false
+
+    // Completion alone is not a licence to drop inbound, scheduled or queued deduplication keys.
+    private fun StoredRun.disposable() = phase == RunPhase.Ended && !roundInProgress &&
+        triggerWindowKey == null && followUpId == null && channelMessageId == null
     private var damaged = false
 
     init {
@@ -63,11 +68,13 @@ class FileRunStateStore(
             runCatching { Log.e("MikaRunStore", "run ledger unreadable; preserving original") }
             runCatching { file.copyTo(File(file.parentFile, file.name + ".corrupt"), overwrite = true) }
         }
+        eligibleCount = records.values.count { it.disposable() }
     }
 
     private fun restore(o: JsonObject) {
         val id = RunId(o.getValue("id").jsonPrimitive.content)
         if (records.containsKey(id)) staleFrames++
+        if (o["phase"]?.jsonPrimitive?.content == "ended") records.remove(id) // retain completion order
         records[id] = StoredRun(
             id, o.getValue("threadId").jsonPrimitive.content, o.getValue("goal").jsonPrimitive.content,
             phase(o.getValue("phase").jsonPrimitive.content),
@@ -110,6 +117,7 @@ class FileRunStateStore(
         file.parentFile?.mkdirs()
         if (committedBytes == 0L) {
             val snapshot = LinkedHashMap(records)
+            if (record.phase == RunPhase.Ended) snapshot.remove(record.id)
             snapshot[record.id] = record
             val temp = writeSnapshot(snapshot.values)
             try {
@@ -139,9 +147,13 @@ class FileRunStateStore(
             if (record.id in records) staleFrames++
         }
         observedBytes = committedBytes
+        if (records[record.id]?.disposable() == true) eligibleCount--
+        if (record.phase == RunPhase.Ended) records.remove(record.id)
+        if (record.disposable()) eligibleCount++
         records[record.id] = record
         revision++
-        if (!compacting && staleFrames >= maxOf(compactThreshold, records.size / 2)) scheduleCompaction()
+        if (!compacting && (eligibleCount > HISTORY + SLACK ||
+            staleFrames >= maxOf(compactThreshold, records.size / 2))) scheduleCompaction()
     }
 
     private fun writeSnapshot(rows: Collection<StoredRun>): File {
@@ -167,12 +179,15 @@ class FileRunStateStore(
             compactor.execute {
                 try {
                     val (expected, snapshot) = synchronized(this) { revision to records.values.toList() }
-                    val temp = writeSnapshot(snapshot)
+                    val expired = snapshot.filter { it.disposable() }.dropLast(HISTORY).mapTo(hashSetOf()) { it.id }
+                    val temp = writeSnapshot(snapshot.filterNot { it.id in expired })
                     try {
                         synchronized(this) {
                             if (!damaged && revision == expected && file.length() == committedBytes && temp.renameTo(file)) {
                                 committedBytes = file.length()
                                 observedBytes = committedBytes
+                                expired.forEach { records.remove(it) }
+                                eligibleCount -= expired.size
                                 staleFrames = 0
                             }
                         }
@@ -187,6 +202,8 @@ class FileRunStateStore(
     }
 
     private companion object {
+        const val HISTORY = 200
+        const val SLACK = 32 // amortize the synced rewrite when runs arrive already terminal
         const val HEADER = "MIKA_RUNS_V4"
         val background: Executor = Executors.newSingleThreadExecutor { task ->
             Thread(task, "mika-run-compactor").apply { isDaemon = true }

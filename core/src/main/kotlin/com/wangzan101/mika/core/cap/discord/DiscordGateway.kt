@@ -84,8 +84,9 @@ class DiscordGateway(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                frames.close()
+                // Publish the code before waking the frame consumer, including on a clean close.
                 closed.complete(CloseOutcome(code, reason, null))
+                frames.close()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -192,6 +193,7 @@ class DiscordGateway(
             val outcome = if (closed.isCompleted) closed.await() else CloseOutcome(1000, "", null)
             when (outcome.code) {
                 4004 -> throw DiscordAuthException("Discord gateway authentication failed (4004)")
+                in 4010..4014 -> throw DiscordAuthException("Discord gateway configuration rejected (${outcome.code})")
             }
             if (outcome.error != null && outcome.error !is CancellationException) {
                 throw outcome.error

@@ -114,6 +114,30 @@ class AgentLoopInputTest {
         assertEquals("no_answer", m.resultFor(c).s("error"))
     }
 
+    @Test fun supersedingOnlyTheActiveInputReturnsACancelledRun() = runTest {
+        val loop = loop(FakeModel(tools(ask())))
+        val run = async { loop.run("t") }
+        runCurrent()
+        assertTrue(loop.state.value is TaskState.WaitingInput)
+        val id = requireNotNull(loop.activeAsk).askId
+        assertFalse(loop.cancelInput("old"))
+        assertTrue(loop.cancelInput(id))
+        assertFalse(loop.cancelInput(id))
+        assertEquals(TaskState.Cancelled, run.await())
+        assertEquals(TaskState.Cancelled, loop.state.value)
+        assertNull(loop.activeAsk)
+    }
+
+    @Test fun anAcceptedAnswerCannotBeCancelledByItsOldAskId() = runTest {
+        val loop = loop(FakeModel(tools(ask()), finish(), finish()))
+        val run = async { loop.run("t") }
+        runCurrent()
+        val id = requireNotNull(loop.activeAsk).askId
+        assertTrue(loop.answerInput("就第一个吧"))
+        assertFalse(loop.cancelInput(id))
+        assertTrue(run.await() is TaskState.Succeeded)
+    }
+
     @Test fun cancelDuringWaitEndsCancelled() = runTest {
         val m = FakeModel(tools(ask()))
         val l = loop(m)

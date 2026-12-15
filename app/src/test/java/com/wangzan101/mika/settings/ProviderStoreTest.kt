@@ -57,6 +57,28 @@ class ProviderStoreTest {
         FakeModel(cfg.capabilities)
     }
 
+    @Test fun corruptProvidersArePreservedAndDoNotTriggerOrphanKeyDeletion() {
+        val f = File(tmp.root, "providers.json").apply { writeText("{broken") }
+        val keys = File(tmp.root, "provider-keys.json").apply { writeText("""{"retained":"ciphertext"}""") }
+        repeat(2) { assertTrue(store().list().isEmpty()) }
+        assertFalse(f.exists())
+        assertEquals("{broken", tmp.root.listFiles()!!.single { it.name.startsWith("providers.json.corrupt-") }.readText())
+        assertTrue(keys.readText().contains("retained"))
+    }
+
+    @Test fun firstUseOfTheSameAliasIsSerializedAcrossInstances() {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            var first: Any? = null
+            val results = (1..16).map {
+                pool.submit<Any> { withKeyAlias("fixture") { first ?: Any().also { first = it } } }
+            }.map { it.get(5, TimeUnit.SECONDS) }
+            assertTrue(results.all { it === results.first() })
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     private fun cfg(id: String, tools: Boolean = true, vision: Boolean = false) = ProviderConfig(
         id = id, kind = ProviderConfig.Kind.OpenAiCompat, baseUrl = "https://example.test/v1", model = "m-$id",
         capabilities = Capabilities(toolCalls = tools, vision = vision, contextTokens = 64_000, reasoning = false),

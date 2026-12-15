@@ -9,7 +9,7 @@ import (
 )
 
 // The console keeps the phone access token in gateway memory only. It is never written to the
-// pairing store, never sent to the browser, and disappears when the gateway restarts.
+// pairing store, never sent to the browser, and is cleared on device revocation or gateway restart.
 type consoleSession struct {
 	token   string
 	created time.Time
@@ -75,6 +75,12 @@ func (c *consoleStore) close(id string) {
 	delete(c.sessions, id)
 }
 
+func (c *consoleStore) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.sessions)
+}
+
 func (c *consoleStore) cleanupLocked(now time.Time) {
 	for k, s := range c.sessions {
 		if now.Sub(s.seen) > consoleIdle || now.Sub(s.created) > consoleMax {
@@ -87,10 +93,30 @@ func (c *consoleStore) cleanupLocked(now time.Time) {
 func (g *gateway) consoleStore() *consoleStore {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.consoleStoreLocked()
+}
+
+func (g *gateway) consoleStoreLocked() *consoleStore {
 	if g.console == nil {
 		g.console = newConsoleStore()
 	}
 	return g.console
+}
+
+func (g *gateway) currentConsoleEpoch() uint64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.consoleEpoch
+}
+
+// A verification started before revocation must not recreate a revoked session.
+func (g *gateway) openConsoleSession(epoch uint64, token string) (string, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if epoch != g.consoleEpoch {
+		return "", false
+	}
+	return g.consoleStoreLocked().open(token), true
 }
 
 func consolePath(path string) bool {
@@ -167,6 +193,7 @@ func (g *gateway) consoleLogin(w http.ResponseWriter, r *http.Request) {
 	if forwarded := r.Header.Values("X-Forwarded-For"); len(forwarded) != 0 {
 		probe.Header["X-Forwarded-For"] = forwarded
 	}
+	epoch := g.currentConsoleEpoch()
 	result := consoleAuthResponse{headers: make(http.Header)}
 	g.proxy(&result, probe)
 	switch result.status {
@@ -184,7 +211,11 @@ func (g *gateway) consoleLogin(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusServiceUnavailable, "device_unavailable")
 		return
 	}
-	id := g.consoleStore().open(token)
+	id, ok := g.openConsoleSession(epoch, token)
+	if !ok {
+		failure(w, http.StatusUnauthorized, "invalid_token")
+		return
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: consoleCookie, Value: id, Path: "/web", HttpOnly: true,
 		Secure: strings.HasPrefix(g.base, "https://"), SameSite: http.SameSiteStrictMode,

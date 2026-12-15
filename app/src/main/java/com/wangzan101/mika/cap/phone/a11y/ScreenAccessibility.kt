@@ -196,10 +196,15 @@ open class ScreenAccessibility : AccessibilityService() {
                 val shot = runCatching {
                     result.hardwareBuffer.use { buffer ->
                         val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return@runCatching null
-                        hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() }
+                        try { hw.copy(Bitmap.Config.ARGB_8888, false) } finally { hw.recycle() }
                     }
                 }.getOrNull()
-                if (cont.isActive) cont.resume(shot?.let(MainShot::Ok) ?: MainShot.Failed(ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR))
+                if (shot == null) {
+                    if (cont.isActive) cont.resume(MainShot.Failed(ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR))
+                } else {
+                    // If cancellation wins before the caller receives the frame, the callback still owns it.
+                    cont.resume(MainShot.Ok(shot)) { _, _, _ -> shot.recycle() }
+                }
             }
 
             override fun onFailure(errorCode: Int) {

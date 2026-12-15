@@ -1,5 +1,7 @@
 package com.wangzan101.mika.backup
 
+import com.wangzan101.mika.core.memory.TaskMemory
+import com.wangzan101.mika.memory.TaskMemoryFile
 import com.wangzan101.mika.settings.AesGcmKeyCipher
 import com.wangzan101.mika.settings.KeyCipher
 import org.junit.Assert.assertEquals
@@ -24,6 +26,7 @@ import javax.crypto.KeyGenerator
 class BackupEngineTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    private val tasks = listOf(TaskMemory("note", "Example", "Done", emptyList(), emptyList(), 1L, emptyList()))
     private val exportKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val importKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val exportCipher: KeyCipher = AesGcmKeyCipher { exportKey }
@@ -55,7 +58,7 @@ class BackupEngineTest {
         filesDir.write("skills/personal/notes/meta.json", """{"name":"notes"}""")
         filesDir.write("memory/memory.bin", exportCipher.encrypt("memory-plain".toByteArray()))
         filesDir.write("memory/profile.bin", exportCipher.encrypt("profile-plain".toByteArray()))
-        filesDir.write("memory/task_memory/task_memory.bin", exportCipher.encrypt("task-plain".toByteArray()))
+        TaskMemoryFile(filesDir, exportCipher) { 1L }.save(tasks)
         filesDir.write("proactive/topics.bin", exportCipher.encrypt("topics-plain".toByteArray()))
         filesDir.write("proactive/contacts.bin", exportCipher.encrypt("contacts-plain".toByteArray()))
         filesDir.write("proactive/digest.bin", exportCipher.encrypt("digest-plain".toByteArray()))
@@ -173,7 +176,8 @@ class BackupEngineTest {
         assertEquals("""{"enabled":true,"apiKey":"jev-key"}""", String(importCipher.decrypt(File(dstFiles, "settings/decision-model.bin").readBytes())))
         assertEquals("memory-plain", String(importCipher.decrypt(File(dstFiles, "memory/memory.bin").readBytes())))
         assertEquals("profile-plain", String(importCipher.decrypt(File(dstFiles, "memory/profile.bin").readBytes())))
-        assertEquals("task-plain", String(importCipher.decrypt(File(dstFiles, "memory/task_memory/task_memory.bin").readBytes())))
+        assertTrue(manifest.entries.any { it.path == "files/task_memory/task_memory.bin" && it.encrypted && it.alias == "mika-memory" })
+        assertEquals(tasks, TaskMemoryFile(dstFiles, importCipher) { 1L }.load())
         assertEquals("topics-plain", String(importCipher.decrypt(File(dstFiles, "proactive/topics.bin").readBytes())))
         assertEquals("contacts-plain", String(importCipher.decrypt(File(dstFiles, "proactive/contacts.bin").readBytes())))
         assertEquals("""{"templates":[],"runs":[]}""", String(importCipher.decrypt(File(dstFiles, "workflows-v1.bin").readBytes())))
@@ -206,6 +210,53 @@ class BackupEngineTest {
 
         assertTrue(File(dstPrefs, "device_directory_hints.xml").readText().contains("directories_v1"))
         assertTrue(File(dstPrefs, "plain.xml").readText().contains("nickname\">Vagif</string>"))
+    }
+
+    @Test fun localRulesRestoreSecretsEvenWhenOptionalEncryptionMetadataIsMissing() {
+        val source = tmp.newFolder()
+        val prefs = tmp.newFolder()
+        TaskMemoryFile(source, exportCipher) { 1L }.save(tasks)
+        source.write("settings/provider-keys.json", """{"demo":"${b64(exportCipher.encrypt("example".encodeToByteArray()))}"}""")
+        prefs.write("web_search.xml", """<map><string name="api_key_encrypted">${b64(exportCipher.encrypt("sample".encodeToByteArray()))}</string></map>""")
+        val archive = exportBytes(source, prefs)
+        val entries = readZip(archive).toMutableMap()
+        val dst = tmp.newFolder()
+        val targetPrefs = tmp.newFolder()
+        val aliases = mutableSetOf<String>()
+        val restore = BackupEngine(dst, targetPrefs, { aliases += it; importCipher })
+        val manifest = restore.inspect(ByteArrayInputStream(archive))
+        val minimal = manifest.copy(
+            entries = manifest.entries.map { it.copy(encrypted = false, alias = null) },
+            decryptedPrefs = emptyMap(),
+        )
+        entries["manifest.json"] = kotlinx.serialization.json.Json
+            .encodeToString(BackupManifest.serializer(), minimal).encodeToByteArray()
+        restore.import(ByteArrayInputStream(writeZip(entries)))
+        assertEquals(setOf("mika-memory", "mika-provider-keys", "mika-web-search-key"), aliases)
+        assertEquals(tasks, TaskMemoryFile(dst, importCipher) { 1L }.load())
+        val xml = File(targetPrefs, "web_search.xml").readText()
+        val stored = xml.substringAfter("api_key_encrypted\">").substringBefore("</string>")
+        assertEquals("sample", importCipher.decrypt(Base64.getDecoder().decode(stored)).decodeToString())
+    }
+
+    @Test fun legacyInstallBoundTaskCacheDoesNotReplaceUsableLocalMemory() {
+        val source = tmp.newFolder()
+        TaskMemoryFile(source, exportCipher) { 1L }.save(tasks)
+        val path = "task_memory/task_memory.bin"
+        val archive = exportBytes(source, tmp.newFolder())
+        val entries = readZip(archive).toMutableMap()
+        val dst = tmp.newFolder()
+        val existing = tasks.map { it.copy(id = "local") }
+        TaskMemoryFile(dst, importCipher) { 1L }.save(existing)
+        val restore = engine(dst, tmp.newFolder(), importCipher)
+        val manifest = restore.inspect(ByteArrayInputStream(archive))
+        val legacy = manifest.copy(entries = listOf(BackupEntryInfo("files/$path", encrypted = false)))
+        entries["manifest.json"] = kotlinx.serialization.json.Json
+            .encodeToString(BackupManifest.serializer(), legacy).encodeToByteArray()
+        entries["files/$path"] = File(source, path).readBytes()
+        val result = restore.import(ByteArrayInputStream(writeZip(entries)), replace = true)
+        assertTrue("files/$path" in result.excluded)
+        assertEquals(existing, TaskMemoryFile(dst, importCipher) { 1L }.load())
     }
 
     @Test fun memoryExclusionsAreReencryptedForTheRestoredDevice() {

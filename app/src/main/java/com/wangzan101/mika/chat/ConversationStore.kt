@@ -6,6 +6,7 @@ import com.wangzan101.mika.core.record.RunMetricsStore
 import com.wangzan101.mika.core.usage.ConversationMeter
 import com.wangzan101.mika.core.usage.ConversationUsage
 import com.wangzan101.mika.core.agent.Turn
+import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.settings.PersonaStore
 import com.wangzan101.mika.core.chat.GeneratedAudio
 import com.wangzan101.mika.core.memory.MemoryNote
@@ -513,6 +514,7 @@ class ConversationStore(
                 keptPageClosed = field("keptPageClosed"),
                 atMs = field("atMs")?.toLongOrNull(),
                 audios = objects(o, "audios").mapNotNull(::audioOf),
+                miniapps = objects(o, "miniapps").mapNotNull(::miniAppOf),
                 verified = field("verified")?.toBooleanStrictOrNull(),
                 remoteTaskId = field("remoteTaskId"),
                 research = (o["research"] as? JsonPrimitive)?.booleanOrNull == true,
@@ -529,6 +531,14 @@ class ConversationStore(
         val o = e as? JsonObject ?: return null
         fun field(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         return SharedFile(field("name") ?: return null, field("size")?.toLongOrNull() ?: 0, field("savedAs").orEmpty(), field("uri").orEmpty(), field("sha256"))
+    }
+
+    private fun miniAppOf(o: JsonObject): MiniAppMark? {
+        fun required(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+        val id = required("id") ?: return null
+        val name = required("name") ?: return null
+        val batch = str(o, "batch")?.let { it.toLongOrNull() ?: return null }
+        return MiniAppMark(id, name, batch)
     }
 
     private fun audioOf(o: JsonObject): GeneratedAudio? {
