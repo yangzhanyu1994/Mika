@@ -3,6 +3,7 @@ package com.wangzan101.mika.task
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.agent.StopSummary
+import com.wangzan101.mika.core.agent.RunOutcome
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunRecords
@@ -156,6 +157,28 @@ class RunRecoveryTest {
 
         assertEquals(listOf("d1"), rig.channel.sent.map { it.id })
         assertEquals(RunPhase.Ended, rig.store.get(RunId("a"))?.phase)
+    }
+
+    @Test fun recoveredDeliveryDoesNotTurnPartialOrUnknownIntoSuccess() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(this)
+        val done = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        val outcomes = object : TriggerOutcomes {
+            override fun interrupted(key: String, reason: String) = Unit
+            override fun delivered(key: String) { done += key }
+            override fun actionFailed(key: String, reason: String) { failed += key }
+        }
+        val recovery = RunRecovery(rig.store, rig.outbox, { rig.channel }, outcomes, rig.conversations, this)
+        for (verdict in listOf(RunOutcome.Done, RunOutcome.Partial, RunOutcome.NotPossible, RunOutcome.Unknown, null)) {
+            val key = verdict?.wire ?: "pending"
+            rig.store.save(run(key, RunPhase.Finishing).copy(reply = "reply", deliveryId = "result:$key",
+                triggerWindowKey = key, runSucceeded = scheduledOutcome(verdict)))
+        }
+        recovery.recover()
+        recovery.settleInterrupted()
+        assertEquals(5, rig.channel.sent.size)
+        assertEquals(listOf("done"), done)
+        assertEquals(setOf("partial", "not_possible"), failed.toSet())
     }
 
     @Test fun recoveredScheduledResultUsesTheScheduledLocalChannel() = runTest(UnconfinedTestDispatcher()) {

@@ -13,6 +13,7 @@ import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.net.RateLimitGovernor
 import com.wangzan101.mika.core.testing.answerReply
 import com.wangzan101.mika.core.tool.FakeScreen
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,6 +38,31 @@ class ModelCallerRateLimitFailoverTest {
 
     @Before fun resetGovernor() { RateLimitGovernor.reset() }
     @After fun cleanupGovernor() { RateLimitGovernor.reset() }
+
+    @Test fun newTaskReusesPrimaryAfterRealDeadlineWithoutExtendingItOnFallback() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
+        val main = ScriptedModel("recover-primary") { n ->
+            if (n == 1) throw ModelError.RateLimited(12_000L)
+            answerReply("main")
+        }
+        val backup = ScriptedModel("recover-backup") { answerReply("backup") }
+        suspend fun askOnce(): String {
+            val caller = ModelCaller(
+                main, toolDispatcher(FakeScreen()), null, SpeedFlags.OFF,
+                RetryPolicy(maxRetries = 3, jitter = { 0.0 }), {}, { testScheduler.currentTime },
+                fallbacks = listOf(backup),
+            ).also { it.reset("") }
+            return (caller.ask(history, emptyList(), step = 1).parts.single() as Part.Text).text
+        }
+        assertEquals("backup", askOnce())
+        advanceTimeBy(1_000L)
+        assertEquals("backup", askOnce())
+        assertEquals(11_000L, RateLimitGovernor.remainingMs(main.name))
+        advanceTimeBy(11_001L)
+        assertEquals("main", askOnce())
+        assertEquals(2, main.calls)
+        assertEquals(2, backup.calls)
+    }
 
     @Test fun switchesImmediatelyWhenRateLimitWaitExceeds5SecondsAndFallbackExists() = runTest {
         val main = ScriptedModel("m-rate-long") { throw ModelError.RateLimited(12_000L) }

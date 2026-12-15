@@ -8,6 +8,56 @@ import java.time.Instant
 import java.time.ZoneId
 
 class TriggerEngineTest {
+    @Test fun queueCancellationRearmsNextOccurrenceWithoutReplayingOldSlot() {
+        val store = MemoryTriggerStore()
+        val dispatched = mutableListOf<String>()
+        var alarm: Long? = null
+        store.upsert(TriggerDefinition("p", "t", "g", 1_000, intervalMs = 2_000))
+        val engine = TriggerEngine(store, { alarm = it }) { _, w -> dispatched += w.key }
+        engine.fire(1_000)
+        assertTrue(engine.cancelQueued("p:1000", 1_100, "cancelled"))
+        assertFalse(engine.cancelQueued("p:1000", 1_101, "cancelled"))
+        assertEquals(TriggerWindowState.Skipped, store.windows().single().state)
+        assertEquals(3_000L, alarm)
+        engine.fire(1_200)
+        engine.fire(3_000)
+        engine.fire(3_000)
+        assertEquals(listOf("p:1000", "p:3000"), dispatched)
+        assertEquals(0, failureStreakBefore(store.windows(), "p:3000"))
+    }
+
+    @Test fun awaitingJudgementIsNotReplayedAndOnlyConfirmedOneShotSuccessRetires() {
+        for (terminal in listOf(TriggerWindowState.Delivered, TriggerWindowState.Unknown, TriggerWindowState.Failed)) {
+            val store = MemoryTriggerStore()
+            val dispatched = mutableListOf<String>()
+            store.upsert(TriggerDefinition("once", "t", "g", 1_000))
+            val engine = TriggerEngine(store, {}) { _, w -> dispatched += w.key }
+            engine.fire(1_000)
+            assertTrue(store.mark("once:1000", TriggerWindowState.Unknown))
+            store.retireDeliveredOneShots()
+            assertTrue(store.get("once") != null)
+            engine.fire(1_005)
+            assertTrue(store.mark("once:1000", terminal))
+            store.retireDeliveredOneShots()
+            engine.fire(1_010)
+            assertEquals(listOf("once:1000"), dispatched)
+            assertEquals(terminal == TriggerWindowState.Delivered, store.get("once") == null)
+        }
+    }
+
+    @Test fun cancelQueuedActionCannotReviveOneShot() {
+        val store = MemoryTriggerStore()
+        val dispatched = mutableListOf<String>()
+        store.upsert(TriggerDefinition("once", "t", "g", 1_000))
+        val engine = TriggerEngine(store, {}) { _, w -> dispatched += w.key }
+        engine.fire(1_000)
+        assertTrue(store.mark("once:1000", TriggerWindowState.ActionDispatched))
+        assertTrue(engine.cancelQueued("once:1000", 1_050, "cancelled"))
+        assertFalse(engine.setEnabled("once", true, 1_100))
+        engine.fire(2_000)
+        assertEquals(listOf("once:1000"), dispatched)
+    }
+
     @Test fun recentWindowsAreLimitedToTheSelectedPlanAndNewestFirst() {
         val windows = (1L..12L).map { dueAt ->
             TriggerWindow("selected", dueAt, dueAt, state = TriggerWindowState.Delivered)

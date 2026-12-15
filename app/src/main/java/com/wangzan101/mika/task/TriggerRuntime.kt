@@ -118,6 +118,17 @@ object TriggerRuntime {
         engine(context, store(context)).rezone(System.currentTimeMillis(), previous, ZoneId.of(current))
     }
 
+    @Synchronized fun cancelQueued(context: Context, key: String) {
+        engine(context, store(context)).cancelQueued(key, System.currentTimeMillis(), tr(R.string.task_stopped))
+    }
+
+    /** The outbox records transport success; a delivered answer alone does not certify completion.
+     * A pending result is not active or replayable, even if the judge or process stops. */
+    @Synchronized fun awaitingJudgement(context: Context, key: String) {
+        val store = store(context)
+        if (store.mark(key, TriggerWindowState.Unknown)) engine(context, store).rearm(System.currentTimeMillis())
+    }
+
     @Synchronized fun delivered(context: Context, key: String) {
         val store = store(context)
         store.mark(key, TriggerWindowState.Delivered)

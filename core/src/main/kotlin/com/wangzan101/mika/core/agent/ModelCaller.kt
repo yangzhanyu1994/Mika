@@ -252,14 +252,17 @@ internal class ModelCaller(
             if (report) emit(RunEvent.Compressed(now(), sent.foldedSteps))
             compaction = next
             compactions[using] = compaction
+            // This is a local routing decision, not a fresh 429. Never renew the window.
+            if (policy.maxRetries > 0) {
+                val cooldown = RateLimitGovernor.remainingMs(using.name)
+                if (cooldown > FAST_FAILOVER_RATE_LIMIT_MS && canFailoverRateLimit(using)) {
+                    throw ModelError.RateLimited(cooldown)
+                }
+            }
             try {
                 // 差异的 base 被裁掉或折叠时,下一次写操作要发全量
                 if (tools.inlineScreen) tools.setVisibleObservations(visibleReads(sent.messages))
                 if (policy.maxRetries > 0) {
-                    val cooldown = RateLimitGovernor.remainingMs(using.name)
-                    if (cooldown > FAST_FAILOVER_RATE_LIMIT_MS && canFailoverRateLimit(using)) {
-                        throw ModelError.RateLimited(cooldown)
-                    }
                     RateLimitGovernor.awaitClear(using.name)
                 }
                 // Count time from the first actual request only once a new attempt is sent.
