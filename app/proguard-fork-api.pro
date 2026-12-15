@@ -54,9 +54,14 @@
 # The separate test APK subclasses CoroutineScope/JobSupport internals. R8 cannot
 # see those subclasses, so shared methods must not be finalized or rewritten.
 -keep class kotlinx.coroutines.** { public *; protected *; }
--keep,allowoptimization class androidx.compose.runtime.** { public *; protected *; }
--keep,allowoptimization class androidx.compose.ui.** { public *; protected *; }
--keep,allowoptimization class androidx.activity.ComponentActivity { public *; protected *; }
+# Compose UI Test is a separately compiled consumer of the activity/Compose host.
+# Keep the public and protected host ABI (including view-tree owners and lifecycle
+# callbacks) stable without retaining Material, Foundation or test-only libraries.
+-keep class androidx.compose.runtime.** { public *; protected *; }
+-keep class androidx.compose.ui.** { public *; protected *; }
+-keep class androidx.activity.** { public *; protected *; }
+-keep class androidx.lifecycle.** { public *; protected *; }
+-keep class androidx.savedstate.** { public *; protected *; }
 
 # AndroidJUnitRunner shares the app's AndroidX tracing library. Preserve its entry
 # point in the tested APK so the separate instrumentation APK can start.
