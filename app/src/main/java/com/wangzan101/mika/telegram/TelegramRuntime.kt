@@ -141,15 +141,20 @@ class TelegramRuntime(
     }
 
     internal override suspend fun monitorLoop(backoff: ChannelReconnect) {
+        // The first successful poll should verify the connection even if no message is waiting.
+        var verified = false
         while (currentCoroutineContext().isActive && store.enabled()) {
             val current = store.account() ?: return
             try {
-                if (channel.pollOnce() != null) {
+                val timeout = if (verified) TelegramApi.DEFAULT_POLL_TIMEOUT_SEC else 0
+                if (channel.pollOnce(timeoutSeconds = timeout) != null) {
+                    verified = true
                     publish(backoff, ChannelConnectionState.Connected)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                verified = false
                 if (e.isRevokedToken()) {
                     // token 被撤销或作废:重试不会好。和微信一样关掉接收、改成「需要重新绑定」、停掉保活服务
                     Log.w(TAG, "Telegram bot token rejected: ${e.message}")

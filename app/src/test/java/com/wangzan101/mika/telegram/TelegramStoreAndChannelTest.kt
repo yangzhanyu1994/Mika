@@ -9,6 +9,9 @@ import com.wangzan101.mika.core.run.RunDeliveryIds
 import com.wangzan101.mika.core.run.SendOutcome
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -57,6 +60,22 @@ class TelegramStoreAndChannelTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun `first poll can verify immediately then resume normal long polling`() = runBlocking {
+        store.saveAccount(testAccount)
+        store.setEnabled(true)
+        val reg = channel.start(ChannelInputSink { })
+        try {
+            repeat(2) { server.enqueue(MockResponse().setBody("""{"ok":true,"result":[]}""")) }
+            assertEquals(emptyList<Any>(), channel.pollOnce(timeoutSeconds = 0))
+            assertEquals(emptyList<Any>(), channel.pollOnce())
+            fun timeout() = Json.parseToJsonElement(server.takeRequest().body.readUtf8())
+                .jsonObject.getValue("timeout").jsonPrimitive.content.toInt()
+            assertEquals(0, timeout())
+            assertEquals(TelegramApi.DEFAULT_POLL_TIMEOUT_SEC, timeout())
+        } finally { reg.close() }
     }
 
     @Test

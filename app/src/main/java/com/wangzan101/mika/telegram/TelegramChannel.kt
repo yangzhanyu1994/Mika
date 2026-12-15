@@ -112,14 +112,14 @@ class TelegramChannel(
             }
         }
 
-    suspend fun pollOnce(): List<TelegramUpdate>? = pollLock.withLock {
+    suspend fun pollOnce(timeoutSeconds: Int = TelegramApi.DEFAULT_POLL_TIMEOUT_SEC): List<TelegramUpdate>? = pollLock.withLock {
         val input = sink ?: return@withLock null
         val account = store.account()?.takeIf { store.enabled() } ?: return@withLock null
         store.pending().forEach { pending ->
             if (!current(account, input) || !store.accepts(pending.peer, account)) return@withLock null
             dispatchPending(pending, account, input)
         }
-        val updates = api.getUpdatesCancellable(account.botToken, store.offset())
+        val updates = api.getUpdatesCancellable(account.botToken, store.offset(), timeoutSeconds = timeoutSeconds)
         if (store.account() != account || sink !== input || !store.enabled()) return@withLock null
 
         var nextOffset = store.offset()

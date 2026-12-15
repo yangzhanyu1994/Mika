@@ -20,6 +20,7 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.cap.phone.a11y.launchableApps
 import com.wangzan101.mika.core.access.*
 import com.wangzan101.mika.core.model.ModelRole
+import com.wangzan101.mika.settings.appsNeedingClassification
 import com.wangzan101.mika.ui.components.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,7 @@ fun AppAccessScreen(onBack: () -> Unit, classifyApps: Boolean = true) {
             if (!classifyNow || !classifyApps) return
             val latest = store.current()
             if (!latest.available) return
-            val pending = apps.filter { latest.classifications[it.first] == null }
+            val pending = latest.appsNeedingClassification(apps)
             if (pending.isEmpty()) return
             val model = app.providers.modelFor(ModelRole.Light) ?: app.providers.modelFor(ModelRole.Main)
             if (model == null) {
@@ -99,9 +100,7 @@ fun AppAccessScreen(onBack: () -> Unit, classifyApps: Boolean = true) {
             val classifier = AppClassifier(model, app.providers.modelFor(ModelRole.Main), language)
             for (batch in pending.chunked(30)) {
                 val classified = withContext(Dispatchers.IO) { classifier.classify(batch) }
-                save {
-                    store.classify(batch.associate { it.first to (classified[it.first] ?: AppClassification(AppCategory.Unknown)) })
-                }
+                if (classified.isNotEmpty()) save { store.classifyAutomatically(classified) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -142,7 +141,7 @@ fun AppAccessScreen(onBack: () -> Unit, classifyApps: Boolean = true) {
             )
             TextButton({
                 if (busy) return@TextButton
-                val pending = apps.filter { state.classifications[it.first] == null }
+                val pending = state.appsNeedingClassification(apps)
                 if (classifyApps && pending.isNotEmpty()) confirmingClassify = true else scope.launch { refresh(false) }
             }, enabled = !busy) { Text(stringResource(if (busy) R.string.appaccess_refreshing else R.string.appaccess_refresh)) }
             TextButton({ recommending = true }) {
