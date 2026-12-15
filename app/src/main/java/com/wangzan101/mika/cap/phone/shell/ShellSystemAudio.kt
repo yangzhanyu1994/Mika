@@ -29,50 +29,72 @@ internal class ShellSystemAudio(private val context: Context) {
     fun open(seconds: Int): Pair<ParcelFileDescriptor, Bundle> {
         val secs = seconds.coerceIn(1, MAX_SECONDS)
         var source = "playback_capture"
-        val record = runCatching { playbackCapture() }.getOrElse { e ->
+        val capture = runCatching { playbackCapture() }.getOrElse { e ->
             Log.w(TAG, "playback capture unavailable, trying submix", e)
             source = "submix"
-            submix()
+            Capture(submix(), null)
         }
-        check(record.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord did not initialize." }
-        val pipe = ParcelFileDescriptor.createPipe()
-        thread(name = "mika-system-audio", isDaemon = true) {
-            val total = secs * RATE * FRAME
-            try {
-                DataOutputStream(ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).buffered()).use { out ->
-                    out.write(header(total))
-                    record.startRecording()
-                    val buf = ByteArray(RATE / 10 * FRAME)
-                    var left = total
-                    while (left > 0) {
-                        val n = record.read(buf, 0, minOf(buf.size, left))
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        left -= n
+        val record = capture.record
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            capture.close()
+            error("AudioRecord did not initialize.")
+        }
+        val pipe = try {
+            ParcelFileDescriptor.createPipe()
+        } catch (t: Throwable) {
+            capture.close()
+            throw t
+        }
+        val info: Bundle
+        try {
+            info = Bundle().apply { putString("source", source); putInt("seconds", secs) }
+            thread(name = "mika-system-audio", isDaemon = true) {
+                val total = secs * RATE * FRAME
+                try {
+                    DataOutputStream(ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).buffered()).use { out ->
+                        out.write(header(total))
+                        record.startRecording()
+                        val buf = ByteArray(RATE / 10 * FRAME)
+                        var left = total
+                        while (left > 0) {
+                            val n = record.read(buf, 0, minOf(buf.size, left))
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            left -= n
+                        }
+                        // 没录满(读出错):补静音,头里写的长度仍然对得上
+                        while (left > 0) { val n = minOf(buf.size, left); buf.fill(0, 0, n); out.write(buf, 0, n); left -= n }
                     }
-                    // 没录满(读出错):补静音,头里写的长度仍然对得上
-                    while (left > 0) { val n = minOf(buf.size, left); buf.fill(0, 0, n); out.write(buf, 0, n); left -= n }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "system audio capture stopped", t)
+                } finally {
+                    runCatching { pipe[1].close() }
+                    capture.close()
                 }
-            } catch (t: Throwable) {
-                Log.w(TAG, "system audio capture stopped", t)
-            } finally {
-                runCatching { record.stop() }
-                record.release()
-                projection?.let { runCatching { it.stop() } }
-                projection = null
             }
+        } catch (t: Throwable) {
+            runCatching { pipe[0].close() }
+            runCatching { pipe[1].close() }
+            capture.close()
+            throw t
         }
-        return pipe[0] to Bundle().apply { putString("source", source); putInt("seconds", secs) }
+        return pipe[0] to info
     }
 
-    private var projection: MediaProjection? = null
+    private data class Capture(val record: AudioRecord, val projection: MediaProjection?) {
+        fun close() {
+            runCatching { record.stop() }
+            runCatching { record.release() }
+            projection?.let { runCatching { it.stop() } }
+        }
+    }
 
     private fun format() = AudioFormat.Builder()
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build()
 
     private fun bufferSize() = maxOf(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT), RATE / 5 * FRAME)
 
-    private fun playbackCapture(): AudioRecord {
+    private fun playbackCapture(): Capture {
         val sm = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
             .invoke(null, "media_projection") as IBinder
         val mgr = Class.forName("android.media.projection.IMediaProjectionManager\$Stub")
@@ -90,16 +112,21 @@ internal class ShellSystemAudio(private val context: Context) {
             c.parameterTypes.size >= 2 && c.parameterTypes[0] == Context::class.java && c.parameterTypes[1] == implClass
         }.apply { isAccessible = true }
         val p = (if (ctor.parameterTypes.size == 2) ctor.newInstance(context, impl) else ctor.newInstance(context, impl, null)) as MediaProjection
-        projection = p
-        val config = AudioPlaybackCaptureConfiguration.Builder(p)
-            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            .addMatchingUsage(AudioAttributes.USAGE_GAME)
-            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            .build()
-        return AudioRecord.Builder().apply {
-            if (Build.VERSION.SDK_INT >= 31) setContext(context)
-            setAudioFormat(format()); setBufferSizeInBytes(bufferSize()); setAudioPlaybackCaptureConfig(config)
-        }.build()
+        return try {
+            val config = AudioPlaybackCaptureConfiguration.Builder(p)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val record = AudioRecord.Builder().apply {
+                if (Build.VERSION.SDK_INT >= 31) setContext(context)
+                setAudioFormat(format()); setBufferSizeInBytes(bufferSize()); setAudioPlaybackCaptureConfig(config)
+            }.build()
+            Capture(record, p)
+        } catch (t: Throwable) {
+            runCatching { p.stop() }
+            throw t
+        }
     }
 
     private fun submix(): AudioRecord = AudioRecord.Builder().apply {

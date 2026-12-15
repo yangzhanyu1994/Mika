@@ -304,20 +304,16 @@ class WebScreen(
 
     override suspend fun screenshotPng(): ByteArray? {
         val tab = currentTab()?.takeIf { !it.crashed && borrowed(it) } ?: return withContext(Dispatchers.IO) { host.latestFramePng() }
-        val bmp = viewFrame(tab) ?: return null
-        return withContext(Dispatchers.IO) {
+        return withOwnedFrame(tab) { bmp ->
             java.io.ByteArrayOutputStream().use { out ->
-                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                bmp.recycle()
-                out.toByteArray()
+                if (bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) out.toByteArray() else null
             }
         }
     }
 
     override suspend fun frameGrid(): FrameGrid? {
         val tab = currentTab()?.takeIf { !it.crashed && borrowed(it) }
-        val bmp = (if (tab != null) viewFrame(tab) else withContext(Dispatchers.IO) { host.latestFrame() }) ?: return null
-        return withContext(Dispatchers.IO) { try { FrameGrid.sample(bmp.width, bmp.height, bmp::getPixel) } finally { bmp.recycle() } }
+        return withOwnedFrame(tab) { bmp -> FrameGrid.sample(bmp.width, bmp.height, bmp::getPixel) }
     }
 
     /** 当前标签是借来的(在用户的界面里,不在网页显示上)。 */
@@ -327,12 +323,32 @@ class WebScreen(
      * 借来的标签此刻的样子:把视图本身画进一张图(和视图像素一一对应,点按坐标照用),不含盖在它上面的界面(对话面板)。
      * 视图还没排版时为 null。
      */
-    private suspend fun viewFrame(tab: WebTab): android.graphics.Bitmap? = withContext(Dispatchers.Main) {
+    private fun viewFrame(tab: WebTab): android.graphics.Bitmap? {
         val v = tab.view
-        if (tab.destroyed || v.width <= 0 || v.height <= 0) return@withContext null
-        runCatching {
-            android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
-        }.onFailure { Log.w(TAG, "could not draw borrowed tab ${tab.id}", it) }.getOrNull()
+        if (tab.destroyed || v.width <= 0 || v.height <= 0) return null
+        var bmp: android.graphics.Bitmap? = null
+        return try {
+            val frame = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp = frame
+            v.draw(android.graphics.Canvas(frame))
+            frame
+        } catch (e: Exception) {
+            bmp?.recycle()
+            Log.w(TAG, "could not draw borrowed tab ${tab.id}", e)
+            null
+        }
+    }
+
+    private suspend fun <T> withOwnedFrame(tab: WebTab?, consume: (android.graphics.Bitmap) -> T): T? {
+        var frame: android.graphics.Bitmap? = null
+        try {
+            if (tab == null) withContext(Dispatchers.IO) { frame = host.latestFrame() }
+            else withContext(Dispatchers.Main) { frame = viewFrame(tab) }
+            val bmp = frame ?: return null
+            return withContext(Dispatchers.IO) { consume(bmp) }
+        } finally {
+            frame?.recycle()
+        }
     }
 
     /**
