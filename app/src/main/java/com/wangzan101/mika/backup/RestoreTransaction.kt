@@ -65,14 +65,25 @@ internal class RestoreTransaction(
         discard()
     }
 
-    fun replace(paths: List<String>, bytesFor: (Int) -> ByteArray) {
+    fun replace(paths: List<String>, bytesFor: (Int) -> ByteArray) =
+        replaceStreaming(paths, {}) { index, output -> output.write(bytesFor(index)) }
+
+    fun replaceStreaming(
+        paths: List<String>,
+        checkActive: () -> Unit,
+        writeTo: (Int, java.io.OutputStream) -> Unit,
+    ) {
         recover()
         if (paths.isEmpty()) return
         if (!directory.mkdir()) throw BackupException("Cannot create restore staging directory")
         try {
             val items = paths.mapIndexed { i, path ->
                 val target = resolve(path)
-                write(staged(i), bytesFor(i))
+                checkActive()
+                FileOutputStream(staged(i)).use { output ->
+                    writeTo(i, output)
+                    output.fd.sync()
+                }
                 val existed = target.exists()
                 if (existed) {
                     check(target.isFile) { "Invalid restore destination" }
@@ -85,6 +96,8 @@ internal class RestoreTransaction(
                 }
                 Item(path, existed)
             }
+            // Last cancellation boundary: once journaled, finish the commit or roll back as a unit.
+            checkActive()
             val pending = File(directory, "preparing")
             write(pending, Json.encodeToString(items).encodeToByteArray())
             move(pending, journal)
@@ -107,7 +120,7 @@ internal class RestoreTransaction(
                     it.addSuppressed(rollback)
                 }
             }
-            if (failure is BackupException) throw failure
+            if (failure is BackupException || failure is java.util.concurrent.CancellationException) throw failure
             throw BackupException("Restore aborted; no files replaced").also { it.initCause(failure) }
         }
         discard()

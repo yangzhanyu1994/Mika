@@ -606,6 +606,148 @@ class BackupEngineTest {
         assertEquals("after recovery", old.readText())
     }
 
+    private fun syntheticPassword() = "test-only-口令".toCharArray()
+
+    private fun protectedBackup(files: File, prefs: File): ByteArray {
+        val output = ByteArrayOutputStream()
+        engine(files, prefs, exportCipher).export(output, syntheticPassword())
+        return output.toByteArray()
+    }
+
+    @Test fun protectedRoundTripKeepsLocalKeysAndBindsOverwriteToExactSnapshot() {
+        val files = tmp.newFolder()
+        val prefs = tmp.newFolder()
+        buildSource(files, prefs)
+        val archive = protectedBackup(files, prefs)
+        val second = protectedBackup(files, prefs)
+        assertFalse(archive.contentEquals(second))
+        val destination = tmp.newFolder()
+        val existing = destination.write("settings/providers.json", "preserve me")
+        val restore = engine(destination, tmp.newFolder(), importCipher)
+        assertTrue(restore.isEncrypted(archive.inputStream()))
+        assertFalse(restore.isEncrypted(exportBytes(files, prefs).inputStream()))
+        assertFalse(archive.decodeToString().contains("manifest.json"))
+        assertTrue(restore.inspect(archive.inputStream(), syntheticPassword()).entries.isNotEmpty())
+        val pending = runCatching {
+            restore.import(archive.inputStream(), password = syntheticPassword())
+        }.exceptionOrNull() as BackupOverwriteRequired
+        assertTrue(runCatching {
+            restore.importConfirmed(second.inputStream(), pending.fingerprint, syntheticPassword())
+        }.exceptionOrNull() is BackupOverwriteRequired)
+        assertEquals("preserve me", existing.readText())
+        restore.importConfirmed(archive.inputStream(), pending.fingerprint, syntheticPassword())
+        assertEquals(tasks, TaskMemoryFile(destination, importCipher) { 1L }.load())
+        assertEquals("memory-plain", importCipher.decrypt(File(destination, "memory/memory.bin").readBytes()).decodeToString())
+    }
+
+    @Test fun noWritesOnMissingWrongPasswordTruncationTrailingBytesOrTamperedTag() {
+        val files = tmp.newFolder()
+        val prefs = tmp.newFolder()
+        buildSource(files, prefs)
+        files.write("large.dat", kotlin.random.Random(3).nextBytes(180_000))
+        val archive = protectedBackup(files, prefs)
+        val dst = tmp.newFolder()
+        val targetPrefs = tmp.newFolder()
+        val old = dst.write("settings/providers.json", "old")
+        var accessed = false
+        val restore = BackupEngine(dst, targetPrefs, { accessed = true; importCipher }, onRestored = { accessed = true })
+        val changed = archive.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        val reordered = archive.copyOf().also {
+            val first = 32
+            val frame = 4 + 65536 + 16
+            archive.copyInto(it, first, first + frame, first + 2 * frame)
+            archive.copyInto(it, first + frame, first, first + frame)
+        }
+        for ((data, secret) in listOf(
+            archive to null,
+            archive to charArrayOf(),
+            archive to "wrong-test".toCharArray(),
+            changed to syntheticPassword(),
+            reordered to syntheticPassword(),
+            archive.copyOf(archive.size - 20) to syntheticPassword(),
+            (archive + 0.toByte()) to syntheticPassword(),
+            exportBytes(files, prefs) to syntheticPassword(),
+        )) {
+            val failure = runCatching { restore.import(data.inputStream(), true, secret) }.exceptionOrNull()
+            assertTrue(failure is BackupAuthenticationFailed)
+            assertFalse(failure?.message.orEmpty().contains("wrong-test"))
+            assertFalse(accessed)
+            assertEquals("old", old.readText())
+            assertFalse(File(dst, "large.dat").exists())
+            assertTrue(targetPrefs.listFiles().isNullOrEmpty())
+            assertFalse(File(dst.parentFile, ".mika-backup-${dst.name}.tmp").exists())
+        }
+    }
+
+    @Test fun cancelAndOversizeNeverPublishOrCommit() {
+        val files = tmp.newFolder()
+        val prefs = tmp.newFolder()
+        files.write("a.dat", ByteArray(16384))
+        val archive = protectedBackup(files, prefs)
+        val dst = tmp.newFolder()
+        val old = dst.write("a.dat", "unchanged")
+        var opened = false
+        val limited = BackupEngine(files, prefs, { exportCipher }, maxBackupBytes = 1024)
+        assertTrue(runCatching {
+            limited.export(syntheticPassword()) { opened = true; ByteArrayOutputStream() }
+        }.exceptionOrNull() is BackupTooLargeException)
+        assertTrue(runCatching {
+            limited.export(charArrayOf()) { opened = true; ByteArrayOutputStream() }
+        }.exceptionOrNull() is BackupAuthenticationFailed)
+        assertFalse(opened)
+        val small = BackupEngine(dst, tmp.newFolder(), { importCipher }, maxBackupBytes = 1024)
+        assertTrue(runCatching {
+            small.import(archive.inputStream(), true, syntheticPassword())
+        }.exceptionOrNull() is BackupTooLargeException)
+        val stage = File(dst.parentFile, ".mika-restore-${dst.name}")
+        val interrupted = BackupEngine(dst, tmp.newFolder(), { importCipher }, checkActive = {
+            if (stage.exists()) throw java.util.concurrent.CancellationException()
+        })
+        assertTrue(runCatching {
+            interrupted.import(archive.inputStream(), true, syntheticPassword())
+        }.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertFalse(stage.exists())
+        assertEquals("unchanged", old.readText())
+    }
+
+    @Test fun nearLimitSingleEntryStreamsInBothDirections() {
+        val files = tmp.newFolder()
+        val source = File(files, "archive.dat")
+        val size = BackupEngine.MAX_BACKUP_BYTES - 65536
+        java.io.RandomAccessFile(source, "rw").use { it.setLength(size); it.seek(size - 1); it.write(73) }
+        val archive = tmp.newFile()
+        engine(files, tmp.newFolder(), exportCipher).export(archive.outputStream(), syntheticPassword())
+        val dst = tmp.newFolder()
+        archive.inputStream().use { engine(dst, tmp.newFolder(), importCipher).import(it, password = syntheticPassword()) }
+        java.io.RandomAccessFile(File(dst, "archive.dat"), "r").use {
+            assertEquals(size, it.length())
+            it.seek(size - 1)
+            assertEquals(73, it.read())
+        }
+    }
+
+    @Test fun pluginPackagesAndConsentStayLocalEvenForLegacyRestores() {
+        val files = tmp.newFolder()
+        files.write("plugins/registry.json", "fixture")
+        files.write("other", "portable")
+        val legacy = exportBytes(files, tmp.newFolder())
+        val entries = readZip(legacy).toMutableMap()
+        assertFalse(entries.containsKey("files/plugins/registry.json"))
+        val destination = tmp.newFolder()
+        val local = destination.write("plugins/registry.json", "local")
+        val restore = engine(destination, tmp.newFolder(), importCipher)
+        val manifest = restore.inspect(legacy.inputStream())
+        val extra = listOf("files/plugins/registry.json", "files/plugins/example/metadata.json")
+        extra.forEach { entries[it] = "fixture".encodeToByteArray() }
+        val changed = manifest.copy(entries = manifest.entries + extra.map { BackupEntryInfo(it, false) })
+        entries["manifest.json"] = kotlinx.serialization.json.Json
+            .encodeToString(BackupManifest.serializer(), changed).encodeToByteArray()
+        restore.import(writeZip(entries).inputStream(), replace = true)
+        assertEquals("local", local.readText())
+        assertFalse(File(destination, "plugins/example/metadata.json").exists())
+        assertEquals("portable", File(destination, "other").readText())
+    }
+
     private fun readZip(zip: ByteArray): Map<String, ByteArray> {
         val entries = mutableMapOf<String, ByteArray>()
         java.util.zip.ZipInputStream(ByteArrayInputStream(zip)).use { input ->
