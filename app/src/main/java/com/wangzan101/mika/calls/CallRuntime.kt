@@ -934,7 +934,13 @@ class CallRuntime(private val app: MikaApp) {
             if (!notifications.show(w.id, announced(detail.orEmpty(), w.track?.number ?: w.requestedNumber), ringing = w.direction == CallDirection.INCOMING)) {
                 throw CallProblem("需要打开 AI 电话通知，才能随时取消或接管")
             }
-            if (!interactiveForeground()) acquireCallWakeLock(w, 20_000L)
+            if (!interactiveForeground()) {
+                val answerDelay = ((w.autoDelayEndsAt ?: SystemClock.elapsedRealtime()) -
+                    SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                val budget = if (w.direction == CallDirection.OUTGOING) CallPolicy.DIAL_TIMEOUT_MS + 55_000L + 20_000L
+                    else answerDelay + CallPolicy.CONTROL_TIMEOUT_MS + 20_000L
+                acquireCallWakeLock(w, budget)
+            }
             if (w.automatic) waitAutoAnswerDelay(w)
             prerequisite(ignoreWork = true)?.let { throw CallProblem(it) }
             validateTarget(w)

@@ -11,8 +11,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.Closeable
 import java.io.InputStream
@@ -200,5 +202,13 @@ class LegacySseMcpClientTest {
             runCatching { server.close() }
             pool.shutdownNow()
         }
+    }
+
+    @Test fun endpointRemainsOnTheConfiguredOrigin() {
+        val origin = "https://mcp.example.test:8443/sse".toHttpUrl()
+        assertEquals("https://mcp.example.test:8443/session", LegacySseMcpEndpoint.resolveEndpoint(origin, "/session")?.toString())
+        assertNull(LegacySseMcpEndpoint.resolveEndpoint(origin, "https://mcp.example.test/session"))
+        assertNull(LegacySseMcpEndpoint.resolveEndpoint(origin, "http://mcp.example.test:8443/session"))
+        assertNull(LegacySseMcpEndpoint.resolveEndpoint(origin, "https://other.example.test:8443/session"))
     }
 }

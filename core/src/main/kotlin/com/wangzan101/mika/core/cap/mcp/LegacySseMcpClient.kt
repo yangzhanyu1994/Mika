@@ -155,7 +155,10 @@ class LegacySseMcpEndpoint private constructor(
                 response.close()
                 throw McpClientException("legacy MCP SSE returned HTTP ${response.code}")
             }
-            val body = response.body ?: throw McpClientException("legacy MCP SSE returned no body")
+            val body = response.body ?: run {
+                response.close()
+                throw McpClientException("legacy MCP SSE returned no body")
+            }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
             val endpointUrl = CompletableDeferred<HttpUrl>()
@@ -233,7 +236,7 @@ class LegacySseMcpEndpoint private constructor(
                 body.close()
                 throw e
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
 
         private val SSE_JSON = Json { ignoreUnknownKeys = true }
 
@@ -287,12 +290,10 @@ class LegacySseMcpEndpoint private constructor(
         }
 
         /** endpoint 事件会给绝对或相对地址;不允许跳协议、带 userinfo 或换主机。 */
-        private fun resolveEndpoint(base: HttpUrl, payload: String): HttpUrl? {
+        internal fun resolveEndpoint(base: HttpUrl, payload: String): HttpUrl? {
             val url = base.resolve(payload.trim()) ?: return null
-            if (url.scheme != "http" && url.scheme != "https") return null
-            if (base.isHttps && !url.isHttps) return null
+            if (url.scheme != base.scheme || url.host != base.host || url.port != base.port) return null
             if (url.username.isNotEmpty() || url.password.isNotEmpty()) return null
-            if (url.host != base.host) return null
             return url
         }
     }

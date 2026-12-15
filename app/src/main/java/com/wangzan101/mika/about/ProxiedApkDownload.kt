@@ -79,7 +79,8 @@ class ProxiedApkDownload(
         suspend fun fetch(http: OkHttpClient, url: String, file: File, onCall: (Call) -> Unit = {}, progress: (Long, Long) -> Unit) {
             val part = File(file.path + PART)
             try {
-                val call = http.newCall(Request.Builder().url(url).build())
+                val call = http.newBuilder().followSslRedirects(false).build()
+                    .newCall(Request.Builder().url(url).build())
                 onCall(call)
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")

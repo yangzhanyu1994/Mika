@@ -226,6 +226,16 @@ class RunRecoveryTest {
     }
 
     // 任务服务被销毁时标了中断(进程还在):当场告知一次,之后再扫(下次启动)也不重复
+    @Test fun interruptedConversationAppendIsIdempotentBeforeNoticeDelivery() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(this)
+        val run = run("a", RunPhase.Interrupted)
+        rig.store.save(run)
+        rig.conversations.append(run.threadId, Turn(run.goal, "previous interrupted result", "failed", runId = "interrupted:a"))
+        rig.recovery.settleInterrupted()
+        assertEquals(1, rig.conversations.turns(run.threadId).size)
+        assertEquals(1, rig.channel.sent.size)
+    }
+
     @Test fun runInterruptedByServiceDestroyIsToldExactlyOnce() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig(this)
         rig.store.save(run("a"))
@@ -291,7 +301,7 @@ class RunRecoveryTest {
         val turns = rig.conversations.turns("thread-a")
         assertEquals(1, turns.size)
         assertEquals("failed", turns.single().status)
-        assertEquals(null, turns.single().runId)
+        assertEquals("interrupted:a", turns.single().runId)
         assertEquals("目标 a", turns.single().userText)
         assertEquals("任务中断了，可以重新发起。", turns.single().outcome)
     }

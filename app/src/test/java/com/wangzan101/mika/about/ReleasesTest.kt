@@ -16,7 +16,7 @@ class ReleasesTest {
           "body": "### 新增\r\n- 附件面板\r\n",
           "assets": [
             {"name": "mika-0.2.0-gpl-sources.tar.gz", "browser_download_url": "https://github.com/x/src.tar.gz"},
-            {"name": "mika-0.2.0.apk", "browser_download_url": "https://github.com/x/mika-0.2.0.apk", "size": 12345, "digest": "sha256:abc"}
+            {"name": "mika-0.2.0.apk", "browser_download_url": "https://github.com/yangzhanyu1994/Mika/releases/download/v0.2.0/mika-0.2.0.apk", "size": 12345, "digest": "sha256:abc"}
           ]
         }
     """.trimIndent()
@@ -28,7 +28,7 @@ class ReleasesTest {
         assertEquals("Mika 0.2.0", r.name)
         assertEquals("2026-11-05", r.date)
         assertEquals("https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.0", r.pageUrl)
-        assertEquals("https://github.com/x/mika-0.2.0.apk", r.apkUrl)
+        assertEquals("https://github.com/yangzhanyu1994/Mika/releases/download/v0.2.0/mika-0.2.0.apk", r.apkUrl)
         assertEquals(r.apkUrl, r.downloadUrl)
         assertEquals(12345L, r.apkSize)
         assertEquals("sha256:abc", r.apkDigest)
@@ -66,8 +66,8 @@ class ReleasesTest {
           "tag_name": "v0.1.40",
           "html_url": "https://github.com/yangzhanyu1994/Mika/releases/tag/v0.1.40",
           "assets": [
-            {"name": "Mika-v0.1.40-arm64.apk", "browser_download_url": "https://github.com/x/Mika-v0.1.40-arm64.apk", "size": 50, "digest": "sha256:arm"},
-            {"name": "Mika-v0.1.40.apk", "browser_download_url": "https://github.com/x/Mika-v0.1.40.apk", "size": 80, "digest": "sha256:all"}
+            {"name": "Mika-v0.1.40-arm64.apk", "browser_download_url": "https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40-arm64.apk", "size": 50, "digest": "sha256:arm"},
+            {"name": "Mika-v0.1.40.apk", "browser_download_url": "https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40.apk", "size": 80, "digest": "sha256:all"}
           ]
         }
     """.trimIndent()
@@ -75,7 +75,7 @@ class ReleasesTest {
     @Test
     fun arm64DevicePicksTheArm64Apk() {
         val r = Releases.fromGitHub(split, listOf("arm64-v8a", "armeabi-v7a", "armeabi"))
-        assertEquals("https://github.com/x/Mika-v0.1.40-arm64.apk", r.apkUrl)
+        assertEquals("https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40-arm64.apk", r.apkUrl)
         assertEquals(50L, r.apkSize)
         assertEquals("sha256:arm", r.apkDigest)
     }
@@ -84,7 +84,7 @@ class ReleasesTest {
     fun otherDevicesPickTheUniversalApk() {
         for (abis in listOf(listOf("x86_64", "x86"), listOf("armeabi-v7a", "armeabi"), emptyList())) {
             val r = Releases.fromGitHub(split, abis)
-            assertEquals(abis.toString(), "https://github.com/x/Mika-v0.1.40.apk", r.apkUrl)
+            assertEquals(abis.toString(), "https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40.apk", r.apkUrl)
             assertEquals("sha256:all", r.apkDigest)
         }
     }
@@ -92,10 +92,23 @@ class ReleasesTest {
     @Test
     fun archApkForAnotherDeviceIsNotOffered() {
         val only = """{"tag_name":"v0.1.40","html_url":"https://github.com/yangzhanyu1994/Mika/releases/tag/v0.1.40",
-            "assets":[{"name":"Mika-v0.1.40-arm64.apk","browser_download_url":"https://github.com/x/Mika-v0.1.40-arm64.apk"}]}"""
+            "assets":[{"name":"Mika-v0.1.40-arm64.apk","browser_download_url":"https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40-arm64.apk"}]}"""
         val r = Releases.fromGitHub(only, listOf("x86_64", "x86"))
         assertNull(r.apkUrl)
         assertEquals(r.pageUrl, r.downloadUrl)
-        assertEquals("https://github.com/x/Mika-v0.1.40-arm64.apk", Releases.fromGitHub(only, listOf("arm64-v8a")).apkUrl)
+        assertEquals("https://github.com/yangzhanyu1994/Mika/releases/download/v0.1.40/Mika-v0.1.40-arm64.apk", Releases.fromGitHub(only, listOf("arm64-v8a")).apkUrl)
+    }
+
+    @Test fun invalidReleaseDestinationsAreNotKept() {
+        val response = """{"tag_name":"v2.1.0","html_url":"https://example.test/tag/v2.1.0",
+            "assets":[{"name":"Mika.apk","browser_download_url":"https://github.com/example/other/releases/download/v2.1.0/Mika.apk"}]}"""
+        val release = Releases.fromGitHub(response)
+        assertEquals("${MikaLinks.RELEASES}/tag/v2.1.0", release.pageUrl)
+        assertNull(release.apkUrl)
+        val cached = Releases.fromJson(kotlinx.serialization.json.JsonObject(mapOf(
+            "version" to kotlinx.serialization.json.JsonPrimitive("2.1.0"),
+            "pageUrl" to kotlinx.serialization.json.JsonPrimitive("http://github.com/yangzhanyu1994/Mika/releases/tag/v2.1.0"),
+        )))!!
+        assertEquals(MikaLinks.RELEASES, cached.pageUrl)
     }
 }

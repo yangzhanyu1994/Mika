@@ -111,14 +111,13 @@ class EnvironmentSceneMonitor : Service() {
         super.onCreate()
         val channel = NotificationChannel(CHANNEL, getString(R.string.scene_monitor_channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        promote()
     }
 
     private fun promote() {
         val note = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.env_monitor_title)).setContentText(getString(R.string.env_monitor_body))
             .setOngoing(true).setContentIntent(TaskService.openApp(this)).build()
-        val hasLocations = store.load() && store.rules.value.any { it.enabled && it.observes(SceneSignal.Location) }
+        val hasLocations = store.rules.value.any { it.enabled && it.observes(SceneSignal.Location) }
         if (Build.VERSION.SDK_INT >= 34) {
             val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
                 if (hasLocations && fineGranted(this) && backgroundGranted(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
@@ -127,11 +126,21 @@ class EnvironmentSceneMonitor : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!store.load() || FeatureFlags.get(this).quitRequested() || store.rules.value.none { it.enabled }) {
-            stopSelf(); return START_NOT_STICKY
-        }
+        // Acknowledge the foreground start before any early return.
         val promoted = runCatching { promote() }.isSuccess
-        if (!promoted) { stopSelf(); return START_NOT_STICKY }
+        if (!promoted) { stopSelf(startId); return START_NOT_STICKY }
+        if (!store.load() || FeatureFlags.get(this).quitRequested() || store.rules.value.none { it.enabled }) {
+            stopObservers()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (!runCatching { promote() }.isSuccess) {
+            stopObservers()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         stopObservers()
         backgroundAtStart.value = backgroundGranted(this)
         val rules = store.rules.value.filter { it.enabled }
@@ -141,6 +150,12 @@ class EnvironmentSceneMonitor : Service() {
         if (rules.any { it.observes(SceneSignal.Bluetooth) } && BluetoothSceneMonitor.permissionGranted(this)) startBluetooth()
         if (watchingCompound) clock.run()
         active.value = callback != null || listening || bluetoothRegistered
+        if (!active.value && !watchingCompound) {
+            stopObservers()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
