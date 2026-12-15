@@ -108,6 +108,7 @@ import com.wangzan101.mika.record.RunStore
 import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.settings.RunApproval
 import com.wangzan101.mika.settings.Prerequisites
+import com.wangzan101.mika.shell.IMikaShell
 import com.wangzan101.mika.takeover.HandoverActivity
 import com.wangzan101.mika.takeover.HandoverActivityCounter
 import com.wangzan101.mika.takeover.Takeover
@@ -162,6 +163,23 @@ import com.wangzan101.mika.core.cap.web.WEB
  */
 internal fun restorePipSound(takeover: Takeover?, restorePhone: () -> Unit) {
     if (takeover?.unmute() != true) restorePhone()
+}
+
+/** 只有带 MCP 的触发任务才在此处刷新锁屏状态；普通任务仍走原来的手机门控。 */
+internal inline fun deferTaskPhoneOpening(origin: RunOrigin, hasMcp: () -> Boolean, refreshLocked: () -> Boolean): Boolean =
+    origin == RunOrigin.Trigger && hasMcp() && refreshLocked()
+
+/** 预览与手动操作共用检查；短信隐私优先，取消不能误当成访问被拒。 */
+internal suspend inline fun taskPhonePreviewAllowed(imagesPrivate: Boolean, checkAccess: () -> Unit): Boolean {
+    if (imagesPrivate) return false
+    return try {
+        checkAccess()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: com.wangzan101.mika.core.access.AppAccessDenied) {
+        false
+    }
 }
 
 private val deepSeekPrices by lazy { DeepSeekPriceCache(ProviderStore.modelHttp) }
@@ -712,25 +730,30 @@ class TaskRun(
 
     suspend fun execute(priorTurns: List<Turn>): TaskState {
         noticeTainted = NoticeTurn.tainted(priorTurns)
-        // 手机一侧(内置助手、无障碍、虚拟屏)第一次 launch_app 时才接上:只用网页、沙箱的任务不需要它们
-        var connection: com.wangzan101.mika.cap.phone.shell.ShellBinding? = null
-        var smsLogin: com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin? = null
         phone = null
+        return Execution().start(priorTurns)
+    }
+
+    /** 每轮独立的资源与状态。所有提前返回、异常和取消都走同一个收尾入口。 */
+    private inner class Execution {
+        // 手机一侧(内置助手、无障碍、虚拟屏)第一次 launch_app 时才接上:只用网页、沙箱的任务不需要它们
+        private var connection: com.wangzan101.mika.cap.phone.shell.ShellBinding? = null
+        private var smsLogin: com.wangzan101.mika.cap.phone.sms.AndroidSmsLogin? = null
         // 虚拟屏、网页显示等:建好当场归它,收尾时一起放掉;不经「建完再记到变量」,取消落在中间也不会漏
-        val resources = ResourceScope()
-        var watcher: DeviceStateWatcher? = null
-        var mute: AudioMute? = null
+        private val resources = ResourceScope()
+        private var watcher: DeviceStateWatcher? = null
+        private var mute: AudioMute? = null
         // 模型标下的任务结束时各 App 的去留(在手机端口上);收尾时交给内置助手
-        var afterTask: com.wangzan101.mika.core.uistate.AfterTaskMarks? = null
-        var shellDeath: IBinder.DeathRecipient? = null
-        var shellBinder: IBinder? = null
-        val traces = (service.application as MikaApp).detailedTraces
-        val traceTicket = traces.ticket()
-        var record: RunHandle? = null
-        var runStore: RunStore? = null
+        private var afterTask: com.wangzan101.mika.core.uistate.AfterTaskMarks? = null
+        private var shellDeath: IBinder.DeathRecipient? = null
+        private var shellBinder: IBinder? = null
+        private val traces = (service.application as MikaApp).detailedTraces
+        private val traceTicket = traces.ticket()
+        private var record: RunHandle? = null
+        private var runStore: RunStore? = null
         // 整个运行共用一份已报告 Token 预算；子任务沿用协程上下文里的这份，不另开额度。
-        val tokenBudget = if (conditionCheck) null else FeatureFlags.get(service).taskTokenBudget()
-        val tally = RunUsageTally(tokenBudget, deepSeekCost =
+        private val tokenBudget = if (conditionCheck) null else FeatureFlags.get(service).taskTokenBudget()
+        private val tally = RunUsageTally(tokenBudget, deepSeekCost =
             if (FeatureFlags.get(service).showTaskCost()) DeepSeekRunCost() else null) { usage, attempts ->
             _conversationUsage.update { total ->
                 val used = usage?.let { it.inputTokens.toLong() + it.outputTokens } ?: 0L
@@ -739,22 +762,31 @@ class TaskRun(
             }
         }
         // 第一次打开网址时才建;没建过就不用关
-        var webStack: WebStack? = null
+        private var webStack: WebStack? = null
         // 当前界面(手机/网页)要看分发器;画中画的画面来源随它切换
-        var dispatcher: ToolDispatcher? = null
-        var mcpEvents: AutoCloseable? = null
-        var liveFeed: AutoCloseable? = null
+        private var dispatcher: ToolDispatcher? = null
+        private var mcpEvents: AutoCloseable? = null
+        private var liveFeed: AutoCloseable? = null
         // 询问 / 自主:开工时取一份,开发者选项里换开关时跟着变;收尾时交还
-        val approvalControl = (service.application as MikaApp).approvalControl
-        var approval: RunApproval? = null
+        private val approvalControl = (service.application as MikaApp).approvalControl
+        private var approval: RunApproval? = null
         // 任务期间的旁路协程(助手连接状态、静音与挪走监视、状态发布),任务结束一并取消
-        val side = CoroutineScope(
+        private val side = CoroutineScope(
             scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) +
                 CoroutineExceptionHandler { _, e -> Log.w(TAG, "task side job failed", e) },
         )
-        sideScope = side
-        var deferRelockForCompletion = false
-        try {
+        private var deferRelockForCompletion = false
+
+        suspend fun start(priorTurns: List<Turn>): TaskState {
+            sideScope = side
+            return try {
+                prepareSession(priorTurns)
+            } finally {
+                finalizeRun()
+            }
+        }
+
+        private suspend fun prepareSession(priorTurns: List<Turn>): TaskState {
             // 用户在「干活时」关掉了常亮就不拿唤醒锁;开跑就按此刻的状态(准备中)拿上:
             // 开模型、读知识、选路线、判断意图这些第一步之前的准备和推理期间屏幕也不熄
             awake = if (FeatureFlags.get(service).keepScreenOn()) KeepAwake(service.wakeLock.lease(), side).also { it.onState(_state.value) } else null
@@ -779,28 +811,46 @@ class TaskRun(
                 val learnedNotes = legacyNames().let { legacy -> memoryRuntime.appKnowledge().notes().mapValues { it.value.copy(text = legacy.rewrite(it.value.text)) } }
                 KnowledgeStore(KnowledgeStore.loadBundled(), userNotes, learnedNotes) to GuideCatalog.loadBundled()
             }
-            val appAccess = (service.application as MikaApp).appAccess
-            // 应用访问边界:工具和预览画面共用一份(下面接手机端口时建),窗口没变时核对结果直接沿用,预览不必每一帧都问窗口
-            var accessGuard: com.wangzan101.mika.core.uistate.AppAccessScreenPort? = null
-            var smsPrivacy: com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen? = null
-            suspend fun previewAllowed(): Boolean {
-                if (smsPrivacy?.imagesPrivate == true) return false
-                val guard = accessGuard ?: return false
-                return try {
-                    guard.checkAppAccess()
-                    true
-                } catch (e: CancellationException) { throw e }
-                catch (_: com.wangzan101.mika.core.access.AppAccessDenied) { false }
-            }
+            return setupSessionCapabilities(priorTurns, pageLoan, model, light, routedLight, vision, knowledge, skills)
+        }
+
+        /** 只装配端口与访问边界，延迟到手机端口首次使用时才占座、连接和创建显示。 */
+        private inner class PhoneSession(private val skills: GuideCatalog) {
+            private val appAccess = (service.application as MikaApp).appAccess
             val metrics = mainScreenMetrics()
             // 在 App 里操作的节奏(设置 › 任务运行);评测、真机验收按钩子覆盖
             val pace = env.evalHooks.operatingPace ?: FeatureFlags.get(service).operatingPace()
             // 助手是否连着;没接上手机之前当作连着(网页、沙箱的步骤不看它)
             val shellUp = MutableStateFlow(true)
             val states = DeviceStateWatcher(service) { id -> phone?.shell?.topTaskId(id) ?: -1 }.also { watcher = it }
+            val phoneScreen = LazyPhoneScreen(metrics.widthPixels, metrics.heightPixels,
+                listApps = { withContext(Dispatchers.IO) { launchableApps(service.packageManager, service.packageName) } },
+                // 另一份用户里的 App 要问内置助手:助手已经连着才问,不为它去接
+                appCopies = {
+                    phoneServices.hub.shell.value?.let { s ->
+                        withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
+                    }.orEmpty()
+                },
+                // shareWorkspaceAudio is always supplied to AndroidScreen, so this capability check stays lazy.
+                canShareAudio = true,
+                calendarBulkWriter = { events ->
+                    withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
+                },
+            ) { connectPhone() }
+            // 预览与工具共用同一个应用访问和短信隐私边界，窗口未变时可复用核对结果。
+            val accessedPhone = com.wangzan101.mika.core.uistate.AppAccessScreenPort(
+                phoneScreen, appAccess,
+                packages = { phone?.screen?.accessPackages().orEmpty() },
+                protectedUi = { appAccess.sensitiveUi }, ownPackage = service.packageName,
+                windowToken = { ScreenAccessibility.windowGeneration() },
+            )
+            val privatePhone = com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen(accessedPhone)
+
+            private suspend fun previewAllowed(): Boolean =
+                taskPhonePreviewAllowed(privatePhone.imagesPrivate) { accessedPhone.checkAppAccess() }
 
             /** 第一次接手机前取一个手机座位(座位一直留到任务收尾,由 [TaskCenter] 收尾时放)。 */
-            suspend fun takePhoneSeat() {
+            private suspend fun takePhoneSeat() {
                 val before = _state.value
                 var waiting: TaskState? = null
                 service.seats.take(key) { holders ->
@@ -814,7 +864,7 @@ class TaskRun(
             }
 
             /** 接上手机:连内置助手、等无障碍、备好(到第一次 launch_app 才建的)虚拟屏;缺一样就报 phone_unavailable。 */
-            suspend fun connectPhone(): AndroidScreen {
+            private suspend fun connectPhone(): AndroidScreen {
                 // 版本要求只属于手机操作;旧系统仍可聊天、使用网页和沙箱,也不应被引导去配对不支持的助手。
                 if (Build.VERSION.SDK_INT < Prerequisites.MIN_SDK) throw PhoneUnavailable(TaskService.TOO_OLD)
                 takePhoneSeat()
@@ -851,53 +901,7 @@ class TaskRun(
                 shellBinder = shell.asBinder()
                 side.launch { conn.shell.map { it != null }.collect { shellUp.value = it } }
                 val agentDisplay = LazyAgentDisplay(metrics.widthPixels, metrics.heightPixels) {
-                    suspend fun create() = resources.acquire(Dispatchers.IO, AgentDisplay::release) { AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java)) }
-                    try {
-                        create()
-                    } catch (e: Exception) {
-                        if (e is CancellationException || e !is IllegalStateException && e !is RemoteException) throw e
-                        if (!service.otherRunHasDisplay(this@TaskRun)) throw e
-                        // 外壳建不出第二块屏:本任务排在后面,等别的任务的屏都放掉再建
-                        publish(TaskState.Held(GateReason.queued(WAITING_DISPLAY)))
-                        while (service.otherRunHasDisplay(this@TaskRun)) delay(DISPLAY_RETRY_MS)
-                        create()
-                    }.also { d ->
-                        _displayId.value = d.displayId
-                        suspend fun manualTargetReady(): Boolean {
-                            states.refresh()
-                            return !stopPressed && job?.isActive == true && shellUp.value && !states.locked.value &&
-                                !conditionCheck && _displayId.value == d.displayId && _frames.value != null &&
-                                dispatcher?.surface != WEB && gate?.movedAwayPending != true &&
-                                gate?.userOnPagePending != true && takeover?.stage?.value != Takeover.Stage.HandedOver &&
-                                previewAllowed()
-                        }
-                        _pipInput.value = PipInputImpl(
-                            shell, d, pipControl,
-                            beginControlFn = { session -> beginPipControl(session) { manualTargetReady() && shell.topTaskId(d.displayId) >= 0 } },
-                            endControlFn = ::continueAfterPipControl,
-                            releaseControlFn = { session -> scope.launch { endPipControl(session) } },
-                            targetReady = ::manualTargetReady,
-                        )
-                        side.launch {
-                            combine(d.frames, _appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
-                                if (dispatcher?.surface != WEB) {
-                                    val allowed = frame.takeIf { previewAllowed() }
-                                    if (dispatcher?.surface != WEB) {
-                                        _frames.value = allowed
-                                        _phoneFrames.value = allowed.takeIf { shown }
-                                    }
-                                }
-                            }
-                        }
-                        side.launch {
-                            appAccess.state.collect {
-                                if (dispatcher?.surface != WEB && !previewAllowed()) {
-                                    _frames.value = null
-                                    _phoneFrames.value = null
-                                }
-                            }
-                        }
-                    }
+                    prepareDisplay(shell)
                 }
                 val audio = recovery.audioMute(shell, key).also { mute = it }
                 val muter = appMuter(shell, audio)
@@ -933,29 +937,115 @@ class TaskRun(
                 watchTarget(side0, states)
                 return screen
             }
-            val phoneScreen = LazyPhoneScreen(metrics.widthPixels, metrics.heightPixels,
-                listApps = { withContext(Dispatchers.IO) { launchableApps(service.packageManager, service.packageName) } },
-                // 另一份用户里的 App 要问内置助手:助手已经连着才问,不为它去接
-                appCopies = {
-                    phoneServices.hub.shell.value?.let { s ->
-                        withContext(Dispatchers.IO) { runCatching { AppCopyReader.read(s, launchableApps(service.packageManager, service.packageName)) }.getOrNull() }
-                    }.orEmpty()
-                },
-                // shareWorkspaceAudio is always supplied to AndroidScreen above, so this capability check stays lazy.
-                canShareAudio = true,
-                calendarBulkWriter = { events ->
-                    withContext(Dispatchers.IO) { CalendarBulkWriter.insert(service, events) }
-                },
-            ) { connectPhone() }
-            val accessedPhone = com.wangzan101.mika.core.uistate.AppAccessScreenPort(
-                phoneScreen, appAccess,
-                packages = { phone?.screen?.accessPackages().orEmpty() },
-                protectedUi = { appAccess.sensitiveUi }, ownPackage = service.packageName,
-                windowToken = { ScreenAccessibility.windowGeneration() },
-            ).also { accessGuard = it }
-            val privatePhone = com.wangzan101.mika.core.cap.phone.sms.SmsPrivateScreen(accessedPhone).also { smsPrivacy = it }
+
+            private suspend fun acquireDisplay(shell: IMikaShell): AgentDisplay =
+                resources.acquire(Dispatchers.IO, AgentDisplay::release) {
+                    AgentDisplay(shell, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, service.getSystemService(DisplayManager::class.java))
+                }
+
+            private suspend fun prepareDisplay(shell: IMikaShell): AgentDisplay {
+                return try {
+                    acquireDisplay(shell)
+                } catch (e: Exception) {
+                    if (e is CancellationException || e !is IllegalStateException && e !is RemoteException) throw e
+                    if (!service.otherRunHasDisplay(this@TaskRun)) throw e
+                    // 外壳建不出第二块屏:本任务排在后面,等别的任务的屏都放掉再建
+                    publish(TaskState.Held(GateReason.queued(WAITING_DISPLAY)))
+                    while (service.otherRunHasDisplay(this@TaskRun)) delay(DISPLAY_RETRY_MS)
+                    acquireDisplay(shell)
+                }.also { bindPreview(shell, it) }
+            }
+
+            private suspend fun manualTargetReady(d: AgentDisplay): Boolean {
+                states.refresh()
+                return !stopPressed && job?.isActive == true && shellUp.value && !states.locked.value &&
+                    !conditionCheck && _displayId.value == d.displayId && _frames.value != null &&
+                    dispatcher?.surface != WEB && gate?.movedAwayPending != true &&
+                    gate?.userOnPagePending != true && takeover?.stage?.value != Takeover.Stage.HandedOver &&
+                    previewAllowed()
+            }
+
+            private fun bindPreview(shell: IMikaShell, d: AgentDisplay) {
+                _displayId.value = d.displayId
+                _pipInput.value = PipInputImpl(
+                    shell, d, pipControl,
+                    beginControlFn = { session -> beginPipControl(session) { manualTargetReady(d) && shell.topTaskId(d.displayId) >= 0 } },
+                    endControlFn = this@TaskRun::continueAfterPipControl,
+                    releaseControlFn = { session -> scope.launch { endPipControl(session) } },
+                    targetReady = { manualTargetReady(d) },
+                )
+                side.launch {
+                    combine(d.frames, _appShown.flow) { frame, shown -> frame to shown }.collect { (frame, shown) ->
+                        if (dispatcher?.surface != WEB) {
+                            val allowed = frame.takeIf { previewAllowed() }
+                            if (dispatcher?.surface != WEB) {
+                                _frames.value = allowed
+                                _phoneFrames.value = allowed.takeIf { shown }
+                            }
+                        }
+                    }
+                }
+                side.launch {
+                    appAccess.state.collect {
+                        if (dispatcher?.surface != WEB && !previewAllowed()) {
+                            _frames.value = null
+                            _phoneFrames.value = null
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun prepareRunSpec(priorTurns: List<Turn>): RunSpec {
+            val stepLimit = if (conditionCheck) null else FeatureFlags.get(service).taskStepLimit()
+            val executionGoal = if (shouldSendWechat()) goal + "\n\n结果将由 Mika 程序在任务结束后发送到已绑定的微信。请只汇报实际结果，不要打开微信、网页或尝试自行发送，也不要声称已经发送。" else goal
+            val runSource = if (provenance.origin == RunOrigin.Trigger) {
+                provenance.copy(externalSchedule = TriggerRuntime.externalSchedule(service, triggerWindowKey))
+            } else provenance
+            return RunSpec(RunId(key), executionGoal, conversationId,
+                priorTurns,
+                runSource, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
+                stepBudget = stepLimit, tokenBudget = tokenBudget,
+                miniappScope = miniappScope.takeIf { !conditionCheck },
+                miniappFeed = miniappFeed.takeIf { !conditionCheck })
+        }
+
+        private suspend fun connectMcp() {
+            // 外部 MCP server 只在主任务接;子任务/条件检查/评测不接,避免绕过父任务审批、影响评测可复现
+            if (!conditionCheck) {
+                // 连上的当场归 resources:收尾(含取消、失败、连到一半被停)关作用域时一起关,stdio server 的进程和沙箱租约跟着放掉
+                mcpConnections = (service.application as MikaApp).mcpServers.connectionsFor(
+                    resources,
+                    com.wangzan101.mika.mcp.ConversationMcpResultStore(SandboxDirs(service), conversationId),
+                    conversationId,
+                    lazy = true,
+                )
+                // 连接失败、超过总时限没连上的只在任务卡片上提示一句,不打断任务;详情在设置页的健康状态里
+                mcpConnections?.failures?.takeIf { it.isNotEmpty() }?.let { failures ->
+                    val store = (service.application as MikaApp).mcpServers
+                    val names = store.servers.value.associate { it.id to it.name }
+                    (_state.value as? TaskState.Running)?.let {
+                        publish(it.copy(note = tr(R.string.mcp_servers_run_failed, failures.joinToString(", ") { f -> names[f.first] ?: f.first })))
+                    }
+                }
+            }
+        }
+
+        private suspend fun setupSessionCapabilities(
+            priorTurns: List<Turn>,
+            pageLoan: PageLoans.Loan<WebTab>?,
+            model: ChatModel,
+            light: ChatModel?,
+            routedLight: ChatModel?,
+            vision: VisionService?,
+            knowledge: KnowledgeStore,
+            skills: GuideCatalog,
+        ): TaskState {
+            val ports = PhoneSession(skills)
+            val phoneScreen = ports.phoneScreen
+            val states = ports.states
             afterTask = phoneScreen.afterTask
-            val taskGate = createTaskGate(states, shellUp) { record }
+            val taskGate = createTaskGate(states, ports.shellUp) { record }
             gate = taskGate
             val registeredRecord = openRunRecord(onStore = { runStore = it }, onRecord = { record = it })
             val trace = record?.takeIf { traceTicket != null }?.let { run ->
@@ -981,7 +1071,7 @@ class TaskRun(
             // 系统里没有 WebView 时不提供网页工具
             val webInstalled = runCatching { WebViewCompat.getCurrentWebViewPackage(service) != null }.getOrDefault(false)
             if (conditionCheck && !webInstalled) return TaskState.Failed(tr(R.string.fail_no_web), FailKind.Environment)
-            val web = createWebPort(webInstalled, metrics, resources, side, pageLoan, phoneScreen, { webStack = it }, { dispatcher })
+            val web = createWebPort(webInstalled, ports.metrics, resources, side, pageLoan, phoneScreen, { webStack = it }, { dispatcher })
             // 这个对话里用户发来的屏幕(跟着对话存在工作区里)
             val userScreens = (service.application as MikaApp).userScreens.source(conversationId)
             // 人格只属于这个对话;条件检查是内部只读 JSON 检查,不继承人格。
@@ -997,37 +1087,10 @@ class TaskRun(
             val personaLabel = if (personaLayer != null && persona != null) {
                 Redactor.text("${persona.name} · v${persona.revision}")
             } else null
-            val stepLimit = if (conditionCheck) null else FeatureFlags.get(service).taskStepLimit()
-            val executionGoal = if (shouldSendWechat()) goal + "\n\n结果将由 Mika 程序在任务结束后发送到已绑定的微信。请只汇报实际结果，不要打开微信、网页或尝试自行发送，也不要声称已经发送。" else goal
-            val runSource = if (provenance.origin == RunOrigin.Trigger) {
-                provenance.copy(externalSchedule = TriggerRuntime.externalSchedule(service, triggerWindowKey))
-            } else provenance
-            val runSpec = RunSpec(RunId(key), executionGoal, conversationId,
-                priorTurns,
-                runSource, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
-                stepBudget = stepLimit, tokenBudget = tokenBudget,
-                miniappScope = miniappScope.takeIf { !conditionCheck },
-                miniappFeed = miniappFeed.takeIf { !conditionCheck })
-            // 外部 MCP server 只在主任务接;子任务/条件检查/评测不接,避免绕过父任务审批、影响评测可复现
-            if (!conditionCheck) {
-                // 连上的当场归 resources:收尾(含取消、失败、连到一半被停)关作用域时一起关,stdio server 的进程和沙箱租约跟着放掉
-                mcpConnections = (service.application as MikaApp).mcpServers.connectionsFor(
-                    resources,
-                    com.wangzan101.mika.mcp.ConversationMcpResultStore(SandboxDirs(service), conversationId),
-                    conversationId,
-                    lazy = true,
-                )
-                // 连接失败、超过总时限没连上的只在任务卡片上提示一句,不打断任务;详情在设置页的健康状态里
-                mcpConnections?.failures?.takeIf { it.isNotEmpty() }?.let { failures ->
-                    val store = (service.application as MikaApp).mcpServers
-                    val names = store.servers.value.associate { it.id to it.name }
-                    (_state.value as? TaskState.Running)?.let {
-                        publish(it.copy(note = tr(R.string.mcp_servers_run_failed, failures.joinToString(", ") { f -> names[f.first] ?: f.first })))
-                    }
-                }
-            }
+            val runSpec = prepareRunSpec(priorTurns)
+            connectMcp()
             // 无人值守、脚本、MCP 和带通知的运行不能继承全局自主授权，运行中切换也不生效。
-            val runApproval = approvalControl.start(alwaysAsk = runSource.requiresApprovalChecks || noticeTainted).also { approval = it }
+            val runApproval = approvalControl.start(alwaysAsk = runSpec.provenance.requiresApprovalChecks || noticeTainted).also { approval = it }
             // 插件:环境变量、工具规格、提示词钩子共用同一个脚本入口
             val pluginRunner = com.wangzan101.mika.plugin.PluginScriptRunner(
                 envProvider = { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })
@@ -1036,6 +1099,8 @@ class TaskRun(
                 (service.application as MikaApp).plugins, pluginRunner, { model.name },
                 { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })
             val miniApps = createMiniAppPort()
+            val privatePhone = ports.privatePhone
+            val pace = ports.pace
             val childRunner = if (provenance.origin == RunOrigin.Ui && web != null) {
                 createChildRunner(privatePhone, model, vision, web, catalog, pace, sandbox, speed, miniApps, basePrompt, runApproval, promptHook, personaLabel).also { children = it }
             } else null
@@ -1046,7 +1111,7 @@ class TaskRun(
             } else null
             val tools = createMainTools(MainToolsArgs(
                 privatePhone = privatePhone, model = model, catalog = catalog, vision = vision,
-                accessedPhone = accessedPhone, speed = speed, memory = memory, taskMemory = taskMemory,
+                accessedPhone = ports.accessedPhone, speed = speed, memory = memory, taskMemory = taskMemory,
                 utterances = utterances, web = web, pace = pace, sandbox = sandbox,
                 runSpec = runSpec, userScreens = userScreens, childRunner = childRunner, selfPort = selfPort,
                 pluginTools = pluginTools, pluginRunner = pluginRunner, miniApps = miniApps,
@@ -1061,8 +1126,10 @@ class TaskRun(
                 basePrompt = basePrompt, promptHook = promptHook, phoneScreen = phoneScreen,
                 taskGate = taskGate, dispatcherRef = { dispatcher }, knowledge = knowledge,
                 deferPhoneOpening = {
-                    provenance.origin == RunOrigin.Trigger && mcpEndpoints().isNotEmpty() &&
-                        run { states.refresh(); states.locked.value }
+                    deferTaskPhoneOpening(provenance.origin, { mcpEndpoints().isNotEmpty() }) {
+                        states.refresh()
+                        states.locked.value
+                    }
                 },
                 trace = trace, registeredRecord = registeredRecord, apps = apps, web = web,
                 runSpec = runSpec, runApproval = runApproval, observed = observed,
@@ -1075,13 +1142,19 @@ class TaskRun(
             mcpExternalId?.let { mcpEvents = (service.application as MikaApp).remoteTasks.attach(it, agent.events) }
             kit = LearnKit(switches, memory, utterances, tools, agent, catalog, knowledge, model, light, runStore, agent.flags.replay, priorTurns)
             attachTakeover(side, tools, agent) { webStack }
+            return runAgentCore(agent, runSpec)
+        }
+
+        private suspend fun runAgentCore(agent: AgentLoop, runSpec: RunSpec): TaskState {
             val end = withContext(tally) { agent.run(runSpec, inbox) }
             resultReadyAtMs = SystemClock.elapsedRealtime()
             usedGroups = agent.usedGroups.toList()
             val result = withRetestHint(end)
             deferRelockForCompletion = TaskEdgeLight.showsCompletion(result, conditionCheck)
             return result
-        } finally {
+        }
+
+        private suspend fun finalizeRun() {
             if (resultReadyAtMs == 0L) resultReadyAtMs = SystemClock.elapsedRealtime()
             handoffUnconsumed()
             side.cancel()
