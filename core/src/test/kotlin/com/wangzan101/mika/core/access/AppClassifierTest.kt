@@ -8,9 +8,17 @@ import org.junit.Test
 class AppClassifierTest {
     @Test fun ignoresInventedPackagesAndUnknownCategories() {
         val parsed = AppClassifier.parse("""[{"package":"bank","category":"Finance","reason":"银行"},{"package":"invented","category":"Game"},{"package":"other","category":"invalid"}]""", setOf("bank", "other"))
-        assertEquals(setOf("bank", "other"), parsed.keys)
+        assertEquals(setOf("bank"), parsed.keys)
         assertEquals(AppCategory.Finance, parsed["bank"]?.category)
-        assertEquals(AppCategory.Unknown, parsed["other"]?.category)
+        assertNull(parsed["other"])
+    }
+
+    @Test fun malformedRowDoesNotDiscardValidRowsOrExplicitUnknown() {
+        val json = """["bad row",{"package":"bank","category":"Finance","reason":[]},{"package":"unclear","category":"Unknown"},{"package":"missing"},{"package":"outside","category":"Game"}]"""
+        val parsed = AppClassifier.parse(json, setOf("bank", "unclear", "missing"))
+        assertEquals(setOf("bank", "unclear"), parsed.keys)
+        assertEquals(AppClassification(AppCategory.Finance), parsed["bank"])
+        assertEquals(AppClassification(AppCategory.Unknown), parsed["unclear"])
     }
 
     @Test fun malformedReplyDoesNotProducePermissions() {

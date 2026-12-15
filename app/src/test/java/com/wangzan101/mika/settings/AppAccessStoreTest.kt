@@ -43,6 +43,19 @@ class AppAccessStoreTest {
         assertEquals(AppCategory.Game, store.current().classifications["app"]?.category)
     }
 
+    @Test fun refreshRetriesLegacyUnknownWithoutTouchingPermissionOrManualChoice() {
+        file().writeText("""{"version":1,"blocked":["legacy"],"shareAllowed":["legacy"],"classifications":{"legacy":{"category":"Unknown","reason":"","manual":false},"manual":{"category":"Game","reason":"","manual":true}}}""")
+        val store = AppAccessStore(file())
+        val apps = listOf("legacy" to "Legacy", "manual" to "Manual", "omitted" to "Omitted")
+        assertEquals(listOf(apps[0], apps[2]), store.current().appsNeedingClassification(apps))
+        store.classifyAutomatically(mapOf("legacy" to AppClassification(AppCategory.Unknown), "manual" to AppClassification(AppCategory.Finance)))
+        val reloaded = AppAccessStore(file()).current()
+        assertEquals(listOf(apps[2]), reloaded.appsNeedingClassification(apps))
+        assertEquals(AppCategory.Game, reloaded.classifications["manual"]?.category)
+        assertEquals("app_blocked", reloaded.denial("legacy")?.code)
+        assertTrue(reloaded.canShare("legacy"))
+    }
+
     @Test fun presetsDoNotApplyToFuturePackages() {
         val store = AppAccessStore(file())
         store.blockPackages(setOf("old.bank"))
