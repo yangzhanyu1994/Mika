@@ -20,6 +20,6 @@
    ./gradlew :app:testDebugUnitTest --stacktrace
    ```
 
-2. 检查 `app/build/outputs/mapping/forkRelease/mapping.txt` 和两种 APK，记录 ARM64 实际字节数，与同一批未裁剪基线按相同 ABI、签名方式、版本参数比较。85–95 MB 是目标，不是验收结果。每次正式发布单独保管对应的映射，勿打进 APK。
+2. 检查 forkRelease 构建生成的 `mapping.txt` 和两种 APK，记录 ARM64 实际字节数，与同一批未裁剪基线按相同 ABI、签名方式、版本参数比较。85–95 MB 是目标，不是验收结果。每次正式发布单独保管对应的映射，勿打进 APK。
 3. 用临时测试签名和 `-PmikaReleaseSmoke` 同时构建 `:app:assembleForkRelease`、`:app:assembleForkReleaseAndroidTest`。用 `tools/release/verify-task-run.sh` 核对签名、两种包的 DEX 一致性和 Android 16 任务、通话界面、加密记忆回归。测试签名不能用于发布或覆盖正式包。
 4. 三星真机仍要验证正式签名包的无障碍、内置助手和 Shizuku、语音、OCR、小应用、模型对话、备份导入导出及跨版本恢复。使用模拟数据，不发送真实短信或拨打电话。模拟器结果不能替代此项。
