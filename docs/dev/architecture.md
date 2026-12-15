@@ -100,7 +100,7 @@
 | `RetryPolicy` | 429、5xx、断网有限重试(最多 3 次,指数退避,每个任务总等待有上限) |
 | `ToolDispatcher` | 按名找工具、持有证据账本、拼各能力的提示词段落 |
 | `TurnPolicy` | 进度检查(仅有步数上限时)、空回复或被截断时提醒一次、工具调用漏成文字时退回一次、该跟进时提醒一次、回答换了语言时退回一次、最后一轮只给 `end_not_done`(仅有步数上限时) |
-| `StopRules` | 什么时候结束:放弃、守卫叫停(重复同一动作、没有进展、反复读、失败太多、沙箱打转)、模型失败、步数用完(仅有步数上限时) |
+| `StopRules` | 什么时候结束:放弃、守卫叫停(没有进展、反复读、失败太多、沙箱打转)、模型失败、步数用完(仅有步数上限时) |
 | `BatchRunner` | `do_steps`:一次给 1–20 个已知动作,逐个执行、逐个核对;一步可带等待条件(`expect` 出现、`expect_gone` 消失、`expect_app` 前台 App 或页面地址、`wait_stable: true` 界面稳定,`timeout_s` 默认 8 秒、最多 20 秒),做完由代码读屏等到成立再做下一步,不再为「还在加载」问模型;弹框、别的包的窗口盖上来、换了 App 时提前停,结果里写 `wait`(`met`、`stopped`、`waited_ms`)。等待本身在 `core/uistate/UntilWait.kt`,手机、网页共用,经端口的 `awaitChange`(无障碍事件 / 页面变动)醒来;等的时间在运行小结里算等待,不算操作 |
 | `IntentGate` | 对话界面发起的任务第一次要用非查阅类工具时,判断用户是在聊天、要查信息还是要办事;判为聊天就不带工具重答。判断不出(调用失败,或回复不是三个词之一)时照主模型原来的决定执行;每次运行只判断一次(`AgentLoop.assessIntent`) |
 | `StuckAdvice` | 卡住时在工具结果里加建议;第二次卡住提示可以放弃 |
@@ -109,7 +109,7 @@
 | `RouteReplay` | 打开「照着上次的做法做」时,在第一次调模型前回放匹配的成功路线(见 §9) |
 | `UserExchange` | 追问、确认、接管这三种要用户参与的交互 |
 
-步数上限默认不设:设置 › 任务运行 › 每个任务的步数上限(`FeatureFlags.taskStepLimit`,1–500,存 0 即不限制)。`TaskRun` 开工时读一次,放进 `RunSpec.stepBudget`,再作为 `AgentLoop` 的 `maxSteps`(评测的 `EvalHooks.maxSteps` 优先;都没有时是 `AgentLoop.UNLIMITED_STEPS`);中途改设置只管之后开工的任务,任务被打断后不会接着跑,也就不会换上新值。有上限时:守卫按它分级(`OperationGuards(maxSteps)`,回到同一状态、兜圈、一直没有新状态这三种叫停的门槛按上限的一部分算,见 `GuardRules.lateStop`;不限制时这几级叫停不会到),走到一半和四分之三时提醒进度(上限不少于 10 步时),步数用完后再给最后一轮收尾(只给 `end_not_done`,记作第上限加一步),收尾也没答出就以 `FailKind.StepLimit` 结束。开始事件记下这次的上限(`RunEvent.TaskStarted.stepLimit`,不限制不写,概要里也有),运行详情页据此显示「用了几步 / 上限」(收尾那一轮不算,不超过上限);不限制时不显示这一行。
+步数上限默认不设:设置 › 任务运行 › 每个任务的步数上限(`FeatureFlags.taskStepLimit`,1–500,存 0 即不限制)。`TaskRun` 开工时读一次,放进 `RunSpec.stepBudget`,再作为 `AgentLoop` 的 `maxSteps`(评测的 `EvalHooks.maxSteps` 优先;都没有时是 `AgentLoop.UNLIMITED_STEPS`);中途改设置只管之后开工的任务,任务被打断后不会接着跑,也就不会换上新值。`OperationGuards` 不会仅因回到旧状态或在几个界面间往返而叫停。持续没有新状态时只提醒，最后一次提醒的门槛随步数上限调整，见 `GuardRules.noNewStateLadder`。有上限时，走到一半和四分之三时提醒进度(上限不少于 10 步时),步数用完后再给最后一轮收尾(只给 `end_not_done`,记作第上限加一步),收尾也没答出就以 `FailKind.StepLimit` 结束。开始事件记下这次的上限(`RunEvent.TaskStarted.stepLimit`,不限制不写,概要里也有),运行详情页据此显示「用了几步 / 上限」(收尾那一轮不算,不超过上限);不限制时不显示这一行。
 
 设置现在管的范围(都经 `TaskRun.execute`):对话界面(含悬浮胶囊、浏览器页上问)、定时触发的任务、电脑经 CLI / MCP 交来的任务都按设置;定时的条件核查(只读的那一次检查)不受它管,一直不限制;子任务不看设置,步数由 `spawn_agent` 自己定(默认 15 步,模型可要到 40 步,`SpawnAgent`),也不算进父任务的步数。
 
