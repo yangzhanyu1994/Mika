@@ -476,12 +476,12 @@ internal class SandboxTools(
     }
 
     internal suspend fun shareFile(a: Args, ws: String): ToolExecution {
-        val (f, name) = withContext(Dispatchers.IO) { ShareRules.check(sandbox, ws, a.str("path", max = 4096)!!, a.str("name", min = 0, max = 200)) }
+        val (rel, name) = ShareRules.check(a.str("path", max = 4096)!!, a.str("name", min = 0, max = 200))
         a.str("folderPath", max = 4096)?.let { target ->
             if (!FolderFiles.owns(target)) return fail("invalid_folder_path", "folderPath must be under a granted /folders path.")
             return sandbox.tree.shared { withContext(Dispatchers.IO) {
-                val source = resolve(ws, a.str("path", max = 4096)!!, write = false) ?: return@withContext outside()
-                sandbox.files.openRead(source.root, source.rel).use { g ->
+                val root = sandbox.hostRoot(ws, SandboxPaths.WORKSPACE, forWrite = true)?.first ?: return@withContext outside()
+                sandbox.files.openRead(root, rel).use { g ->
                     if (g.size > FolderFiles.MAX_BYTES) return@withContext fail("file_too_large", "Granted-folder text files are limited to 1 MiB.")
                     val result = writeFolder(a, target, g.read(0, g.size.toInt()), false)
                     if (result.content["ok"] == JsonPrimitive(true))
@@ -490,7 +490,7 @@ internal class SandboxTools(
                 }
             } }
         }
-        val saved = sandbox.share(f, name)
+        val saved = sandbox.share(ws, rel, name)
         return ToolExecution(okObj { put("savedAs", saved) })
     }
 

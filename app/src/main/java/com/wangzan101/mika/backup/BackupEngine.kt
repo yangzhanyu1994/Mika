@@ -1,5 +1,6 @@
 package com.wangzan101.mika.backup
 
+import com.wangzan101.mika.core.memory.TaskMemory
 import com.wangzan101.mika.settings.KeyCipher
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -95,7 +96,8 @@ class BackupEngine(
         "memory/memory.bin" to "mika-memory",
         "memory/capture-exclusions.bin" to "mika-memory",
         "memory/profile.bin" to "mika-memory",
-        "memory/task_memory/task_memory.bin" to "mika-memory",
+        TASK_MEMORY_PATH to "mika-memory",
+        "memory/$TASK_MEMORY_PATH" to "mika-memory", // older nested layout
         "proactive/topics.bin" to "mika-proactive-topics",
         "proactive/contacts.bin" to "mika-proactive-contacts",
         "proactive/digest.bin" to "mika-proactive-digest",
@@ -115,6 +117,7 @@ class BackupEngine(
     companion object {
         /** Largest backup the import will read into memory. */
         const val MAX_BACKUP_BYTES: Long = 128L * 1024 * 1024
+        private const val TASK_MEMORY_PATH = "task_memory/task_memory.bin"
         private const val MANIFEST_PATH = "manifest.json"
         private val localOnly = setOf(
             "files/sms-login-consent.txt",
@@ -218,7 +221,7 @@ class BackupEngine(
         }
 
         sharedPrefsDir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".xml") }
+            ?.filter { it.isFile && it.name.endsWith(".xml") && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
             ?.sortedBy { it.name }
             ?.forEach { file ->
                 val zipPath = "shared_prefs/${file.name}"
@@ -279,12 +282,30 @@ class BackupEngine(
     private fun import(input: InputStream, confirmedFingerprint: String?, replace: Boolean): BackupManifest = synchronized(restoreLock) {
         transaction.recover()
         val (manifest, payloads) = readBackup(input)
-        val byPath = payloads.toMap()
+        val byPath = payloads.toMap(mutableMapOf())
+        val skipped = mutableListOf<String>()
+        val prefAliases = mutableMapOf<String, Map<String, String>>()
+        // Older exports could contain the install-bound ciphertext at the actual task path.
+        // Restore it only if still readable. Never double-encrypt it over a working local cache.
+        val taskPath = "files/$TASK_MEMORY_PATH"
+        byPath[taskPath]?.let { bytes ->
+            if (!validTaskMemory(bytes)) {
+                val recovered = runCatching {
+                    cipherFor(encryptedFiles.getValue(TASK_MEMORY_PATH)).decrypt(bytes)
+                }.getOrNull()?.takeIf(::validTaskMemory)
+                if (recovered != null) byPath[taskPath] = recovered
+                else if (manifest.entries.single { it.path == taskPath }.encrypted)
+                    throw BackupException("Invalid task memory backup")
+                else skipped += taskPath
+            }
+        }
         val protectedTargets = localOnly.map(::targetFile).toSet()
         val targets = manifest.entries.associateWith { targetFile(it.path) }
         if (targets.values.toSet().size != targets.size) throw BackupException("Duplicate backup destination")
         // Preserve this device's authorization and review state even when importing a legacy ZIP.
-        val restored = manifest.entries.filterNot { it.path in localOnly || targets.getValue(it) in protectedTargets }
+        val restored = manifest.entries.filterNot {
+            it.path in localOnly || it.path in skipped || targets.getValue(it) in protectedTargets
+        }
         var wouldOverwrite = hasExistingData()
         for (entry in restored) {
             val target = targets.getValue(entry)
@@ -293,9 +314,11 @@ class BackupEngine(
             if (entry.path.startsWith("shared_prefs/")) {
                 val fileName = entry.path.removePrefix("shared_prefs/")
                 if ('/' in fileName || !fileName.endsWith(".xml")) throw BackupException("Invalid preference destination")
-                val aliases = manifest.decryptedPrefs[fileName].orEmpty()
-                BackupPrefs.validateAliases(fileName, aliases)
-                val values = BackupPrefs.values(bytes, aliases)
+                val declared = manifest.decryptedPrefs[fileName].orEmpty()
+                BackupPrefs.validateAliases(fileName, declared)
+                val values = BackupPrefs.values(bytes, declared)
+                val aliases = BackupPrefs.importAliases(fileName, values)
+                if (aliases.isNotEmpty()) prefAliases[fileName] = aliases
                 if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
                     // Damaged/unreadable local XML can be restored only after confirmation.
                     val current = runCatching {
@@ -305,7 +328,7 @@ class BackupEngine(
                     wouldOverwrite = current != values
                 }
             } else if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
-                wouldOverwrite = entry.encrypted || target.length() != bytes.size.toLong() ||
+                wouldOverwrite = localAlias(entry.path) != null || target.length() != bytes.size.toLong() ||
                     runCatching { !target.readBytes().contentEquals(bytes) }.getOrDefault(true)
             }
         }
@@ -320,22 +343,17 @@ class BackupEngine(
         transaction.replace(restored.map { it.path }) { index ->
             val info = restored[index]
             val bytes = byPath.getValue(info.path)
+            val alias = localAlias(info.path)
             when {
-                info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
-                    val alias = info.alias ?: PROVIDER_KEYS_ALIAS
-                    encryptProviderKeys(bytes, alias)
-                }
-                // Prefs files go before the generic encrypted branch: their entries carry
-                // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
+                info.path == "files/$PROVIDER_KEYS_PATH" -> encryptProviderKeys(bytes)
+                // Each encrypted preference key has its own locally registered alias.
                 info.path.startsWith("shared_prefs/") -> {
                     val fileName = info.path.removePrefix("shared_prefs/")
-                    val aliases = manifest.decryptedPrefs[fileName].orEmpty()
+                    val aliases = prefAliases[fileName].orEmpty()
                     if (aliases.isEmpty()) bytes
                     else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
                 }
-                info.encrypted -> {
-                    val alias = info.alias
-                        ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
+                alias != null -> {
                     try {
                         cipherFor(alias).encrypt(bytes)
                     } catch (e: Exception) {
@@ -346,7 +364,21 @@ class BackupEngine(
             }
         }
         if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
-        manifest.copy(entries = restored).also(onRestored)
+        val applied = restored.map { entry ->
+            val alias = localAlias(entry.path)
+            entry.copy(encrypted = alias != null || entry.path.removePrefix("shared_prefs/") in prefAliases, alias = alias)
+        }
+        manifest.copy(entries = applied, decryptedPrefs = prefAliases, excluded = manifest.excluded + skipped).also(onRestored)
+    }
+
+    private fun validTaskMemory(bytes: ByteArray): Boolean = runCatching {
+        json.decodeFromString<List<TaskMemory>>(bytes.decodeToString(throwOnInvalidSequence = true))
+    }.isSuccess
+
+    private fun localAlias(path: String): String? = when {
+        path == "files/$PROVIDER_KEYS_PATH" -> PROVIDER_KEYS_ALIAS
+        path.startsWith("files/") -> encryptedFiles[path.removePrefix("files/")]
+        else -> null
     }
 
     private fun fingerprint(manifest: BackupManifest, payloads: List<Pair<String, ByteArray>>): String {
@@ -368,8 +400,8 @@ class BackupEngine(
         if (!filesDir.isDirectory) return emptyList()
         val protectedTargets = localOnly.map(::targetFile).toSet()
         return filesDir.walkTopDown()
-            .onEnter { dir -> dir == filesDir || dir.name !in excludedDirs }
-            .filter { it.isFile && !it.name.endsWith(".tmp") }
+            .onEnter { dir -> dir == filesDir || (dir.name !in excludedDirs && !java.nio.file.Files.isSymbolicLink(dir.toPath())) }
+            .filter { it.isFile && !it.name.endsWith(".tmp") && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
             .map { file -> "files/${file.relativeTo(filesDir).invariantSeparatorsPath}" to file }
             .filterNot { (path, file) -> path in localOnly || file.canonicalFile in protectedTargets }
             .sortedBy { it.first }
@@ -386,7 +418,8 @@ class BackupEngine(
         val target = File(root, rel)
         val canonicalRoot = root.canonicalFile
         val canonicalTarget = target.canonicalFile
-        if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator)) {
+        if (!canonicalTarget.path.startsWith(canonicalRoot.path + File.separator) ||
+            canonicalTarget != File(canonicalRoot, rel)) {
             throw BackupException("Backup entry escapes its directory: $zipPath")
         }
         return canonicalTarget
@@ -413,13 +446,13 @@ class BackupEngine(
     }
 
     /** Re-encrypt a plaintext provider-keys.json (as written by [decryptProviderKeys]) for this install. */
-    private fun encryptProviderKeys(bytes: ByteArray, alias: String): ByteArray {
+    private fun encryptProviderKeys(bytes: ByteArray): ByteArray {
         val root = try {
             json.decodeFromString<JsonObject>(String(bytes, Charsets.UTF_8))
         } catch (e: Exception) {
             throw BackupException("provider-keys.json in the backup is not valid JSON: ${e.message}")
         }
-        val cipher = cipherFor(alias)
+        val cipher = cipherFor(PROVIDER_KEYS_ALIAS)
         val encrypted = buildJsonObject {
             root.entries.forEach { (id, value) ->
                 val plain = value.jsonPrimitive.content.toByteArray(Charsets.UTF_8)
@@ -484,8 +517,19 @@ class BackupEngine(
             if (!info.path.startsWith("files/") && !info.path.startsWith("shared_prefs/")) {
                 throw BackupException("Backup entry has an unexpected path: ${info.path}")
             }
-            if (info.encrypted && info.alias == null && !info.path.startsWith("shared_prefs/")) {
-                throw BackupException("Backup entry ${info.path} is marked encrypted but has no KeyStore alias")
+            val parts = info.path.substringAfter('/').split('/')
+            if (parts.any { it.isBlank() || it == "." || it.any(Char::isISOControl) }) {
+                throw BackupException("Invalid backup path")
+            }
+            if (info.path.startsWith("files/")) {
+                if (parts.dropLast(1).any { it in excludedDirs } || parts.last().endsWith(".tmp")) {
+                    throw BackupException("Excluded backup path")
+                }
+                if (info.path !in localOnly && localAlias(info.path) == null && (info.encrypted || info.alias != null)) {
+                    throw BackupException("Unrecognized encrypted backup entry")
+                }
+            } else if (parts.size != 1 || !parts.single().endsWith(".xml")) {
+                throw BackupException("Invalid preference destination")
             }
         }
         val payloadPaths = payloads.map { it.first }.toSet()

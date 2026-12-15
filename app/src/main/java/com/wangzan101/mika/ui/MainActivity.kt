@@ -77,6 +77,7 @@ import com.wangzan101.mika.about.ReleaseInfo
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.chat.CurrentChat
 import com.wangzan101.mika.chat.SharedDraft
+import com.wangzan101.mika.ExternalUriPolicy
 import com.wangzan101.mika.chat.SharedDraftImporter
 import com.wangzan101.mika.chat.SharedDraftStore
 import com.wangzan101.mika.record.RunStore
@@ -260,6 +261,10 @@ class MainActivity : ComponentActivity() {
         }
         val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (uri != null && !ExternalUriPolicy.allows(uri.scheme, uri.authority, packageName)) {
+            rejectShare()
+            return
+        }
         when {
             uri != null && (intent.clipData?.itemCount ?: 0) <= 1 && !type.startsWith("image/") -> {
                 shareJob = lifecycleScope.launch {

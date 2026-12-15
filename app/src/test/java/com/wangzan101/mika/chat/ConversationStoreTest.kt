@@ -5,6 +5,7 @@ import com.wangzan101.mika.core.record.RunMetrics
 import com.wangzan101.mika.core.record.RunMetricsStore
 import com.wangzan101.mika.core.usage.ConversationUsage
 import com.wangzan101.mika.core.agent.Turn
+import com.wangzan101.mika.core.miniapp.MiniAppMark
 import com.wangzan101.mika.core.chat.GeneratedAudio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +27,24 @@ import java.io.IOException
 
 class ConversationStoreTest {
     @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun miniAppMarksSurviveReopeningAndAppending() {
+        val dir = tmp.newFolder()
+        val marks = listOf(MiniAppMark("notes", "笔记"), MiniAppMark("log", "日志", 4_000_000_000L))
+        ConversationStore(dir).append("a", Turn("one", "ok", "succeeded", miniapps = marks))
+        val reopened = ConversationStore(dir)
+        assertEquals(marks, reopened.turns("a").single().miniapps)
+        reopened.append("a", Turn("two", "ok", "succeeded"))
+        assertEquals(listOf(marks, emptyList()), ConversationStore(dir).turns("a").map { it.miniapps })
+    }
+
+    @Test fun incompleteMiniAppMarksDoNotDiscardTheTurn() {
+        val dir = tmp.newFolder()
+        File(dir, "a.json").writeText(
+            """[{"userText":"one","status":"succeeded","miniapps":[{"name":"A"},{"id":"b"},{"id":"c","name":"C"}]}]"""
+        )
+        assertEquals(listOf(MiniAppMark("c", "C")), ConversationStore(dir).turns("a").single().miniapps)
+    }
 
     @Test fun failedFileDeletionKeepsHistoryAndAllowsRetry() {
         val dir = tmp.newFolder()
