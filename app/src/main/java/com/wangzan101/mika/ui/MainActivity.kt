@@ -902,6 +902,9 @@ private fun MikaRoot(
     BackHandler(enabled = nav.canGoBack, onBack = back)
     // 聊天页离开组合树时保留列表位置和输入内容，返回设置页等子页面后原样恢复。
     val screenStates = rememberSaveableStateHolder()
+    LaunchedEffect(app.conversations, screenStates) {
+        app.conversations.deletions.collect { id -> screenStates.removeState("research:$id") }
+    }
     var showSpaceCreator by rememberSaveable { mutableStateOf(false) }
     val createMiniApp: () -> Unit = { showSpaceCreator = true }
     when (nav.current) {
