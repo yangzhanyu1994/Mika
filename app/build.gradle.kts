@@ -147,6 +147,11 @@ providers.gradleProperty("mikaBackendThreads").orNull?.let { raw ->
     }
 }
 
+// Instrumentation uses the shared sandbox contract, but the SQLite JDBC driver is JVM-only.
+configurations.named("androidTestImplementation") {
+    exclude(mapOf("group" to "org.xerial", "module" to "sqlite-jdbc"))
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.protobuf.lite)
@@ -182,10 +187,7 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // 沙箱路径契约(core 的 testFixtures):AndroidSandbox 在 JVM 与真机上都跑同一套
     testImplementation(testFixtures(project(":core")))
-    androidTestImplementation(testFixtures(project(":core"))) {
-        // Android runs the shared sandbox contract, not the JVM-only JDBC fixture.
-        exclude(group = "org.xerial", module = "sqlite-jdbc")
-    }
+    androidTestImplementation(testFixtures(project(":core")))
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
