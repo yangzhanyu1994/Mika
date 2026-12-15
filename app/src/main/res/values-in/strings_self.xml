@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">Operasikan tampilan kecil secara langsung</string>
     <string name="settings_pip_operate_sub">Ketuk dan geser di jendela kecil untuk mengontrol layar</string>
     <string name="settings_external_schedule">Izinkan skrip membuat tugas terjadwal</string>
-    <string name="settings_external_schedule_sub">Terima permintaan tugas dari aplikasi lain lewat broadcast; maksimal beberapa per menit, ditandai dibuat oleh skrip</string>
+    <string name="settings_external_schedule_sub">Kirim siaran khusus ke Mika dengan --es token &lt;token&gt;. Maksimal 5 permintaan per menit.</string>
+    <string name="settings_schedule_token_hint">Bagikan hanya dengan skrip tepercaya. Token lama langsung tidak berlaku setelah diganti.</string>
+    <string name="settings_schedule_token_error">Token tidak tersedia. Coba lagi atau buat token baru.</string>
     <string name="self_notify_channel">Tindakan Mika</string>
     <string name="self_notify_channel_desc">Apa yang dibuka Mika atau diminta Anda lihat</string>
     <string name="self_notify_open">Lihat</string>

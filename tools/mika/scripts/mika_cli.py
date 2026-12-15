@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -180,8 +181,9 @@ class Adb:
             raise adb_unavailable() from None
         except (subprocess.TimeoutExpired, UnicodeError):
             raise CliError("adb", "ADB did not complete; check the selected phone's connection.") from None
-        if result.returncode:
-            # The official bootstrap script may print a token, including on failure.
+        if result.returncode or (args[:3] == ("shell", "am", "start-foreground-service") and
+                                 re.search(r"error|exception|permission denial", result.stdout + result.stderr, re.I)):
+            # Never return raw ADB diagnostics: they may include secrets.
             raise CliError("adb", "ADB could not complete the operation. Check the selected device; open Mika and run mika connect.")
         return result.stdout.strip()
 
@@ -257,6 +259,29 @@ def progress(args, message):
         print("mika: " + message, file=sys.stderr, flush=True)
 
 
+def usb_info(adb, phone_files, *, wait):
+    """Only read the app's status file. Never execute files from shared storage."""
+    deadline = time.monotonic() + (15 if wait else 0)
+    while True:
+        try:
+            info = json.loads(adb.run("shell", "cat", phone_files + "/mcp-usb.json", timeout=5))
+            if not isinstance(info, dict):
+                raise ValueError()
+            boot = adb.run("shell", "settings", "get", "global", "boot_count", timeout=5)
+            if boot.isdigit() and info.get("boot") == boot:
+                return info
+            problem = CliError("stale_connection", "The phone has rebooted; run mika connect to obtain current connection information.")
+        except ValueError:
+            problem = CliError("connection_info", "Mika's connection information is invalid. " + RETRY_HINT)
+        except CliError as exc:
+            if exc.code != "adb":
+                raise
+            problem = CliError("connection_info", "Mika's connection information could not be read. " + RETRY_HINT)
+        if not wait or time.monotonic() >= deadline:
+            raise problem from None
+        time.sleep(0.4)
+
+
 @contextlib.contextmanager
 def connection(args, secrets):
     if args.url:
@@ -279,28 +304,18 @@ def connection(args, secrets):
     adb.start_server()
     adb.select()
     if args.command == "connect":
-        progress(args, "running phone bootstrap...")
+        progress(args, "starting Mika USB service...")
         try:
-            adb.run("shell", "sh", phone_files + "/connect-computer.sh", timeout=60)
+            adb.run("shell", "am", "start-foreground-service",
+                    "-n", f"{package}/com.wangzan101.mika.mcp.McpService",
+                    "-a", "com.wangzan101.mika.mcp.USB_ON")
         except CliError as exc:
             if exc.code != "adb":
                 raise
-            raise CliError("adb", "Mika's phone bootstrap did not complete. " + RETRY_HINT) from None
-    try:
-        info = json.loads(adb.run("shell", "cat", phone_files + "/mcp-usb.json"))
-        if not isinstance(info, dict):
-            raise ValueError()
-    except ValueError:
-        raise CliError("connection_info", "Mika's connection information is invalid. " + RETRY_HINT) from None
-    except CliError as exc:
-        if exc.code != "adb":
-            raise
-        raise CliError("connection_info", "Mika's connection information could not be read. " + RETRY_HINT) from None
+            raise CliError("adb", "Could not start the Mika USB service. " + RETRY_HINT) from None
+    info = usb_info(adb, phone_files, wait=args.command == "connect")
     token = clean_token(info.get("token"))
     secrets.append(token)
-    boot = adb.run("shell", "settings", "get", "global", "boot_count")
-    if not boot.isdigit() or info.get("boot") != boot:
-        raise CliError("stale_connection", "The phone has rebooted; run mika connect to obtain current connection information.")
     if type(info.get("api_version")) is not int or info["api_version"] != 1:
         raise CliError("incompatible_api", "This Mika APK does not advertise task API v1; install a build with CLI support.")
     port = info.get("port")
@@ -519,7 +534,7 @@ def save_result(client, task_id, file_id, output):
 
 
 def execute(args, secrets):
-    # Validate inputs before opening a connection or invoking the bootstrap script.
+    # Validate inputs before opening a connection or starting the USB service.
     if args.command == "notification-doctor":
         if args.url or args.token_file:
             raise CliError("arguments", "notification-doctor requires ADB; it does not use HTTP credentials.")

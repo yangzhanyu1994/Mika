@@ -997,9 +997,12 @@ class TaskRun(
             } else null
             val stepLimit = if (conditionCheck) null else FeatureFlags.get(service).taskStepLimit()
             val executionGoal = if (shouldSendWechat()) goal + "\n\n结果将由 Mika 程序在任务结束后发送到已绑定的微信。请只汇报实际结果，不要打开微信、网页或尝试自行发送，也不要声称已经发送。" else goal
+            val runSource = if (provenance.origin == RunOrigin.Trigger) {
+                provenance.copy(externalSchedule = TriggerRuntime.externalSchedule(service, triggerWindowKey))
+            } else provenance
             val runSpec = RunSpec(RunId(key), executionGoal, conversationId,
                 priorTurns,
-                provenance, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
+                runSource, if (conditionCheck) setOf("web", "sandbox") else null, readOnly = conditionCheck,
                 stepBudget = stepLimit, tokenBudget = tokenBudget,
                 miniappScope = miniappScope.takeIf { !conditionCheck },
                 miniappFeed = miniappFeed.takeIf { !conditionCheck })
@@ -1021,8 +1024,8 @@ class TaskRun(
                     }
                 }
             }
-            // 对话里有通知提醒(第三方文字)时和电脑交来的任务一样:不管「自主模式」开没开,付款照样先问
-            val runApproval = approvalControl.start(alwaysAsk = provenance.origin == RunOrigin.Mcp || noticeTainted).also { approval = it }
+            // 无人值守、脚本、MCP 和带通知的运行不能继承全局自主授权，运行中切换也不生效。
+            val runApproval = approvalControl.start(alwaysAsk = runSource.requiresApprovalChecks || noticeTainted).also { approval = it }
             // 插件:环境变量、工具规格、提示词钩子共用同一个脚本入口
             val pluginRunner = com.wangzan101.mika.plugin.PluginScriptRunner(
                 envProvider = { com.wangzan101.mika.settings.EnvVarStore.get(service).all() })

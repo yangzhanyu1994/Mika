@@ -54,8 +54,13 @@ sealed interface Approval {
  */
 object ApprovalPolicy {
     fun decide(risk: Risk, run: RunProvenance = RunProvenance()): Approval = when {
+        // External callers cannot authorize outward actions. A locally configured schedule
+        // may still perform ordinary non-payment operations, but not destructive ones.
+        run.externalRequest && risk.level.outward -> Approval.Deny
+        run.attendance == Attendance.Unattended &&
+            (risk.level == ActionRisk.Irreversible || risk.level == ActionRisk.Unknown) -> Approval.Deny
         !risk.payment && risk.ask == null -> Approval.Allow
-        run.attendance == Attendance.Unattended || run.origin != RunOrigin.Ui -> Approval.Deny
+        run.requiresApprovalChecks || run.origin != RunOrigin.Ui -> Approval.Deny
         else -> Approval.Ask
     }
 }
