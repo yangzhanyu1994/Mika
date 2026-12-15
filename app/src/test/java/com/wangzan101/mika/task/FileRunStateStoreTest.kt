@@ -11,6 +11,69 @@ import org.junit.Test
 import java.nio.file.Files
 
 class FileRunStateStoreTest {
+    @Test fun incrementalSaveAndRecoveryIgnoreOnlyTheUnterminatedTail() {
+        val dir = Files.createTempDirectory("mika-run-incremental").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file)
+            val large = StoredRun(RunId("large"), "t", "汉".repeat(100_000), RunPhase.Ended)
+            val small = StoredRun(RunId("small"), "t", "目标\n下一行", RunPhase.Queued)
+            store.save(large)
+            val base = file.length()
+            store.save(small)
+            assertTrue(file.length() - base in 1L..2_000L)
+            file.appendText("{\"id\":\"broken")
+            val reopened = FileRunStateStore(file)
+            assertEquals(listOf(large, small), reopened.all())
+            val ended = small.copy(phase = RunPhase.Ended)
+            reopened.save(ended)
+            assertEquals(listOf(large, ended), FileRunStateStore(file).all())
+            assertFalse(file.readText().contains("broken"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun deferredCompactionKeepsNewestRecordAndDeliveryIdentity() {
+        val dir = Files.createTempDirectory("mika-run-compaction").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val pending = mutableListOf<Runnable>()
+            val store = FileRunStateStore(file, java.util.concurrent.Executor { pending.add(it) }, 1)
+            val run = StoredRun(RunId("a"), "t", "目标", RunPhase.Queued, triggerWindowKey = "window")
+            store.save(run)
+            store.save(run.copy(phase = RunPhase.Running))
+            val ended = run.copy(phase = RunPhase.Ended, deliveryId = "delivery", runSucceeded = false)
+            store.save(ended)
+            val before = file.length()
+            pending.single().run()
+            assertTrue(file.length() < before)
+            assertEquals(listOf(ended), FileRunStateStore(file).all())
+            val next = run.copy(id = RunId("b"))
+            store.save(next)
+            assertEquals(listOf(ended, next), FileRunStateStore(file).all())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun foreignReplacementDoesNotGetOverwrittenOrPublishUnsavedEdits() {
+        val dir = Files.createTempDirectory("mika-run-replacement").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file)
+            val run = StoredRun(RunId("a"), "t", "目标", RunPhase.Queued)
+            store.save(run)
+            file.appendText("external")
+            val before = file.readText()
+            assertTrue(runCatching { store.save(run.copy(phase = RunPhase.Ended)) }.isFailure)
+            assertEquals(run, store.get(run.id))
+            assertEquals(before, file.readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun savedReplyAndUnfinishedMarkerSurviveReopen() {
         val dir = Files.createTempDirectory("mika-run-store").toFile()
         try {
