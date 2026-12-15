@@ -11,6 +11,8 @@ import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.tool.ToolDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -20,6 +22,18 @@ import org.junit.Test
  * "unexpected refusal" 崩掉整个任务(RouteReplay 的契约:路线出问题都不影响任务)。
  */
 class ReplayerDeniedApprovalTest {
+    @Test fun interruptionsHandBackWithoutCountingTheRefusedStep() {
+        for (code in listOf("app_blocked", "app_access_unavailable", "manual_control_changed", "confirmation_declined")) {
+            val events = mutableListOf<String>()
+            val out = interruptedReplay(code, 1, "open", "previous screen") { events += it }
+            assertEquals(1, out.done)
+            assertFalse(out.executed)
+            assertEquals("previous screen", out.seen)
+            assertEquals(code.takeUnless { it == "manual_control_changed" }, out.error)
+            assertTrue(events.single() in out.expected)
+        }
+    }
+
     @Test fun deniedPaymentStepHandsBackToTheModelInsteadOfCrashing() = runTest {
         val shop = listOf(
             ui("@e1", "text", "订单确认", listOf(0, 0, 999, 60), clickable = false),
