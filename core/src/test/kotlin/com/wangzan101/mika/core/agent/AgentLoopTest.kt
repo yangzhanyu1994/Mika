@@ -42,6 +42,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import com.wangzan101.mika.core.net.RateLimitGovernor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,6 +86,8 @@ private val FIXED_RETRY = RetryPolicy(jitter = { 1.0 })
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentLoopTest {
+    @After fun resetRateLimitClock() = RateLimitGovernor.reset()
+
     /** 只有手机、展开了手机一组之后的系统提示词:几组的入口、交给用户的规矩、手机一段(去掉没提供的工具那几行)。 */
     private fun phoneOpenedPrompt(base: String) = listOf(
         base, com.wangzan101.mika.core.capability.PromptEnv(setOf("phone_launch_app", "phone_set_alarm"), false).gate(SystemPrompt.read("groups")), SystemPrompt.read("handover"),
@@ -440,6 +444,7 @@ class AgentLoopTest {
     }
 
     @Test fun rateLimitedFollowsRetryAfter() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
         val m = FakeModel(ModelError.RateLimited(5000), finish())
         com.wangzan101.mika.core.testing.assertAnswered(DONE, loop(m).run("t"))
         assertEquals(5000, currentTime)
@@ -447,6 +452,7 @@ class AgentLoopTest {
 
     // 一时的故障(限流、网络、5xx)共用一份重试次数,按指数退避等:1 s、2 s、4 s
     @Test fun transientErrorsShareBoundedBackoff() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
         val m = FakeModel(ModelError.RateLimited(null), ModelError.Network(), ModelError.Server(503), finish())
         com.wangzan101.mika.core.testing.assertAnswered(DONE, loop(m).run("t"))
         assertEquals(4, m.requests.size)
@@ -471,6 +477,7 @@ class AgentLoopTest {
 
     // 每次重试都进运行记录:故障名、第几次、等了多久
     @Test fun retriesAreRecorded() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
         val events = mutableListOf<RunEvent>()
         val sink = object : RunSink {
             override fun event(e: RunEvent) { events += e }
@@ -499,6 +506,7 @@ class AgentLoopTest {
     }
 
     @Test fun rateLimitWaitIsCapped() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
         loop(FakeModel(ModelError.RateLimited(600_000), finish())).run("t")
         assertEquals(30_000, currentTime)
     }
