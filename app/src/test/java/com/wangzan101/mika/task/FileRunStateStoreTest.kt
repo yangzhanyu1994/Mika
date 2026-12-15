@@ -158,4 +158,29 @@ class FileRunStateStoreTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun legacyUpgradeLeavesCompletedAndNextScheduledIdentitiesDistinct() {
+        val dir = kotlin.io.path.createTempDirectory("mika-old-ledger-").toFile()
+        try {
+            val ledger = dir.resolve("runs.json")
+            val preUpgrade = dir.resolve("runs-before-upgrade.json")
+            val old = """
+                [{"id":"completed","threadId":"chat","goal":"first","phase":"ended","triggerWindowKey":"plan:1000"},
+                 {"id":"next","threadId":"chat","goal":"second","phase":"queued","triggerWindowKey":"plan:2000"}]
+            """.trimIndent()
+            ledger.writeText(old)
+            ledger.copyTo(preUpgrade)
+            val store = FileRunStateStore(ledger)
+            val next = requireNotNull(store.get(RunId("next")))
+            store.save(next.copy(userText = "next request"))
+            val reopened = FileRunStateStore(ledger)
+            assertEquals(RunPhase.Ended, reopened.get(RunId("completed"))?.phase)
+            assertEquals("plan:1000", reopened.get(RunId("completed"))?.triggerWindowKey)
+            assertEquals(RunPhase.Queued, reopened.get(RunId("next"))?.phase)
+            assertEquals("plan:2000", reopened.get(RunId("next"))?.triggerWindowKey)
+            assertEquals(old, preUpgrade.readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
