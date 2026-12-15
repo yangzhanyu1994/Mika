@@ -395,6 +395,7 @@ class ProviderStore(
 
     /** 服务商 id → 加密后的 Key。 */
     private var keys: Map<String, String> = emptyMap()
+    private var storageBlocked = false
 
     init {
         dir.mkdirs()
@@ -1288,8 +1289,6 @@ class ProviderStore(
         val used = _roles.value.referenced
         _configs.value = _configs.value.filter { it.id in used }
     }
-
-    private var storageBlocked = false
 
     private fun archiveInvalid(f: File) {
         // Don't replace the source if even the archive cannot be created.
