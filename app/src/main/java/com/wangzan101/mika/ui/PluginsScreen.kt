@@ -3,6 +3,8 @@ package com.wangzan101.mika.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.trPlural
 import com.wangzan101.mika.plugin.DEFAULT_PERSONA_CONF
-import com.wangzan101.mika.plugin.PluginDisclosure
 import com.wangzan101.mika.plugin.PluginErrors
 import com.wangzan101.mika.plugin.PluginInstallException
 import com.wangzan101.mika.plugin.PluginInstaller
@@ -38,12 +39,15 @@ import com.wangzan101.mika.ui.components.PageScaffold
 import com.wangzan101.mika.ui.components.RowChevron
 import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 设置 › 插件:安装 zip、启停、卸载,只看详情(技能/权限),不提供工具和页面入口。 */
+private class PluginReview(val manifest: PluginManifest, val answer: CompletableDeferred<Boolean>)
+
+/** 插件 zip 解包校验、风险确认、安装和启停。 */
 @Composable
 fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
     val plugins by registry.plugins.collectAsState()
@@ -53,22 +57,32 @@ fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
-    var pendingDisclosure by remember { mutableStateOf<PluginDisclosure?>(null) }
+    var review by remember { mutableStateOf<PluginReview?>(null) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || installing) return@rememberLauncherForActivityResult
         installing = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                installer.install(uri, context.contentResolver)
-            }
-            result.onSuccess { record ->
-                registry.install(record)
-                registry.manifest(record.id)?.disclosure()?.let { d ->
-                    if (d.tools.isNotEmpty() || d.rewritesPrompt) pendingDisclosure = d
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    installer.install(uri, context.contentResolver) { manifest ->
+                        val pending = PluginReview(manifest, CompletableDeferred())
+                        withContext(Dispatchers.Main.immediate) {
+                            review = pending
+                            try {
+                                pending.answer.await()
+                            } finally {
+                                review = null
+                            }
+                        }
+                    }.mapCatching { registry.install(it) }
                 }
-            }.onFailure { failure = it }
-            installing = false
+                result.onFailure {
+                    if ((it as? PluginInstallException)?.code != PluginErrors.DECLINED) failure = it
+                }
+            } finally {
+                installing = false
+            }
         }
     }
 
@@ -123,20 +137,39 @@ fun PluginsScreen(registry: PluginRegistry, onBack: () -> Unit) {
         )
     }
 
-    pendingDisclosure?.let { d ->
-        val promptLine = stringResource(R.string.plugins_disclosure_prompt)
-        val readsLine = stringResource(R.string.plugins_disclosure_reads)
+    review?.let { pending ->
+        val m = pending.manifest
+        val d = m.disclosure()
+        val old = plugins.firstOrNull { it.id == m.id }
+        val permissions = if (m.permissions.isEmpty()) stringResource(R.string.plugins_none)
+            else m.permissions.distinct().joinToString()
+        val warning = stringResource(R.string.plugins_disclosure_reads)
+        val prompt = stringResource(R.string.plugins_disclosure_prompt)
+        val caution = stringResource(R.string.plugins_empty_sub)
+        val version = stringResource(R.string.plugins_version, m.version)
+        val permissionLabel = stringResource(R.string.plugins_permissions)
+        val skills = stringResource(R.string.plugins_skills)
+        val description = buildString {
+            if (m.executable) appendLine(warning)
+            if (d.rewritesPrompt) appendLine("• $prompt")
+            appendLine(caution)
+            appendLine()
+            appendLine(m.id)
+            appendLine(version)
+            appendLine("$permissionLabel: $permissions")
+            if (m.skills.isNotEmpty()) appendLine("$skills: " + m.skills.joinToString { it.name })
+            d.tools.forEach { (name, risk) -> appendLine("• $name ($risk)") }
+        }
         AlertDialog(
-            onDismissRequest = { pendingDisclosure = null },
+            onDismissRequest = { pending.answer.complete(false) },
             title = { Text(stringResource(R.string.plugins_disclosure_title)) },
-            text = {
-                Text(
-                    (if (d.tools.isNotEmpty()) d.tools.joinToString("\n") { "• ${it.first} (${it.second})" } + "\n\n" else "") +
-                        (if (d.rewritesPrompt) "• $promptLine\n\n" else "") +
-                        readsLine,
-                )
+            text = { Text(description, Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton({ pending.answer.complete(true) }, Modifier.testTag("plugin-confirm-install")) {
+                    Text(stringResource(if (old == null) R.string.plugins_confirm_enable else R.string.plugins_confirm_replace))
+                }
             },
-            confirmButton = { TextButton({ pendingDisclosure = null }) { Text(stringResource(R.string.done)) } },
+            dismissButton = { TextButton({ pending.answer.complete(false) }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -239,6 +272,8 @@ private fun installErrorText(e: Throwable): String {
         PluginErrors.UNSAFE_PATH -> stringResource(R.string.plugins_error_unsafe)
         PluginErrors.TOO_LARGE -> stringResource(R.string.plugins_error_too_large)
         PluginErrors.MISSING_MANIFEST -> stringResource(R.string.plugins_error_missing_manifest)
+        PluginManifest.ERR_INVALID_PERMISSION, PluginManifest.ERR_TOOL,
+        PluginManifest.ERR_INVALID_PROMPT_TRANSFORM, PluginManifest.ERR_SCRIPT_NOT_SH,
         PluginErrors.INVALID_MANIFEST -> stringResource(R.string.plugins_error_invalid)
         else -> stringResource(R.string.plugins_install_failed, e.message ?: code ?: e.javaClass.simpleName)
     }

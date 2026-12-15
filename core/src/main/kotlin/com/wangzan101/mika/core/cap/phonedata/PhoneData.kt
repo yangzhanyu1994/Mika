@@ -168,5 +168,5 @@ internal object SmsSend : PhoneDataTool {
     }
 
     override fun logTarget(o: JsonObject, r: ToolExecution, ctx: ToolContext): String? =
-        (o["to"] as? JsonPrimitive)?.contentOrNull
+        com.wangzan101.mika.core.record.Redactor.MASK
 }

@@ -4,7 +4,9 @@
     <string name="plugins_install">Instalar plugin</string>
     <string name="plugins_installing">Instalando…</string>
     <string name="plugins_empty">Ainda não há plugins</string>
-    <string name="plugins_empty_sub">Instale um zip de plugin para adicionar habilidades que o Mika possa ler. Um plugin não pode alterar as configurações do app nem ler seus outros dados.</string>
+    <string name="plugins_empty_sub">Instale apenas plugins confiáveis. Os scripts usam as permissões da Mika, independentemente do risco indicado.</string>
+    <string name="plugins_confirm_enable">Instalar e ativar</string>
+    <string name="plugins_confirm_replace">Substituir e manter o estado</string>
     <string name="plugins_enabled">Ativado</string>
     <string name="plugins_disabled">Desativado</string>
     <string name="plugins_skills">Habilidades</string>

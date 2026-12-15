@@ -10,11 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.ByteBuffer
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.ZipEntry
@@ -22,7 +21,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * A portable backup of Mika: a plain ZIP file, no password.
+ * Portable ZIP payload in a password-protected envelope. Plain ZIPs are legacy.
  *
  * Why this exists: secrets are AES-GCM encrypted with AndroidKeyStore keys, and uninstall
  * invalidates those keys, so raw files cannot be carried to a differently signed install.
@@ -30,8 +29,7 @@ import java.util.zip.ZipOutputStream
  * KeyStore keys, and packs the plaintext into one ZIP. Import on the fresh install
  * re-encrypts every secret under the new install's fresh KeyStore keys.
  *
- * The ZIP contains transferable secrets in plaintext. It must never be uploaded anywhere;
- * the UI warns the user to keep it private and delete it after importing.
+ * The UI never exports an unprotected ZIP. Temporary snapshots are always encrypted.
  *
  * This class is pure JVM (no Android APIs) so unit tests can run it with a fake [KeyCipher].
  * The only Android-specific part is [create], which wires the real KeyStore ciphers.
@@ -82,6 +80,7 @@ class BackupEngine(
     private val onRestored: (BackupManifest) -> Unit = {},
     private val reloadPrefs: (Set<String>) -> Unit = {},
     private val maxBackupBytes: Long = MAX_BACKUP_BYTES,
+    private val checkActive: () -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -115,8 +114,10 @@ class BackupEngine(
     private val excludedDirs = listOf("sandbox", "library-attachments")
 
     companion object {
-        /** Largest backup the import will read into memory. */
+        /** Aggregate decompressed size. Only structured records need whole-value transforms. */
         const val MAX_BACKUP_BYTES: Long = 128L * 1024 * 1024
+        private const val MAX_ENTRIES = 32_768
+        private const val MAX_STRUCTURED = 8 * 1024 * 1024
         private const val TASK_MEMORY_PATH = "task_memory/task_memory.bin"
         private const val MANIFEST_PATH = "manifest.json"
         private val localOnly = setOf(
@@ -137,10 +138,11 @@ class BackupEngine(
         private const val PROVIDER_KEYS_PATH = "settings/provider-keys.json"
         private const val PROVIDER_KEYS_ALIAS = "mika-provider-keys"
 
-        fun create(context: android.content.Context): BackupEngine {
+        fun create(context: android.content.Context, checkActive: () -> Unit = {}): BackupEngine {
             val app = context.applicationContext
             return BackupEngine(
                 filesDir = app.filesDir,
+                checkActive = checkActive,
                 sharedPrefsDir = File(app.applicationInfo.dataDir, "shared_prefs"),
                 cipherFor = { alias -> com.wangzan101.mika.settings.KeystoreKeyCipher(alias) },
                 appVersionName = com.wangzan101.mika.BuildConfig.VERSION_NAME,
@@ -165,56 +167,80 @@ class BackupEngine(
         return File(filesDir, "settings/providers.json").isFile
     }
 
-    /**
-     * Write a backup ZIP to [output] and return its manifest. The ZIP holds the decrypted
-     * plaintext of eligible files; callers must not upload or log it. A file that cannot be
-     * decrypted fails the whole export, except provider keys (see [BackupManifest.skippedProviderKeys]).
-     */
-    fun export(output: OutputStream): BackupManifest = export { output }
+    private fun <T> withSnapshot(action: (BackupEnvelope) -> T): T = synchronized(restoreLock) {
+        checkActive()
+        // Outside files/ and shared_prefs/. A killed process leaves only ciphertext.
+        val snapshot = File(filesDir.parentFile, ".mika-backup-${filesDir.name}.tmp")
+        if (snapshot.exists() && !snapshot.delete()) throw BackupException("Cannot clear previous backup")
+        if (!snapshot.createNewFile()) throw BackupException("Cannot stage backup")
+        try {
+            action(BackupEnvelope(snapshot, checkActive))
+        } finally {
+            snapshot.delete()
+        }
+    }
 
-    /** Do not open the user's document until the entire payload has passed the import size limit. */
-    fun export(openOutput: () -> OutputStream): BackupManifest = synchronized(restoreLock) {
+    /** Null is for legacy ZIP compatibility. Interactive exports always require a password. */
+    fun export(output: OutputStream, password: CharArray? = null): BackupManifest = export(password) { output }
+
+    /** Do not open the destination until the entire protected snapshot passes preflight. */
+    fun export(password: CharArray? = null, openOutput: () -> OutputStream): BackupManifest = withSnapshot { snapshot ->
         transaction.recover()
+        val manifest = snapshot.encode(password) { output ->
+            ZipOutputStream(output).use { zip -> writeZip(zip) }
+        }
+        snapshot.publish(password != null, openOutput)
+        manifest
+    }
+
+    private fun writeZip(zip: ZipOutputStream): BackupManifest {
         val entries = mutableListOf<BackupEntryInfo>()
         val decryptedPrefs = mutableMapOf<String, Map<String, String>>()
         val skippedProviderKeys = mutableListOf<String>()
         val skippedPrefs = mutableMapOf<String, List<String>>()
-        val payloads = mutableListOf<Pair<String, ByteArray>>()
         var total = 0L
-        fun addPayload(path: String, bytes: ByteArray) {
-            total += bytes.size
-            if (total > maxBackupBytes) throw BackupTooLargeException()
-            payloads += path to bytes
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        fun addPayload(path: String, input: InputStream) {
+            input.use {
+                if (entries.size > MAX_ENTRIES || (path != MANIFEST_PATH && entries.size == MAX_ENTRIES)) {
+                    throw BackupTooLargeException()
+                }
+                zip.putNextEntry(ZipEntry(path))
+                while (true) {
+                    checkActive()
+                    val count = input.read(buffer)
+                    if (count == -1) break
+                    total += count
+                    if (total > maxBackupBytes) throw BackupTooLargeException()
+                    zip.write(buffer, 0, count)
+                }
+                zip.closeEntry()
+            }
         }
-
 
         collectFiles().forEach { (zipPath, file) ->
             val rel = zipPath.removePrefix("files/")
             if (file.length() > maxBackupBytes) throw BackupTooLargeException()
-            val bytes = try {
-                file.readBytes()
-            } catch (e: Exception) {
-                throw BackupException("Could not read ${file.name}: ${e.message}")
-            }
             when {
                 rel == PROVIDER_KEYS_PATH -> {
-                    val (plain, skipped) = decryptProviderKeys(bytes)
+                    val (plain, skipped) = decryptProviderKeys(file.readStructured())
                     skippedProviderKeys += skipped
-                    addPayload(zipPath, plain)
+                    addPayload(zipPath, plain.structuredStream())
                     entries += BackupEntryInfo(zipPath, encrypted = true, alias = PROVIDER_KEYS_ALIAS)
                 }
                 encryptedFiles.containsKey(rel) -> {
                     val alias = encryptedFiles.getValue(rel)
+                    val bytes = file.readStructured()
                     val plain = try {
                         cipherFor(alias).decrypt(bytes)
                     } catch (_: Exception) {
                         throw BackupException("Could not decrypt $rel: the backup cannot be completed")
                     }
-                    addPayload(zipPath, plain)
+                    addPayload(zipPath, plain.structuredStream())
                     entries += BackupEntryInfo(zipPath, encrypted = true, alias = alias)
                 }
                 else -> {
-                    addPayload(zipPath, bytes)
+                    addPayload(zipPath, file.inputStream())
                     entries += BackupEntryInfo(zipPath, encrypted = false)
                 }
             }
@@ -226,15 +252,11 @@ class BackupEngine(
             ?.forEach { file ->
                 val zipPath = "shared_prefs/${file.name}"
                 if (file.length() > maxBackupBytes) throw BackupTooLargeException()
-                val bytes = try {
-                    file.readBytes()
-                } catch (e: Exception) {
-                    throw BackupException("Could not read ${file.name}: ${e.message}")
-                }
+                val bytes = file.readStructured()
                 val (plain, transformed, skipped) = BackupPrefs.transformForExport(bytes, file.name, cipherFor)
                 if (transformed.isNotEmpty()) decryptedPrefs[file.name] = transformed
                 if (skipped.isNotEmpty()) skippedPrefs[file.name] = skipped
-                addPayload(zipPath, plain)
+                addPayload(zipPath, plain.structuredStream())
                 entries += BackupEntryInfo(zipPath, encrypted = transformed.isNotEmpty())
             }
 
@@ -247,120 +269,146 @@ class BackupEngine(
             skippedProviderKeys = skippedProviderKeys,
             skippedPrefs = skippedPrefs,
             excluded = excludedDirs.map { "$it/ (large, not included)" } +
-                listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)") + localOnly,
+                listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)") + localOnly + "files/plugins/",
         )
         val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
-        if (total + manifestBytes.size > maxBackupBytes) throw BackupTooLargeException()
-        ZipOutputStream(openOutput()).use { zip ->
-            zip.putNextEntry(ZipEntry(MANIFEST_PATH))
-            zip.write(manifestBytes)
-            zip.closeEntry()
-            payloads.forEach { (path, bytes) ->
-                zip.putNextEntry(ZipEntry(path))
-                zip.write(bytes)
-                zip.closeEntry()
-            }
-        }
-        manifest
+        addPayload(MANIFEST_PATH, manifestBytes.structuredStream())
+        return manifest
     }
 
-    /** Read and validate a backup without writing anything. Throws [BackupException] when invalid. */
-    fun inspect(input: InputStream): BackupManifest = readBackup(input).first
+    private fun ByteArray.structuredStream(): InputStream {
+        if (size > MAX_STRUCTURED) throw BackupTooLargeException()
+        return inputStream()
+    }
 
-    /**
-     * Restore a backup. Validates the whole ZIP (manifest, version, entry list, paths) before
-     * writing anything. With [replace] false, overwriting local data needs confirmation.
-     * Returns the manifest of the restored backup.
-     */
-    fun import(input: InputStream, replace: Boolean = false): BackupManifest =
-        import(input, confirmedFingerprint = null, replace = replace)
+    private fun File.readStructured(): ByteArray = inputStream().use { it.readStructured() }
 
-    /** The interactive confirmation authorizes the selected archive, not another file at the URI. */
-    internal fun importConfirmed(input: InputStream, fingerprint: String): BackupManifest =
-        import(input, confirmedFingerprint = fingerprint, replace = false)
+    private fun InputStream.readStructured(): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            checkActive()
+            val count = read(buffer)
+            if (count == -1) break
+            if (count + output.size() > MAX_STRUCTURED) throw BackupTooLargeException()
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
 
-    private fun import(input: InputStream, confirmedFingerprint: String?, replace: Boolean): BackupManifest = synchronized(restoreLock) {
+    /** Consume a fresh stream only to choose the dialog. Restore rechecks the actual header. */
+    fun isEncrypted(input: InputStream): Boolean = BackupEnvelope.isProtected(input)
+
+    fun inspect(input: InputStream, password: CharArray? = null): BackupManifest = withSnapshot { snapshot ->
+        snapshot.receive(input, password)
+        readBackup(snapshot).manifest
+    }
+
+    fun import(input: InputStream, replace: Boolean = false, password: CharArray? = null): BackupManifest =
+        restore(input, null, replace, password)
+
+    internal fun importConfirmed(input: InputStream, fingerprint: String, password: CharArray? = null): BackupManifest =
+        restore(input, fingerprint, false, password)
+
+    private fun restore(
+        input: InputStream,
+        confirmedFingerprint: String?,
+        replace: Boolean,
+        password: CharArray?,
+    ): BackupManifest = withSnapshot { snapshot ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        snapshot.receive(DigestInputStream(input, digest), password)
+        val fingerprint = Base64.getEncoder().encodeToString(digest.digest())
+        val (manifest, order) = readBackup(snapshot)
+        checkActive()
         transaction.recover()
-        val (manifest, payloads) = readBackup(input)
-        val byPath = payloads.toMap(mutableMapOf())
         val skipped = mutableListOf<String>()
         val prefAliases = mutableMapOf<String, Map<String, String>>()
-        // Older exports could contain the install-bound ciphertext at the actual task path.
-        // Restore it only if still readable. Never double-encrypt it over a working local cache.
         val taskPath = "files/$TASK_MEMORY_PATH"
-        byPath[taskPath]?.let { bytes ->
-            if (!validTaskMemory(bytes)) {
-                val recovered = runCatching {
-                    cipherFor(encryptedFiles.getValue(TASK_MEMORY_PATH)).decrypt(bytes)
-                }.getOrNull()?.takeIf(::validTaskMemory)
-                if (recovered != null) byPath[taskPath] = recovered
-                else if (manifest.entries.single { it.path == taskPath }.encrypted)
-                    throw BackupException("Invalid task memory backup")
-                else skipped += taskPath
-            }
-        }
+        var recoveredTask: ByteArray? = null
         val protectedTargets = localOnly.map(::targetFile).toSet()
         val targets = manifest.entries.associateWith { targetFile(it.path) }
         if (targets.values.toSet().size != targets.size) throw BackupException("Duplicate backup destination")
-        // Preserve this device's authorization and review state even when importing a legacy ZIP.
-        val restored = manifest.entries.filterNot {
-            it.path in localOnly || it.path in skipped || targets.getValue(it) in protectedTargets
+        val byPath = manifest.entries.associateBy { it.path }
+        val candidates = order.map { byPath.getValue(it) }.filterNot {
+            val skip = it.path in localOnly || pluginPath(it.path) || targets.getValue(it) in protectedTargets
+            if (skip) skipped += it.path
+            skip
         }
         var wouldOverwrite = hasExistingData()
-        for (entry in restored) {
-            val target = targets.getValue(entry)
-            val bytes = byPath.getValue(entry.path)
-            if (target.exists() && !target.isFile) throw BackupException("Invalid backup destination")
-            if (entry.path.startsWith("shared_prefs/")) {
-                val fileName = entry.path.removePrefix("shared_prefs/")
-                if ('/' in fileName || !fileName.endsWith(".xml")) throw BackupException("Invalid preference destination")
-                val declared = manifest.decryptedPrefs[fileName].orEmpty()
-                BackupPrefs.validateAliases(fileName, declared)
-                val values = BackupPrefs.values(bytes, declared)
-                val aliases = BackupPrefs.importAliases(fileName, values)
-                if (aliases.isNotEmpty()) prefAliases[fileName] = aliases
-                if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
-                    // Damaged/unreadable local XML can be restored only after confirmation.
-                    val current = runCatching {
-                        if (target.length() > maxBackupBytes) throw BackupTooLargeException()
-                        BackupPrefs.values(target.readBytes(), aliases, cipherFor)
-                    }.getOrNull()
-                    wouldOverwrite = current != values
+        ZipInputStream(snapshot.open()).use { zip ->
+            for (entry in candidates) {
+                checkActive()
+                zip.advanceTo(entry.path)
+                val target = targets.getValue(entry)
+                if (target.exists() && !target.isFile) throw BackupException("Invalid backup destination")
+                val compare = !replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile
+                if (entry.path.startsWith("shared_prefs/")) {
+                    val fileName = entry.path.removePrefix("shared_prefs/")
+                    val declared = manifest.decryptedPrefs[fileName].orEmpty()
+                    BackupPrefs.validateAliases(fileName, declared)
+                    val values = BackupPrefs.values(zip.readStructured(), declared)
+                    val aliases = BackupPrefs.importAliases(fileName, values)
+                    if (aliases.isNotEmpty()) prefAliases[fileName] = aliases
+                    if (compare) {
+                        val current = runCatching {
+                            if (target.length() > maxBackupBytes) throw BackupTooLargeException()
+                            BackupPrefs.values(target.readStructured(), aliases, cipherFor)
+                        }.getOrNull()
+                        wouldOverwrite = current != values
+                    }
+                } else {
+                    if (entry.path == taskPath) {
+                        val bytes = zip.readStructured()
+                        if (!validTaskMemory(bytes)) {
+                            // Older exports could contain install-bound ciphertext here.
+                            recoveredTask = runCatching {
+                                cipherFor(encryptedFiles.getValue(TASK_MEMORY_PATH)).decrypt(bytes)
+                            }.getOrNull()?.takeIf(::validTaskMemory)
+                            if (recoveredTask == null) {
+                                if (entry.encrypted) throw BackupException("Invalid task memory backup")
+                                skipped += taskPath
+                                continue
+                            }
+                        }
+                    }
+                    if (compare) wouldOverwrite = localAlias(entry.path) != null || !matches(target, zip)
                 }
-            } else if (!replace && confirmedFingerprint == null && !wouldOverwrite && target.isFile) {
-                wouldOverwrite = localAlias(entry.path) != null || target.length() != bytes.size.toLong() ||
-                    runCatching { !target.readBytes().contentEquals(bytes) }.getOrDefault(true)
             }
         }
-        if (confirmedFingerprint != null || !replace && wouldOverwrite) {
-            val currentFingerprint = fingerprint(manifest, payloads)
-            if (confirmedFingerprint != currentFingerprint) throw BackupOverwriteRequired(currentFingerprint)
+        if ((confirmedFingerprint != null || !replace && wouldOverwrite) && confirmedFingerprint != fingerprint) {
+            throw BackupOverwriteRequired(fingerprint)
         }
+        val skippedPaths = skipped.toSet()
+        val restored = candidates.filterNot { it.path in skippedPaths }
         val prefs = restored.mapNotNull { entry ->
             entry.path.takeIf { it.startsWith("shared_prefs/") && it.endsWith(".xml") }
                 ?.removePrefix("shared_prefs/")?.removeSuffix(".xml")
         }.filter { '/' !in it }.toSet()
-        transaction.replace(restored.map { it.path }) { index ->
-            val info = restored[index]
-            val bytes = byPath.getValue(info.path)
-            val alias = localAlias(info.path)
-            when {
-                info.path == "files/$PROVIDER_KEYS_PATH" -> encryptProviderKeys(bytes)
-                // Each encrypted preference key has its own locally registered alias.
-                info.path.startsWith("shared_prefs/") -> {
-                    val fileName = info.path.removePrefix("shared_prefs/")
-                    val aliases = prefAliases[fileName].orEmpty()
-                    if (aliases.isEmpty()) bytes
-                    else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
-                }
-                alias != null -> {
-                    try {
-                        cipherFor(alias).encrypt(bytes)
-                    } catch (e: Exception) {
-                        throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+        checkActive()
+        ZipInputStream(snapshot.open()).use { zip ->
+            transaction.replaceStreaming(restored.map { it.path }, checkActive) { index, output ->
+                val info = restored[index]
+                zip.advanceTo(info.path)
+                val alias = localAlias(info.path)
+                when {
+                    info.path == "files/$PROVIDER_KEYS_PATH" -> output.write(encryptProviderKeys(zip.readStructured()))
+                    info.path.startsWith("shared_prefs/") -> {
+                        val fileName = info.path.removePrefix("shared_prefs/")
+                        val aliases = prefAliases[fileName].orEmpty()
+                        val bytes = zip.readStructured()
+                        output.write(if (aliases.isEmpty()) bytes else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor))
                     }
+                    alias != null -> {
+                        val bytes = if (info.path == taskPath) recoveredTask ?: zip.readStructured() else zip.readStructured()
+                        try {
+                            output.write(cipherFor(alias).encrypt(bytes))
+                        } catch (_: Exception) {
+                            throw BackupException("Could not encrypt ${info.path}")
+                        }
+                    }
+                    else -> zip.copyTo(output)
                 }
-                else -> bytes
             }
         }
         if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
@@ -381,18 +429,31 @@ class BackupEngine(
         else -> null
     }
 
-    private fun fingerprint(manifest: BackupManifest, payloads: List<Pair<String, ByteArray>>): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        fun add(bytes: ByteArray) {
-            digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
-            digest.update(bytes)
+    // Plugins contain executable code and their activation state. Never transfer consent.
+    private fun pluginPath(path: String) = path == "files/plugins" || path.startsWith("files/plugins/")
+
+    /** Only replay the already verified, immutable snapshot. Manifest and data order can differ. */
+    private fun ZipInputStream.advanceTo(path: String) {
+        while (true) {
+            val entry = nextEntry ?: throw BackupException("Missing staged entry")
+            if (entry.name == path) return
         }
-        add(json.encodeToString(manifest).encodeToByteArray())
-        payloads.forEach { (path, bytes) ->
-            add(path.encodeToByteArray())
-            add(bytes)
+    }
+
+    private fun matches(target: File, input: InputStream): Boolean = try {
+        java.io.DataInputStream(target.inputStream().buffered()).use { existing ->
+            val left = ByteArray(DEFAULT_BUFFER_SIZE)
+            val right = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(left)
+                if (count == -1) break
+                existing.readFully(right, 0, count)
+                if ((0 until count).any { left[it] != right[it] }) return@use false
+            }
+            existing.read() == -1
         }
-        return Base64.getEncoder().encodeToString(digest.digest())
+    } catch (_: java.io.IOException) {
+        false
     }
 
     /** Files to include, as (ZIP path, file), in deterministic order. */
@@ -400,10 +461,10 @@ class BackupEngine(
         if (!filesDir.isDirectory) return emptyList()
         val protectedTargets = localOnly.map(::targetFile).toSet()
         return filesDir.walkTopDown()
-            .onEnter { dir -> dir == filesDir || (dir.name !in excludedDirs && !java.nio.file.Files.isSymbolicLink(dir.toPath())) }
+            .onEnter { dir -> dir == filesDir || (dir != File(filesDir, "plugins") && dir.name !in excludedDirs && !java.nio.file.Files.isSymbolicLink(dir.toPath())) }
             .filter { it.isFile && !it.name.endsWith(".tmp") && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
             .map { file -> "files/${file.relativeTo(filesDir).invariantSeparatorsPath}" to file }
-            .filterNot { (path, file) -> path in localOnly || file.canonicalFile in protectedTargets }
+            .filterNot { (path, file) -> pluginPath(path) || path in localOnly || file.canonicalFile in protectedTargets }
             .sortedBy { it.first }
             .toList()
     }
@@ -430,7 +491,7 @@ class BackupEngine(
         val root = try {
             json.decodeFromString<JsonObject>(String(bytes, Charsets.UTF_8))
         } catch (e: Exception) {
-            throw BackupException("provider-keys.json is not valid JSON: ${e.message}")
+            throw BackupException("provider-keys.json is not valid JSON")
         }
         val cipher = cipherFor(PROVIDER_KEYS_ALIAS)
         val skipped = mutableListOf<String>()
@@ -450,7 +511,7 @@ class BackupEngine(
         val root = try {
             json.decodeFromString<JsonObject>(String(bytes, Charsets.UTF_8))
         } catch (e: Exception) {
-            throw BackupException("provider-keys.json in the backup is not valid JSON: ${e.message}")
+            throw BackupException("provider-keys.json in the backup is not valid JSON")
         }
         val cipher = cipherFor(PROVIDER_KEYS_ALIAS)
         val encrypted = buildJsonObject {
@@ -462,15 +523,18 @@ class BackupEngine(
         return json.encodeToString(encrypted).toByteArray(Charsets.UTF_8)
     }
 
-    /** Read a whole backup into memory and validate it. Returns (manifest, payloads). */
-    private fun readBackup(input: InputStream): Pair<BackupManifest, List<Pair<String, ByteArray>>> {
-        val payloads = mutableListOf<Pair<String, ByteArray>>()
+    private data class Inventory(val manifest: BackupManifest, val order: List<String>)
+
+    /** Validate paths, CRCs, metadata and expanded sizes without retaining file bodies. */
+    private fun readBackup(snapshot: BackupEnvelope): Inventory {
+        val payloads = mutableListOf<String>()
         var total = 0L
+        var pathChars = 0L
         var manifestBytes: ByteArray? = null
         val seenPaths = mutableSetOf<String>()
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         try {
-            ZipInputStream(input).use { zip ->
+            ZipInputStream(snapshot.open()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name
@@ -478,30 +542,42 @@ class BackupEngine(
                         throw BackupException("Backup has an unsafe entry name: $name")
                     }
                     if (!seenPaths.add(name)) throw BackupException("Backup contains the same entry twice")
-                    val output = ByteArrayOutputStream()
-                    while (true) {
-                        val count = zip.read(buffer)
-                        if (count == -1) break
-                        total += count
+                    pathChars += name.length
+                    if (pathChars > MAX_STRUCTURED || name.length > 4096 || seenPaths.size > MAX_ENTRIES + 1) throw BackupTooLargeException()
+                    if (name == MANIFEST_PATH) {
+                        val bytes = zip.readStructured()
+                        manifestBytes = bytes
+                        total += bytes.size
                         if (total > maxBackupBytes) throw BackupTooLargeException()
-                        output.write(buffer, 0, count)
+                    } else {
+                        payloads += name
+                        val structured = localAlias(name) != null || name.startsWith("shared_prefs/")
+                        var size = 0L
+                        while (true) {
+                            checkActive()
+                            val count = zip.read(buffer)
+                            if (count == -1) break
+                            total += count
+                            size += count
+                            if (total > maxBackupBytes || (structured && size > MAX_STRUCTURED)) throw BackupTooLargeException()
+                        }
                     }
-                    val bytes = output.toByteArray()
-                    if (name == MANIFEST_PATH) manifestBytes = bytes else payloads += name to bytes
                     zip.closeEntry()
                 }
             }
         } catch (e: BackupException) {
             throw e
-        } catch (e: Exception) {
-            throw BackupException("Could not read the backup file: ${e.message}")
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw BackupException("Could not read the backup file")
         }
         val manifest = try {
             json.decodeFromString<BackupManifest>(String(manifestBytes ?: throw BackupException("Backup has no manifest.json"), Charsets.UTF_8))
         } catch (e: BackupException) {
             throw e
         } catch (e: Exception) {
-            throw BackupException("Backup manifest is not valid: ${e.message}")
+            throw BackupException("Backup manifest is not valid")
         }
         if (manifest.formatVersion != BackupManifest.CURRENT_FORMAT_VERSION) {
             throw BackupException(
@@ -532,7 +608,7 @@ class BackupEngine(
                 throw BackupException("Invalid preference destination")
             }
         }
-        val payloadPaths = payloads.map { it.first }.toSet()
+        val payloadPaths = payloads.toSet()
         val manifestPaths = manifest.entries.map { it.path }.toSet()
         if (payloadPaths != manifestPaths) {
             val missing = (manifestPaths - payloadPaths).firstOrNull()
@@ -542,6 +618,6 @@ class BackupEngine(
                     (missing?.let { ": missing $it" } ?: extra?.let { ": unexpected $it" } ?: ""),
             )
         }
-        return manifest to payloads
+        return Inventory(manifest, payloads)
     }
 }

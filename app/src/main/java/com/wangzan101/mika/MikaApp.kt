@@ -640,7 +640,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         // 用户已绑定并打开远程渠道时恢复监听；完全退出期间由各运行入口统一拒绝补起
         channels.ensureRunning()
         if (flags.proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
-            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
+            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this) || otpRelayOptedIn()
         ) proactive.start(paused = quit)
         if (!quit) scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         if (!quit) com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
@@ -669,6 +669,12 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         }
     }
 
+    // Check the existing opt-in without constructing the full proactive runtime on every boot.
+    private fun otpRelayOptedIn(): Boolean = runCatching {
+        val prefs = getSharedPreferences(com.wangzan101.mika.proactive.ProactivePrefs.FILE, MODE_PRIVATE)
+        com.wangzan101.mika.proactive.ProactivePrefs(prefs).otpRelayEnabled
+    }.getOrDefault(false)
+
     /** 用户重新打开 Mika:补上退出时略过的启动工作(见 [com.wangzan101.mika.quit.MikaQuit])。 */
     fun resumeAfterQuit() {
         runRecovery.recover()
@@ -676,7 +682,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         mcp.ensureRunning()
         channels.ensureRunning()
         if (FeatureFlags.get(this).proactive() || com.wangzan101.mika.proactive.NoticeBriefRuntime.anyEnabled(this) ||
-            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this)
+            com.wangzan101.mika.proactive.NoticeReadoutRuntime.isEnabled(this) || otpRelayOptedIn()
         ) proactive.start(paused = false)
         scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)

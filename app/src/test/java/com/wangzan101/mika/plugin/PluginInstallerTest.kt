@@ -1,5 +1,6 @@
 package com.wangzan101.mika.plugin
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,10 @@ class PluginInstallerTest {
 
     private fun installer(maxBytes: Long = PluginInstaller.DEFAULT_MAX_BYTES) =
         PluginInstaller(filesDir, appVersion = "0.1.33", maxBytes = maxBytes)
+
+    /** Only synthetic fixtures in this test file grant approval automatically. */
+    private fun PluginInstaller.installZip(file: File): Result<PluginRecord> =
+        runBlocking { installZip(file) { true } }
 
     private fun manifest(
         id: String = "com.example.feishu",
@@ -49,6 +54,60 @@ class PluginInstallerTest {
 
     private fun failureCode(result: Result<PluginRecord>): String? =
         (result.exceptionOrNull() as? PluginInstallException)?.code
+
+    @Test fun selectionDoesNotInstallOrReplaceBeforeApproval() {
+        val files = mapOf(
+            "manifest.json" to """{"schema":1,"id":"test.fake","name":"Fake","version":"1.0.0","permissions":["run-scripts","rewrite-prompt"],"tools":[{"name":"demo","script":"demo.sh"}],"promptTransform":"demo.sh"}""",
+            "demo.sh" to "# inert fixture",
+        )
+        val live = File(plugins, "test.fake")
+        val selected = zip(files)
+        val result = runBlocking {
+            installer().installZip(selected) { m ->
+                assertTrue(m.disclosure().rewritesPrompt)
+                assertEquals("demo", m.disclosure().tools.single().first)
+                assertFalse(live.exists())
+                false
+            }
+        }
+        assertEquals(PluginErrors.DECLINED, failureCode(result))
+        assertFalse(live.exists())
+        assertTrue(File(plugins, ".staging").listFiles().orEmpty().isEmpty())
+        val record = runBlocking { installer().installZip(selected) { true } }.getOrThrow()
+        assertEquals("test.fake", record.id)
+        val next = zip(files + ("demo.sh" to "# new"))
+        val refused = runBlocking { installer().installZip(next) { false } }
+        assertEquals(PluginErrors.DECLINED, failureCode(refused))
+        assertEquals("# inert fixture", File(live, "demo.sh").readText())
+    }
+
+    @Test fun cancelledReviewRemovesStagingAndNeverActivates() {
+        val error = runCatching {
+            runBlocking {
+                installer().installZip(pluginZip()) { throw kotlinx.coroutines.CancellationException("screen closed") }
+            }
+        }.exceptionOrNull()
+        assertTrue(error is kotlinx.coroutines.CancellationException)
+        assertTrue(File(plugins, ".staging").listFiles().orEmpty().isEmpty())
+        assertFalse(File(plugins, "com.example.feishu").exists())
+    }
+
+    @Test fun missingScriptRejectedBeforeDisclosure() {
+        val selected = zip(mapOf(
+            "manifest.json" to """{"schema":1,"id":"test.fake","name":"Fake","version":"1.0.0","permissions":["rewrite-prompt"],"promptTransform":"missing.sh"}""",
+        ))
+        val result = runBlocking { installer().installZip(selected) { throw AssertionError("must not ask") } }
+        assertEquals(PluginErrors.INVALID_MANIFEST, failureCode(result))
+    }
+
+    @Test fun streamStopsAtFirstByteOverLimit() {
+        val input = java.io.ByteArrayInputStream(ByteArray(60_000))
+        val output = java.io.ByteArrayOutputStream()
+        val failure = runCatching { installer().copyLimited(input, output, 9_000L) }.exceptionOrNull()
+        assertEquals(PluginErrors.TOO_LARGE, (failure as PluginInstallException).code)
+        assertEquals(60_000 - 9_001, input.available())
+        assertTrue(output.size() <= 9_000)
+    }
 
     @Test fun installsSkillPluginAtomically() {
         val record = installer().installZip(pluginZip()).getOrThrow()

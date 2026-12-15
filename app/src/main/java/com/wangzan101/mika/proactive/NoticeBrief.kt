@@ -88,25 +88,45 @@ data class BriefResult(
 )
 
 object NoticeBrief {
+    // Leave time for the local fallback, notification and alarm rearm inside goAsync.
+    internal fun aiBudgetMs(elapsedMs: Long): Long = (8_000L - elapsedMs).coerceIn(0L, 6_000L)
+
     val DEFAULTS = mapOf(
         BriefSlot.Morning to BriefSpec(remindMinute = 8 * 60 + 30, fromMinute = 0, toMinute = 8 * 60 + 30),
         BriefSlot.Afternoon to BriefSpec(remindMinute = 18 * 60, fromMinute = 12 * 60, toMinute = 18 * 60),
         BriefSlot.AllDay to BriefSpec(remindMinute = 21 * 60 + 30, fromMinute = 0, toMinute = 21 * 60 + 30),
     )
 
-    private val otp = Regex("(?i)(验证码|校验码|動態密碼|动态密码|one[- ]?time|otp|verification code)")
+    private val otp = Regex(
+        """验证码|驗證碼|校验码|校驗碼|確認碼|确认码|动态码|動態碼|安全码|安全碼|口令|密码|密碼|one[- ]?time|verification\s*code|security\s*code|passcode|password|(?<![a-z])(?:otp|pin|cvv|2fa)(?![a-z])""",
+        RegexOption.IGNORE_CASE,
+    )
 
-    fun redact(title: String, text: String): Pair<String, Boolean> {
-        val raw = "$title\n$text"
-        if (!otp.containsMatchIn(raw) && !Regex("(?<!\\d)\\d{4,8}(?!\\d)").containsMatchIn(text)) return text.trim() to false
-        if (!otp.containsMatchIn(raw)) return text.trim() to false
-        return "" to true
+    fun redact(title: String, text: String): Pair<String, Boolean> =
+        if (otp.containsMatchIn("$title\n$text")) "" to true else text.trim() to false
+
+    /** Old logs could contain the unmasked title in both title and id, even with otp=true. */
+    internal fun sanitized(item: BriefItem): BriefItem {
+        if (!item.otp && !redact(item.title, item.text).second && !otp.containsMatchIn(item.id.substringAfter('|', ""))) return item
+        return item.copy(
+            id = idOf(item.packageName, "", "", item.atMs, true),
+            title = "", text = "", otp = true,
+        )
+    }
+
+    internal fun forModel(items: List<BriefItem>): List<BriefItem> {
+        val safe = items.map(::sanitized).filterNot { it.otp }
+        return safe.filter { classifyPriority(it) != BriefPriority.Ad }
+            .ifEmpty { safe }
+            .sortedBy { it.atMs }
+            .takeLast(60)
     }
 
     fun idOf(packageName: String, title: String, text: String, atMs: Long, otpItem: Boolean): String {
         val bucket = atMs / 300_000L
         val body = if (otpItem) "otp" else text.hashCode().toUInt().toString(16)
-        return "$packageName|$title|$body|$bucket"
+        val heading = if (otpItem) "" else title
+        return "$packageName|$heading|$body|$bucket"
     }
 
     /** Latest window end at or before [fire], then the matching start. */
@@ -148,7 +168,7 @@ object NoticeBrief {
         }.let { if (synthetic) "[合成测试] $it" else it }
         if (!canPost) return BriefResult(slot, title, "没有发通知权限，这次没有弹出提醒。", emptyList(), synthetic, true, "post")
         if (!listenerGranted) return BriefResult(slot, title, "没有通知使用权，这一时段没有采集。", emptyList(), synthetic, true, "listen")
-        val usable = items.filter { it.packageName != selfPackage && (it.text.isNotBlank() || it.otp) }
+        val usable = items.map(::sanitized).filter { it.packageName != selfPackage && (it.text.isNotBlank() || it.otp) }
         if (usable.isEmpty()) return BriefResult(slot, title, "这一时段没有记下需要汇总的通知。", emptyList(), synthetic, true, null)
         val ranked = usable.sortedByDescending { score(it) }.take(5)
         val lines = ranked.joinToString("\n") { item ->
@@ -235,7 +255,7 @@ object NoticeBrief {
             return BriefResult(BriefSlot.AllDay, title, "没有通知使用权，今天还没有采集通知。", emptyList(), false, true, "listen")
         }
         val dayStartMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val usable = items
+        val usable = items.map(::sanitized)
             .filter { it.atMs in dayStartMs..nowMs && it.packageName != selfPackage && (it.text.isNotBlank() || it.title.isNotBlank() || it.otp) }
             .sortedBy { it.atMs }
         if (usable.isEmpty()) {
@@ -329,7 +349,8 @@ object NoticeBrief {
         if (packageName == selfPackage || packageName.isBlank()) return null
         val (safe, otpItem) = redact(title, text)
         if (!otpItem && safe.isBlank() && title.isBlank()) return null
-        return BriefItem(idOf(packageName, title, safe, atMs, otpItem), packageName, atMs, title.take(80), safe.take(240), otpItem)
+        val heading = if (otpItem) "" else title.take(80)
+        return BriefItem(idOf(packageName, title, safe, atMs, otpItem), packageName, atMs, heading, safe.take(240), otpItem)
     }
 }
 
@@ -338,8 +359,9 @@ class NoticeBriefLog {
     private val items = LinkedHashMap<String, BriefItem>()
 
     fun add(item: BriefItem): Boolean {
-        if (item.id in items) return false
-        items[item.id] = item
+        val safe = NoticeBrief.sanitized(item)
+        if (safe.id in items) return false
+        items[safe.id] = safe
         while (items.size > 600) items.remove(items.keys.first())
         return true
     }
