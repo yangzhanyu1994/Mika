@@ -1289,17 +1289,41 @@ class ProviderStore(
         _configs.value = _configs.value.filter { it.id in used }
     }
 
+    private var storageBlocked = false
+
+    private fun archiveInvalid(f: File) {
+        // Don't replace the source if even the archive cannot be created.
+        val backup = File(f.parentFile, "${f.name}.corrupt-${System.currentTimeMillis()}")
+        if (runCatching { java.nio.file.Files.move(f.toPath(), backup.toPath()) }.isFailure) storageBlocked = true
+    }
+
     private fun load() {
-        if (configFile.isFile) runCatching {
+        if (configFile.isFile) try {
             val root = json.parseToJsonElement(configFile.readText()).jsonObject
-            _providers.value = root["services"]?.jsonArray?.mapNotNull { runCatching { providerOf(it.jsonObject) }.getOrNull() }.orEmpty()
-            _configs.value = root["providers"]?.jsonArray?.mapNotNull { runCatching { configOf(it.jsonObject) }.getOrNull() }.orEmpty()
+            _providers.value = root["services"]?.jsonArray?.map { providerOf(it.jsonObject) }.orEmpty()
+            _configs.value = root["providers"]?.jsonArray?.map { configOf(it.jsonObject) }.orEmpty()
             val uses = root["uses"]?.jsonObject
             _roles.value = if (uses != null) choicesOf(uses) else migrateRoles(root["roles"]?.jsonObject)
+        } catch (e: java.io.IOException) {
+            storageBlocked = true
+            return
+        } catch (_: Exception) {
+            _providers.value = emptyList()
+            _configs.value = emptyList()
+            archiveInvalid(configFile)
+            // Keep the encrypted keys too. migrate() would otherwise prune all as orphaned.
+            return
         }
-        if (keyFile.isFile) runCatching {
+        if (keyFile.isFile) try {
             keys = json.parseToJsonElement(keyFile.readText()).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        } catch (_: java.io.IOException) {
+            storageBlocked = true
+            return
+        } catch (_: Exception) {
+            archiveInvalid(keyFile)
+            if (storageBlocked) return
         }
+        if (!configFile.isFile) return
         migrate()
         repairStaleContextDefaults()
         // 指向不存在的配置的选择退回默认,没人用的配置删掉;和文件里的不一样(含刚迁移的用途)才写回
@@ -1309,7 +1333,7 @@ class ProviderStore(
         prune()
         if (configFile.isFile) {
             val text = configJson()
-            if (runCatching { configFile.readText() }.getOrNull() != text) writeAtomically(configFile, text)
+            if (runCatching { configFile.readText() }.getOrNull()?.let { it != text } == true) writeAtomically(configFile, text)
         }
     }
 
@@ -1570,11 +1594,17 @@ class ProviderStore(
     private fun keysJson() = buildJsonObject { keys.forEach { (id, v) -> put(id, v) } }.toString()
 
     private fun writeAtomically(f: File, text: String) {
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            check(tmp.renameTo(f)) { "cannot write ${f.name}" }
+        check(!storageBlocked || (f != configFile && f != keyFile)) { "provider storage unavailable" }
+        val tmp = File.createTempFile(f.name, ".tmp", f.parentFile)
+        try {
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            java.nio.file.Files.move(tmp.toPath(), f.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
         }
     }
 
