@@ -18,6 +18,16 @@ class ProactivePrefsTest {
         assertEquals(true, FeatureFlags(prefs).proactive())
     }
 
+    @Test fun relayIsOptInAndRestoresWithoutEnablingProactive() {
+        val raw = FeatureFlagsCapsuleTest.MemoryPrefs()
+        assertFalse(ProactivePrefs(raw).otpRelayEnabled)
+        ProactivePrefs(raw).otpRelayEnabled = true
+        assertTrue(ProactivePrefs(raw).otpRelayEnabled)
+        assertFalse(FeatureFlags(raw).proactive())
+        ProactivePrefs(raw).otpRelayEnabled = false
+        assertFalse(ProactivePrefs(raw).otpRelayEnabled)
+    }
+
     @Test fun timesAndDedupSurvive() {
         val raw = FeatureFlagsCapsuleTest.MemoryPrefs()
         val p = ProactivePrefs(raw)

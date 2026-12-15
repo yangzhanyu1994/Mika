@@ -30,6 +30,8 @@ data class PluginToolSpec(
     val inputSchema: JsonObject,
     val timeoutSec: Int,
     val risk: Risk,
+    /** Recheck snapshots before dispatch, including disable/uninstall or a changed manifest. */
+    val stillAllowed: () -> Boolean = { false },
 )
 
 /** 跑一条插件脚本(在 App 进程内跑 sh)。[env] 是额外要加进进程环境的环境变量。 */
@@ -67,6 +69,7 @@ internal class PluginScriptTool(
     override val offScreen: Boolean get() = true
 
     override suspend fun execute(a: Args, ctx: ToolContext): ToolExecution {
+        if (spec.timeoutSec !in 1..300 || !spec.stillAllowed()) return fail("plugin_unavailable", "The plugin is disabled or has changed.")
         argsDir.mkdirs()
         val argsFile = File(argsDir, "args-${System.nanoTime()}.json")
         argsFile.writeText(a.o.toString())

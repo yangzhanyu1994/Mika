@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.SystemClock
+import kotlinx.coroutines.async
 import android.util.Log
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
@@ -26,7 +28,7 @@ import java.time.ZoneId
  * system allows them; otherwise the inexact idle alarm is used. A force-stop or an OEM
  * battery limit can still skip a fire. This does not touch task or call alarms.
  *
- * Collected text stays on the device. Verification codes are not written to the log.
+ * Local by default. Optional model summaries require consent and exclude verification codes.
  */
 object NoticeBriefRuntime {
     const val ACTION = "com.wangzan101.mika.proactive.NOTICE_BRIEF"
@@ -83,7 +85,7 @@ object NoticeBriefRuntime {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             app?.proactive?.syncActiveNoticesToBrief(start)
         }
-        val items = synchronized(logLock) { load(context).between(start, nowMs + 1L) }
+        val items = app?.proactive?.visibleBriefItems(synchronized(logLock) { load(context).between(start, nowMs + 1L) }).orEmpty()
         val listening = app?.proactive?.authorized() == true
         val labelOf: (String) -> String = { pkg ->
             com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(context.applicationContext, pkg)
@@ -113,7 +115,13 @@ object NoticeBriefRuntime {
         }
     }
 
-    fun handle(context: Context, slotName: String, synthetic: Boolean = false, nowMs: Long = System.currentTimeMillis()) {
+    fun handle(
+        context: Context,
+        slotName: String,
+        synthetic: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+        startedMs: Long = SystemClock.elapsedRealtime(),
+    ) {
         val slot = BriefSlot.entries.firstOrNull { it.name == slotName } ?: return
         val spec = spec(context, slot)
         if (!spec.enabled && !synthetic) {
@@ -123,17 +131,29 @@ object NoticeBriefRuntime {
         val zone = ZoneId.systemDefault()
         val fire = Instant.ofEpochMilli(nowMs).atZone(zone)
         val (start, end) = NoticeBrief.window(fire, spec)
-        val items = synchronized(logLock) { load(context).between(start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli()) }
         val app = context.applicationContext as? MikaApp
+        val items = app?.proactive?.visibleBriefItems(synchronized(logLock) {
+            load(context).between(start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli())
+        }).orEmpty()
         val listening = app?.proactive?.authorized() == true
         val canPost = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
         val labelOf: (String) -> String = { pkg ->
             com.wangzan101.mika.confirm.ConfirmationNotifier.appLabel(context.applicationContext, pkg)
         }
         val baseResult = NoticeBrief.summarize(slot, items, context.packageName, listening, canPost, synthetic, labelOf = labelOf)
-        val aiBody = if (!baseResult.empty && baseResult.blockedReason == null && items.size >= 3 && app != null) {
-            kotlinx.coroutines.runBlocking {
+        val budget = NoticeBrief.aiBudgetMs(SystemClock.elapsedRealtime() - startedMs)
+        val aiBody = if (budget > 0 && !baseResult.empty && baseResult.blockedReason == null && items.size >= 3 && app != null) {
+            // A provider may not cooperate with cancellation. Bound the receiver's wait
+            // independently, cancel on timeout, and never post a late model response.
+            val task = app.scope.async(kotlinx.coroutines.Dispatchers.IO) {
                 app.proactive.summarizeBriefWithAi(baseResult.title, items)
+            }
+            try {
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(budget) { task.await() } }
+            } catch (_: Exception) {
+                null
+            } finally {
+                task.cancel()
             }
         } else null
         val result = if (aiBody != null) baseResult.copy(body = aiBody) else baseResult
@@ -184,10 +204,15 @@ object NoticeBriefRuntime {
         if (text.isBlank()) return log
         runCatching {
             val arr = JSONArray(text)
+            var needsScrub = false
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                log.add(BriefItem(o.getString("id"), o.getString("pkg"), o.getLong("at"), o.optString("title"), o.optString("text"), o.optBoolean("otp")))
+                val old = BriefItem(o.getString("id"), o.getString("pkg"), o.getLong("at"), o.optString("title"), o.optString("text"), o.optBoolean("otp"))
+                val safe = NoticeBrief.sanitized(old)
+                if (old != safe) needsScrub = true
+                log.add(safe)
             }
+            if (needsScrub) saveLog(context, log)
         }
         return log
     }
@@ -209,10 +234,11 @@ class NoticeBriefAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != NoticeBriefRuntime.ACTION) return
         val slot = intent.getStringExtra("slot") ?: return
+        val startedMs = SystemClock.elapsedRealtime()
         val pending = goAsync()
         Thread {
             try {
-                NoticeBriefRuntime.handle(context.applicationContext, slot)
+                NoticeBriefRuntime.handle(context.applicationContext, slot, startedMs = startedMs)
             } catch (e: Exception) {
                 Log.w("MikaBrief", "brief failed: ${e.javaClass.simpleName}")
             } finally {

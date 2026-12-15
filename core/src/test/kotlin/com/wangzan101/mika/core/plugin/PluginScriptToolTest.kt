@@ -49,9 +49,19 @@ class PluginScriptToolTest {
         },
         timeoutSec = 30,
         risk = risk,
+        stillAllowed = { true },
     )
 
     private fun call(name: String, args: String) = Part.ToolCall("c1", name, args)
+
+    @Test fun stalePermissionDoesNotReachRunner() = runTest {
+        val runner = FakeRunner(ScriptResult(0, "{}", "", false))
+        val revoked = spec().copy(stillAllowed = { false })
+        val d = toolDispatcher(FakeScreen(), pluginTools = listOf(revoked), pluginScriptRunner = runner)
+        val r = d.execute(call(revoked.name, """{"text":"hi"}"""), ActionPass()).content
+        assertEquals("plugin_unavailable", r["error"]!!.jsonPrimitive.content)
+        assertEquals(null, runner.script)
+    }
 
     @Test fun executesScriptAndParsesJsonResult() = runTest {
         val runner = FakeRunner(ScriptResult(0, """{"ok":true,"translation":"你好"}""", "", false))

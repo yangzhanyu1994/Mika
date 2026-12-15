@@ -86,6 +86,31 @@ class NoticeBriefTimelineTest {
         assertFalse(res.body.contains("**"))
     }
 
+    @Test fun briefBudgetReservesTimeForLocalFallback() {
+        assertEquals(6_000L, NoticeBrief.aiBudgetMs(0L))
+        assertEquals(500L, NoticeBrief.aiBudgetMs(7_500L))
+        assertEquals(0L, NoticeBrief.aiBudgetMs(9_000L))
+    }
+
+    @Test fun credentialsAreNotInTitleBodyDedupKeyOrModelFallback() {
+        val log = NoticeBriefLog()
+        for (marker in listOf("验证码", "动态码", "安全码", "口令", "密码", "PIN", "CVV", "Passcode", "Password", "OTP")) {
+            val item = NoticeBrief.accept("self", "example.test", "$marker 456789", "secret", ts(9, 0))!!
+            assertTrue(item.otp)
+            assertTrue(item.title.isEmpty() && item.text.isEmpty())
+            assertFalse("456789" in item.id)
+            assertTrue(NoticeBrief.forModel(listOf(item)).isEmpty())
+        }
+        val old = BriefItem("example.test|456789|otp|1", "example.test", ts(9, 0), "456789", "secret", true)
+        val unflagged = old.copy(id = "old", text = "动态码", otp = false)
+        log.add(old)
+        assertFalse("456789" in log.between(0, Long.MAX_VALUE).toString())
+        val ad = BriefItem("ad", "example.test", ts(10, 0), "优惠券", "普通商品")
+        assertEquals(listOf(ad), NoticeBrief.forModel(listOf(old, unflagged, ad)))
+        val local = NoticeBrief.summarize(BriefSlot.AllDay, listOf(old), "self", true, true, false)
+        assertFalse("456789" in local.body)
+    }
+
     @Test
     fun messagingStyleFallbackSaidAndFilterKeep() {
         val record = NoticeRecord(

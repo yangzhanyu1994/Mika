@@ -378,7 +378,7 @@ class ActionExecutor(
         call: Part.ToolCall, args: JsonObject, origin: Origin, before: List<GuardVerdict>, hit: Irreversible, answer: ToolExecution, followUp: FollowUp,
         code: String,
     ): ActionOutcome {
-        recorder.confirmation(hit, if (code == "confirmation_declined") "declined" else "denied")
+        recorder.confirmation(hit, if (code == "confirmation_declined") "declined" else "denied", call.name)
         if (origin.policy.recordsRefusal) {
             followUp.refused(answer.content)
             recorder.result(origin.step, call.name, tools.verb(call.name), answer.content, tools.portRecord(call.name, args), null, null, 0, origin.policy.source, call.id)
@@ -389,7 +389,7 @@ class ActionExecutor(
     private fun blocked(
         call: Part.ToolCall, args: JsonObject, origin: Origin, before: List<GuardVerdict>, hit: Irreversible, reason: String?, followUp: FollowUp,
     ): ActionOutcome {
-        recorder.confirmation(hit, if (reason != null) "mismatch" else "required")
+        recorder.confirmation(hit, if (reason != null) "mismatch" else "required", call.name)
         val code = if (reason != null) "confirmation_mismatch" else "confirmation_required"
         val content = Refusals.content(code, origin.policy.refusals, before, hit, reason)
         if (origin.policy.recordsRefusal) {

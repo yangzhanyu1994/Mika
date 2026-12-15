@@ -1,5 +1,6 @@
 package com.wangzan101.mika.core.record
 
+import com.wangzan101.mika.core.tool.Verb
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -10,6 +11,33 @@ import org.junit.Test
 import com.wangzan101.mika.core.testing.verb
 
 class RedactorTest {
+    @Test fun phoneReadsKeepStatusButHidePersonalPayload() {
+        val query = Redactor.args(Verb.PhoneDataRead, """{"kind":"sms","query":"private-name"}""", false)
+        assertFalse(query.contains("private-name"))
+        for (kind in listOf("sms", "clipboard", "location", "notifications", "calendar")) {
+            val content = Json.parseToJsonElement("""
+                {"ok":true,"kind":"$kind","count":1,"error":"test_error",
+                 "items":[{"address":"private-sender","body":"private-body","title":"private-title","text":"private-text"}],
+                 "events":[{"description":"private-detail","location":"private-place"}],
+                 "value":"private-clipboard","latitude":44.123,"longitude":56.987}
+            """).jsonObject
+            val result = Redactor.result(Verb.PhoneDataRead, content)
+            for (key in listOf("ok", "count", "kind", "error")) assertEquals(content[key], result[key])
+            for (secret in listOf("private-", "44.123", "56.987")) assertFalse(secret in result.toString())
+        }
+    }
+
+    @Test fun phoneWritesAndSendsMaskArgumentsAndResults() {
+        for (v in listOf(Verb.PhoneDataWrite, Verb.SmsSend)) {
+            val args = if (v == Verb.SmsSend) """{"to":"private-number","text":"private-text"}"""
+            else """{"value":"private-value","fields":{"body":"private-body"},"text":"private-text"}"""
+            assertFalse("private-" in Redactor.args(v, args, false))
+            assertEquals("***", Redactor.args(v, "{", false))
+            val content = Json.parseToJsonElement("""{"ok":true,"before":"private-value","after":{"text":"private-text"},"to":"private-number","message":"private-message"}""").jsonObject
+            assertFalse("private-" in Redactor.result(v, content).toString())
+        }
+    }
+
     /** Google 新格式的认证 Key(AQ. 开头)和旧的 AIza 一样,经 Redactor 的每条路都遮住。 */
     @Test fun googleAuthKeyMaskedEverywhere() {
         val key = "AQ." + "Ab8RN6Lq_x-Zt3VwP0kJ9sYcH2mE4uFgD7aB"

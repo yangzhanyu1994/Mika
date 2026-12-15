@@ -54,7 +54,17 @@ class PluginRegistry(
 
     fun manifest(id: String): PluginManifest? {
         if (!PluginManifest.ID.matches(id)) return null
-        return runCatching { PluginManifest.parse(File(File(root, id), PluginInstaller.MANIFEST).readText()) }
+        val record = record(id) ?: return null
+        return runCatching {
+            val dir = File(root, id)
+            val text = File(dir, PluginInstaller.MANIFEST).readText()
+            val m = PluginManifest.parse(text)
+            m.takeIf {
+                m.id == id && m.version == record.version && m.permissions == record.permissions &&
+                    m.validate(appVersion).isEmpty() && m.scriptsPresent(dir) &&
+                    (!m.executable || record.manifestDigest == manifestDigest(text))
+            }
+        }
             .onFailure { log("could not read manifest of $id", it) }
             .getOrNull()
     }
@@ -62,6 +72,7 @@ class PluginRegistry(
     /** 启用插件的工具规格(名字拼成 `plugin_<id去点>_<工具名>`);脚本目录是插件目录。 */
     fun toolSpecs(): List<PluginToolSpec> = enabledPlugins().flatMap { record ->
         val m = manifest(record.id) ?: return@flatMap emptyList<PluginToolSpec>()
+        if (PluginManifest.RUN_SCRIPTS !in m.permissions) return@flatMap emptyList<PluginToolSpec>()
         val dir = pluginDir(record.id) ?: return@flatMap emptyList<PluginToolSpec>()
         m.tools.map { tool ->
             PluginToolSpec(
@@ -72,6 +83,9 @@ class PluginRegistry(
                 inputSchema = tool.inputSchema ?: JsonObject(emptyMap()),
                 timeoutSec = tool.timeoutSec,
                 risk = tool.risk.toRisk(),
+                stillAllowed = {
+                    this.record(record.id) == record && manifest(record.id) == m
+                },
             )
         }.distinctBy { it.name }
     }
@@ -87,7 +101,10 @@ class PluginRegistry(
             .orEmpty()
             .sortedBy { it.name }
         for (dir in dirs) {
-            val manifest = runCatching { PluginManifest.parse(File(dir, PluginInstaller.MANIFEST).readText()) }
+            val (manifest, digest) = runCatching {
+                val text = File(dir, PluginInstaller.MANIFEST).readText()
+                PluginManifest.parse(text) to manifestDigest(text)
+            }
                 .onFailure { log("could not read ${dir.name}/manifest.json", it) }
                 .getOrNull() ?: continue
             // 目录名必须和 manifest id 一致,避免读到别的插件的数据
@@ -95,8 +112,13 @@ class PluginRegistry(
                 log("ignoring ${dir.name}: manifest id is ${manifest.id}", null)
                 continue
             }
-            if (manifest.validate(appVersion).isNotEmpty()) continue
+            if (manifest.validate(appVersion).isNotEmpty() || !manifest.scriptsPresent(dir)) continue
             val old = known[manifest.id]
+            // Never auto-enable a newly discovered executable package. Legacy registry
+            // records are migrated only if their version and permissions still match.
+            if (manifest.executable && (old == null || old.version != manifest.version ||
+                    old.permissions != manifest.permissions || (old.manifestDigest != null && old.manifestDigest != digest))
+            ) continue
             found += PluginRecord(
                 id = manifest.id,
                 name = manifest.name,
@@ -106,6 +128,7 @@ class PluginRegistry(
                 skillNames = manifest.skills.map { it.name },
                 description = manifest.description,
                 permissions = manifest.permissions,
+                manifestDigest = digest,
             )
         }
         val next = found.sortedBy { it.name.lowercase() }
@@ -116,7 +139,7 @@ class PluginRegistry(
     fun reloadAsync(): Job = scope.launch(Dispatchers.IO) { reload() }
 
     /** 安装器成功把目录换入后登记;同 id 升级保留原来的启用状态和安装时间。 */
-    fun install(record: PluginRecord) = synchronized(lock) {
+    internal fun install(record: PluginRecord) = synchronized(lock) {
         val old = _plugins.value.firstOrNull { it.id == record.id }
         val merged = record.copy(
             enabled = old?.enabled ?: true,

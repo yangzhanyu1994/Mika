@@ -4,7 +4,9 @@
     <string name="plugins_install">Install plugin</string>
     <string name="plugins_installing">Installing…</string>
     <string name="plugins_empty">No plugins yet</string>
-    <string name="plugins_empty_sub">Install a plugin zip to add skills Mika can read. A plugin cannot change app settings or read your other data.</string>
+    <string name="plugins_empty_sub">Install only plugins you trust. Scripts run with Mika’s access, regardless of their listed risk.</string>
+    <string name="plugins_confirm_enable">Install and enable</string>
+    <string name="plugins_confirm_replace">Replace and keep current status</string>
     <string name="plugins_enabled">Enabled</string>
     <string name="plugins_disabled">Disabled</string>
     <string name="plugins_skills">Skills</string>
