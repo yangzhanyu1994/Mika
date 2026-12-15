@@ -465,6 +465,96 @@ class BackupEngineTest {
         assertEquals(listOf(restored), reports)
     }
 
+    @Test fun localOnlyStateNeverLeavesTheDeviceOrGetsRestoredFromLegacyArchives() {
+        val source = tmp.newFolder("private-source")
+        val files = listOf("settings/device-access.bin", "discord/missed-dm.enc", "slack/missed-dm.enc", "sms-login-consent.txt")
+        files.forEach { source.write(it, exportCipher.encrypt("synthetic-only".encodeToByteArray())) }
+        source.write("other.txt", "portable")
+        val zip = exportBytes(source, tmp.newFolder("private-prefs"))
+        val entries = readZip(zip).toMutableMap()
+        assertEquals(setOf("manifest.json", "files/other.txt"), entries.keys)
+        val destination = tmp.newFolder("private-destination")
+        val prefs = tmp.newFolder("private-destination-prefs")
+        val restore = engine(destination, prefs, importCipher)
+        val manifest = restore.inspect(ByteArrayInputStream(zip))
+        assertTrue(files.all { "files/$it" in manifest.excluded })
+        val legacy = files.map { path ->
+            val name = "files/$path"
+            entries[name] = "synthetic-only".encodeToByteArray()
+            val alias = if (path == "settings/device-access.bin") "mika-device-access" else null
+            BackupEntryInfo(name, alias != null, alias)
+        }
+        val legacyManifest = manifest.copy(entries = manifest.entries + legacy, excluded = emptyList())
+        entries["manifest.json"] = kotlinx.serialization.json.Json
+            .encodeToString(BackupManifest.serializer(), legacyManifest).encodeToByteArray()
+        val archive = writeZip(entries)
+        val result = restore.import(ByteArrayInputStream(archive), replace = true)
+        assertEquals(listOf("files/other.txt"), result.entries.map { it.path })
+        files.forEach { assertFalse(File(destination, it).exists()) }
+        files.forEach { destination.write(it, "existing-install") }
+        restore.import(ByteArrayInputStream(archive), replace = true)
+        files.forEach { assertEquals("existing-install", File(destination, it).readText()) }
+    }
+
+    @Test fun lateEncryptionFailureLeavesFilesAndPreferencesAlone() {
+        val src = tmp.newFolder("staging-source")
+        src.write("a.txt", "new value")
+        src.write("settings/decision-model.bin", exportCipher.encrypt("test".encodeToByteArray()))
+        val prefs = tmp.newFolder("staging-prefs")
+        prefs.write("sample.xml", "<map/>")
+        val archive = exportBytes(src, prefs)
+        val dst = tmp.newFolder("staging-target")
+        val existing = dst.write("a.txt", "old value")
+        val targetPrefs = tmp.newFolder("staging-target-prefs")
+        val calls = mutableListOf<String>()
+        val backup = BackupEngine(dst, targetPrefs, { error("synthetic encryption failure") },
+            reloadPrefs = { calls += "reload" }, onRestored = { calls += "notify" })
+        val failure = runCatching { backup.import(ByteArrayInputStream(archive), replace = true) }.exceptionOrNull()
+        assertTrue(failure is BackupException)
+        assertEquals("old value", existing.readText())
+        assertTrue(targetPrefs.listFiles().isNullOrEmpty())
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun failureAfterMultipleReplacementsRollsBackExistingAndNewTargets() {
+        val root = tmp.newFolder("commit-root")
+        val stage = File(root, "stage")
+        val old = root.write("files/previous", "original")
+        val paths = listOf("files/previous", "files/added", "prefs/last")
+        val transaction = RestoreTransaction(stage, { File(root, it) }) { index ->
+            if (index == 2) throw java.io.IOException("synthetic storage failure")
+        }
+        val failure = runCatching { transaction.replace(paths) { "new".encodeToByteArray() } }.exceptionOrNull()
+        assertTrue(failure is BackupException)
+        assertEquals("original", old.readText())
+        assertFalse(File(root, "files/added").exists())
+        assertFalse(File(root, "prefs/last").exists())
+        assertFalse(stage.exists())
+    }
+
+    @Test fun nextStartRecoversInterruptedCommitExactlyOnce() {
+        val root = tmp.newFolder("crash-root")
+        val stage = File(root, "stage")
+        val old = root.write("files/previous", "original")
+        val paths = listOf("files/previous", "prefs/added", "files/last")
+        val interrupted = RestoreTransaction(stage, { File(root, it) }) { index ->
+            if (index == 2) throw AssertionError("simulate process death without cleanup")
+        }
+        val failure = runCatching { interrupted.replace(paths) { "new".encodeToByteArray() } }.exceptionOrNull()
+        assertTrue(failure is AssertionError)
+        assertEquals("new", old.readText())
+        assertTrue(File(root, "prefs/added").isFile)
+        val fresh = RestoreTransaction(stage, { File(root, it) })
+        fresh.recover()
+        assertEquals("original", old.readText())
+        assertFalse(File(root, "prefs/added").exists())
+        assertFalse(File(root, "files/last").exists())
+        assertFalse(stage.exists())
+        old.writeText("after recovery")
+        fresh.recover()
+        assertEquals("after recovery", old.readText())
+    }
+
     private fun readZip(zip: ByteArray): Map<String, ByteArray> {
         val entries = mutableMapOf<String, ByteArray>()
         java.util.zip.ZipInputStream(ByteArrayInputStream(zip)).use { input ->

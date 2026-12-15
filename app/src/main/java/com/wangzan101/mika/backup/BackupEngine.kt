@@ -21,15 +21,15 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * A whole-data backup of Mika: a plain ZIP file, no password.
+ * A portable backup of Mika: a plain ZIP file, no password.
  *
  * Why this exists: secrets are AES-GCM encrypted with AndroidKeyStore keys, and uninstall
  * invalidates those keys, so raw files cannot be carried to a differently signed install.
- * Export runs while the old install is still installed, decrypts everything with its
+ * Export runs while the old install is still installed, decrypts transferable secrets with its
  * KeyStore keys, and packs the plaintext into one ZIP. Import on the fresh install
  * re-encrypts every secret under the new install's fresh KeyStore keys.
  *
- * The ZIP contains all the user's secrets in plaintext. It must never be uploaded anywhere;
+ * The ZIP contains transferable secrets in plaintext. It must never be uploaded anywhere;
  * the UI warns the user to keep it private and delete it after importing.
  *
  * This class is pure JVM (no Android APIs) so unit tests can run it with a fake [KeyCipher].
@@ -90,7 +90,6 @@ class BackupEngine(
         "settings/container-proxy.bin" to "mika-container-proxy",
         "settings/mcp-token.bin" to "mika-mcp-token",
         "settings/remote-relay.bin" to "mika-remote-relay",
-        "settings/device-access.bin" to "mika-device-access",
         "settings/mcp-server-secrets.bin" to "mika-mcp-servers",
         "settings/decision-model.bin" to "mika-decision-key",
         "memory/memory.bin" to "mika-memory",
@@ -117,7 +116,21 @@ class BackupEngine(
         /** Largest backup the import will read into memory. */
         const val MAX_BACKUP_BYTES: Long = 128L * 1024 * 1024
         private const val MANIFEST_PATH = "manifest.json"
-        private const val SMS_CONSENT_PATH = "files/sms-login-consent.txt"
+        private val localOnly = setOf(
+            "files/sms-login-consent.txt",
+            "files/settings/device-access.bin",
+            "files/discord/missed-dm.enc",
+            "files/slack/missed-dm.enc",
+        )
+        private val restoreLock = Any()
+
+        private fun transactionDir(files: File) = File(files.parentFile, ".mika-restore-${files.name}")
+
+        /** Called before stores are initialized, so a killed import cannot leave a mixed install. */
+        internal fun recoverInterruptedRestore(context: android.content.Context) {
+            if (!transactionDir(context.filesDir).exists()) return
+            synchronized(restoreLock) { create(context).transaction.recover() }
+        }
         private const val PROVIDER_KEYS_PATH = "settings/provider-keys.json"
         private const val PROVIDER_KEYS_ALIAS = "mika-provider-keys"
 
@@ -140,6 +153,8 @@ class BackupEngine(
         }
     }
 
+    private val transaction = RestoreTransaction(transactionDir(filesDir), ::targetFile)
+
     /** True when this install already has chats or provider settings (import would replace them). */
     fun hasExistingData(): Boolean {
         val conversations = File(filesDir, "conversations")
@@ -149,13 +164,14 @@ class BackupEngine(
 
     /**
      * Write a backup ZIP to [output] and return its manifest. The ZIP holds the decrypted
-     * plaintext of every file; callers must not upload or log it. A file that cannot be
+     * plaintext of eligible files; callers must not upload or log it. A file that cannot be
      * decrypted fails the whole export, except provider keys (see [BackupManifest.skippedProviderKeys]).
      */
     fun export(output: OutputStream): BackupManifest = export { output }
 
     /** Do not open the user's document until the entire payload has passed the import size limit. */
-    fun export(openOutput: () -> OutputStream): BackupManifest {
+    fun export(openOutput: () -> OutputStream): BackupManifest = synchronized(restoreLock) {
+        transaction.recover()
         val entries = mutableListOf<BackupEntryInfo>()
         val decryptedPrefs = mutableMapOf<String, Map<String, String>>()
         val skippedProviderKeys = mutableListOf<String>()
@@ -228,7 +244,7 @@ class BackupEngine(
             skippedProviderKeys = skippedProviderKeys,
             skippedPrefs = skippedPrefs,
             excluded = excludedDirs.map { "$it/ (large, not included)" } +
-                listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)", SMS_CONSENT_PATH),
+                listOf("noBackupFilesDir/adb/ (wireless-debugging key, must re-pair)") + localOnly,
         )
         val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
         if (total + manifestBytes.size > maxBackupBytes) throw BackupTooLargeException()
@@ -242,7 +258,7 @@ class BackupEngine(
                 zip.closeEntry()
             }
         }
-        return manifest
+        manifest
     }
 
     /** Read and validate a backup without writing anything. Throws [BackupException] when invalid. */
@@ -260,13 +276,15 @@ class BackupEngine(
     internal fun importConfirmed(input: InputStream, fingerprint: String): BackupManifest =
         import(input, confirmedFingerprint = fingerprint, replace = false)
 
-    private fun import(input: InputStream, confirmedFingerprint: String?, replace: Boolean): BackupManifest {
+    private fun import(input: InputStream, confirmedFingerprint: String?, replace: Boolean): BackupManifest = synchronized(restoreLock) {
+        transaction.recover()
         val (manifest, payloads) = readBackup(input)
         val byPath = payloads.toMap()
-        val consentFile = targetFile(SMS_CONSENT_PATH)
+        val protectedTargets = localOnly.map(::targetFile).toSet()
         val targets = manifest.entries.associateWith { targetFile(it.path) }
         if (targets.values.toSet().size != targets.size) throw BackupException("Duplicate backup destination")
-        val restored = manifest.entries.filterNot { targets.getValue(it) == consentFile }
+        // Preserve this device's authorization and review state even when importing a legacy ZIP.
+        val restored = manifest.entries.filterNot { it.path in localOnly || targets.getValue(it) in protectedTargets }
         var wouldOverwrite = hasExistingData()
         for (entry in restored) {
             val target = targets.getValue(entry)
@@ -299,41 +317,36 @@ class BackupEngine(
             entry.path.takeIf { it.startsWith("shared_prefs/") && it.endsWith(".xml") }
                 ?.removePrefix("shared_prefs/")?.removeSuffix(".xml")
         }.filter { '/' !in it }.toSet()
-        try {
-            restored.forEach { info ->
-                val bytes = byPath[info.path]
-                    ?: throw BackupException("Backup is missing ${info.path}")
-                val target = targets.getValue(info)
-                val out: ByteArray = when {
-                    info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
-                        val alias = info.alias ?: PROVIDER_KEYS_ALIAS
-                        encryptProviderKeys(bytes, alias)
-                    }
-                    // Prefs files go before the generic encrypted branch: their entries carry
-                    // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
-                    info.path.startsWith("shared_prefs/") -> {
-                        val fileName = info.path.removePrefix("shared_prefs/")
-                        val aliases = manifest.decryptedPrefs[fileName].orEmpty()
-                        if (aliases.isEmpty()) bytes
-                        else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
-                    }
-                    info.encrypted -> {
-                        val alias = info.alias
-                            ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
-                        try {
-                            cipherFor(alias).encrypt(bytes)
-                        } catch (e: Exception) {
-                            throw BackupException("Could not encrypt ${info.path}: ${e.message}")
-                        }
-                    }
-                    else -> bytes
+        transaction.replace(restored.map { it.path }) { index ->
+            val info = restored[index]
+            val bytes = byPath.getValue(info.path)
+            when {
+                info.path.removePrefix("files/") == PROVIDER_KEYS_PATH -> {
+                    val alias = info.alias ?: PROVIDER_KEYS_ALIAS
+                    encryptProviderKeys(bytes, alias)
                 }
-                writeAtomically(target, out)
+                // Prefs files go before the generic encrypted branch: their entries carry
+                // no single alias (each decrypted key has its own, in manifest.decryptedPrefs).
+                info.path.startsWith("shared_prefs/") -> {
+                    val fileName = info.path.removePrefix("shared_prefs/")
+                    val aliases = manifest.decryptedPrefs[fileName].orEmpty()
+                    if (aliases.isEmpty()) bytes
+                    else BackupPrefs.transformForImport(bytes, fileName, aliases, cipherFor)
+                }
+                info.encrypted -> {
+                    val alias = info.alias
+                        ?: throw BackupException("Backup entry ${info.path} has no KeyStore alias")
+                    try {
+                        cipherFor(alias).encrypt(bytes)
+                    } catch (e: Exception) {
+                        throw BackupException("Could not encrypt ${info.path}: ${e.message}")
+                    }
+                }
+                else -> bytes
             }
-        } finally {
-            if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
         }
-        return manifest.copy(entries = restored).also(onRestored)
+        if (prefs.isNotEmpty()) runCatching { reloadPrefs(prefs) }
+        manifest.copy(entries = restored).also(onRestored)
     }
 
     private fun fingerprint(manifest: BackupManifest, payloads: List<Pair<String, ByteArray>>): String {
@@ -353,11 +366,12 @@ class BackupEngine(
     /** Files to include, as (ZIP path, file), in deterministic order. */
     private fun collectFiles(): List<Pair<String, File>> {
         if (!filesDir.isDirectory) return emptyList()
+        val protectedTargets = localOnly.map(::targetFile).toSet()
         return filesDir.walkTopDown()
             .onEnter { dir -> dir == filesDir || dir.name !in excludedDirs }
             .filter { it.isFile && !it.name.endsWith(".tmp") }
             .map { file -> "files/${file.relativeTo(filesDir).invariantSeparatorsPath}" to file }
-            .filterNot { (path, _) -> path == SMS_CONSENT_PATH }
+            .filterNot { (path, file) -> path in localOnly || file.canonicalFile in protectedTargets }
             .sortedBy { it.first }
             .toList()
     }
@@ -376,21 +390,6 @@ class BackupEngine(
             throw BackupException("Backup entry escapes its directory: $zipPath")
         }
         return canonicalTarget
-    }
-
-    private fun writeAtomically(file: File, bytes: ByteArray) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        try {
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                check(tmp.renameTo(file)) { "cannot write ${file.name}" }
-            }
-        } catch (e: Exception) {
-            tmp.delete()
-            throw BackupException("Could not write ${file.name}: ${e.message}")
-        }
     }
 
     /** provider-keys.json: JSON map providerId -> base64(ciphertext). Returns plaintext JSON + skipped ids. */
