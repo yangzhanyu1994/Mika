@@ -92,5 +92,11 @@ class MemoryOwnerIdentity : OwnerIdentity {
     private val owners = mutableSetOf<Pair<String, String>>()
     @Synchronized fun bind(peer: ChannelPeer) { owners += peer.channelId to peer.peerId }
     @Synchronized fun unbind(peer: ChannelPeer) { owners -= peer.channelId to peer.peerId }
+    /** Single-account channels replace atomically; multi-owner callers still use bind/unbind. */
+    @Synchronized fun replace(peer: ChannelPeer) {
+        owners.clear()
+        owners += peer.channelId to peer.peerId
+    }
+    @Synchronized fun clear() { owners.clear() }
     @Synchronized override fun isOwner(peer: ChannelPeer): Boolean = peer.channelId to peer.peerId in owners
 }

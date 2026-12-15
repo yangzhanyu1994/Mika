@@ -85,6 +85,55 @@ class DiscordStoreAndChannelTest {
         referencedMessage = quote?.let { DiscordReferencedMessage("q$id", it) },
     )
 
+    @Test fun togglesSurviveLockedKeystoreWithoutReadingOrRewritingCredentials() {
+        val dir = tmp.newFolder()
+        var locked = false
+        val cipher = object : KeyCipher {
+            override fun encrypt(plain: ByteArray): ByteArray { check(!locked); return plain }
+            override fun decrypt(data: ByteArray): ByteArray { check(!locked); return data }
+        }
+        val store = DiscordStore(dir, cipher)
+        store.saveAccount(sampleAccount())
+        store.setUnlockAllowed(true)
+        store.acknowledge("kept")
+        val credentials = dir.resolve("account.enc").readText()
+        assertFalse(credentials.contains("\"enabled\""))
+        locked = true
+        store.setEnabled(false)
+        assertFalse(store.canUnlock(peer))
+        store.setEnabled(true)
+        store.setEnabled(false)
+        assertEquals(credentials, dir.resolve("account.enc").readText())
+        assertFalse(dir.resolve("state.json").readText().contains(sampleAccount().botToken))
+        val reopened = DiscordStore(dir, passthroughCipher)
+        assertFalse(reopened.current()!!.enabled)
+        assertTrue(reopened.hasMessage("kept"))
+        reopened.setEnabled(true)
+        assertTrue(reopened.canUnlock(peer))
+        reopened.saveAccount(sampleAccount().copy(ownerUserId = "next"))
+        assertFalse(reopened.canUnlock(peer.copy(peerId = "next")))
+        assertFalse(reopened.hasMessage("kept"))
+        dir.resolve("state.json").writeText("{")
+        assertFalse(DiscordStore(dir, passthroughCipher).current()!!.enabled)
+    }
+
+    @Test fun explicitLegacySwitchMigratesWithoutResettingTheJournal() {
+        for (enabled in listOf(true, false)) {
+            val dir = tmp.newFolder()
+            val format = kotlinx.serialization.json.Json { encodeDefaults = true }
+            val raw = format.encodeToString(DiscordAccount.serializer(), sampleAccount().copy(enabled = enabled))
+            dir.resolve("account.enc").writeText(raw)
+            dir.resolve("state.json").writeText("""{"acknowledgedMessages":["old"]}""")
+            val store = DiscordStore(dir, passthroughCipher)
+            assertEquals(enabled, store.current()!!.enabled)
+            store.setEnabled(!enabled)
+            val reopened = DiscordStore(dir, passthroughCipher)
+            assertEquals(!enabled, reopened.current()!!.enabled)
+            assertTrue(reopened.hasMessage("old"))
+            assertEquals(raw, dir.resolve("account.enc").readText())
+        }
+    }
+
     @Test fun storePersistsAccountUnlockGrantAndDeduplicatesMessages() {
         val dir = tmp.newFolder()
         val store = DiscordStore(dir, passthroughCipher)

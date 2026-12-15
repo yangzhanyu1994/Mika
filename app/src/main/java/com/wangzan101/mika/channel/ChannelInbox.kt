@@ -57,3 +57,7 @@ class ChannelInbox(
         }
     }
 }
+
+/** Preserve wire schemas and protocol-specific pending queues. Only the bounded ID log is shared. */
+internal fun List<String>.acknowledging(messageId: String, limit: Int): List<String> =
+    (filterNot { it == messageId } + messageId).takeLast(limit)
