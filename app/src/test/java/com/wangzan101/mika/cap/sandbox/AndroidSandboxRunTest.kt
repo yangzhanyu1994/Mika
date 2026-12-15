@@ -101,20 +101,22 @@ class AndroidSandboxRunTest {
             calls += String(g.read(0, 100)) to n; fail?.let { throw it }; com.wangzan101.mika.chat.SharedFile(n, g.size, "Download/Mika/$n", "content://x")
         })
         val f = sb.hostPath("c1", "out/a.txt", forWrite = true)!!.apply { parentFile?.mkdirs(); writeText("a") }
-        assertEquals("Download/Mika/a.txt", sb.share(f, "a.txt"))
+        val (rel, saveAs) = com.wangzan101.mika.core.cap.sandbox.ShareRules.check("/workspace/out/./a.txt", null)
+        sb.hostPath("c2", rel, forWrite = true)!!.apply { parentFile?.mkdirs(); writeText("b") }
+        assertEquals("Download/Mika/a.txt", sb.share("c1", rel, saveAs))
         assertEquals("a" to "a.txt", calls.single())
         // 工作区里的硬链接(可能链着 Mika 的私有文件)不导出
         val private = File(tmp, "s2/private.db").apply { writeText("secret") }
         val linked = File(f.parentFile, "linked.db")
         Files.createLink(linked.toPath(), private.toPath())
-        assertEquals("linked_file", runCatching { sb.share(linked, "linked.db") }.exceptionOrNull().let { (it as SandboxError).code })
+        assertEquals("linked_file", runCatching { sb.share("c1", "out/linked.db", "linked.db") }.exceptionOrNull().let { (it as SandboxError).code })
         assertEquals(1, calls.size)
         fail = FileTooLarge(1L shl 30)
-        assertEquals("file_too_large", runCatching { sb.share(f, "a.txt") }.exceptionOrNull().let { (it as SandboxError).code })
+        assertEquals("file_too_large", runCatching { sb.share("c1", "out/a.txt", "a.txt") }.exceptionOrNull().let { (it as SandboxError).code })
         val outside = File(tmp, "elsewhere.txt").apply { writeText("x") }
-        assertEquals("path_outside_workspace", runCatching { sb.share(outside, "x.txt") }.exceptionOrNull().let { (it as SandboxError).code })
+        assertEquals("path_outside_workspace", runCatching { sb.share("c1", outside.path, "x.txt") }.exceptionOrNull().let { (it as SandboxError).code })
         val none = AndroidSandbox(dirs, { SandboxStatus.Ready(false) }, { emptyList() })
-        assertEquals("share_unavailable", runCatching { none.share(f, "a.txt") }.exceptionOrNull().let { (it as SandboxError).code })
+        assertEquals("share_unavailable", runCatching { none.share("c1", "out/a.txt", "a.txt") }.exceptionOrNull().let { (it as SandboxError).code })
     }
 
     // 网页上传与沙箱同一套路径规则:只认本对话工作区里的普通文件

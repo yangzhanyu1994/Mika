@@ -364,11 +364,9 @@ class TaskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        // 系统重交旧启动请求、通知按钮或外部入口都可能在完全退出后到这里:不处理动作,也不让服务驻留
-        if (FeatureFlags.get(this).quitRequested()) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
+        // 先兑现前台启动约定，再检查退出标记、教学状态、任务认领与去重。
+        if (!acceptStart(intent?.action, ::keepForeground, { FeatureFlags.get(this).quitRequested() },
+                { stopAfterStartIfIdle(startId) })) return START_NOT_STICKY
         // 通知按钮带着任务编号,只作用于那个任务(它已结束就不起作用);应用内的按钮作用于显示中的任务
         val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
         when (intent?.action) {
@@ -394,7 +392,6 @@ class TaskService : Service() {
                 miniappFeed = intent.getStringExtra(EXTRA_MINIAPP_FEED))
             ACTION_START_WORKFLOW -> {
                 workflowStarts.incrementAndGet()
-                keepForeground()
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     val workflows = (application as com.wangzan101.mika.MikaApp).workflows
                     val attemptId = intent.getStringExtra(EXTRA_WORKFLOW_ATTEMPT).orEmpty()
@@ -417,7 +414,9 @@ class TaskService : Service() {
                     } catch (e: Exception) {
                         withContext(Dispatchers.IO) { workflows.complete(attemptId, false, "", "start_failed") }
                     } finally {
-                        if (workflowStarts.decrementAndGet() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(lastStartId)
+                        if (workflowStarts.decrementAndGet() == 0) scope.launch(Dispatchers.Main.immediate) {
+                            stopAfterStartIfIdle(lastStartId)
+                        }
                     }
                 }
                 return START_NOT_STICKY
@@ -457,8 +456,18 @@ class TaskService : Service() {
                 run?.confirm(if (intent.action == ACTION_APPROVE) ConfirmChoice.Once else ConfirmChoice.Deny, key)
             }
         }
-        if (workflowStarts.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
+        stopAfterStartIfIdle(startId)
         return START_NOT_STICKY
+    }
+
+    /** 在主线程复核任务登记处，避免旧启动的收尾撤掉新任务、工作流或保留网页的通知。 */
+    private fun stopAfterStartIfIdle(startId: Int) {
+        synchronized(center) {
+            if (startId != lastStartId || workflowStarts.get() != 0 || taskState._busy.value ||
+                keeper.page.value != null || center.idleTicket() == null) return
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
     }
 
     /** 正在采集或暂停的示范里不开始任务，也不把排队项取走。 */
@@ -621,7 +630,9 @@ class TaskService : Service() {
     /** 已经在前台(或即将收尾)时再次进入前台:用前台那个任务的进度通知。 */
     private fun keepForeground() {
         val fg = foreground
+        val kept = keeper.page.value
         if (fg != null) startInForeground(fg, progressNotification(fg, fg.state.value))
+        else if (kept != null) startForeground(ID_KEPT, keptNotification(kept))
         else startInForeground(null, preparingNotification())
     }
 
@@ -1317,6 +1328,20 @@ class TaskService : Service() {
         private const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"
         const val ACTION_START_MCP = "com.wangzan101.mika.task.START_MCP"
         const val ACTION_START_CHANNEL = "com.wangzan101.mika.task.START_CHANNEL"
+        // startFromPage 与 start 共用 ACTION_START；排队和通知按钮走普通 startService。
+        private val FOREGROUND_ACTIONS = setOf(
+            ACTION_START, ACTION_START_TRIGGER, ACTION_START_WORKFLOW, ACTION_START_MCP, ACTION_START_CHANNEL,
+        )
+
+        internal fun acceptStart(
+            action: String?, promote: () -> Unit, quitRequested: () -> Boolean, stopIfIdle: () -> Unit,
+        ): Boolean {
+            if (action != null && action in FOREGROUND_ACTIONS) promote()
+            if (!quitRequested()) return true
+            stopIfIdle()
+            return false
+        }
+
         const val ACTION_CANCEL_MCP = "com.wangzan101.mika.task.CANCEL_MCP"
         const val ACTION_CANCEL = "com.wangzan101.mika.task.CANCEL"
         const val ACTION_RESUME = "com.wangzan101.mika.task.RESUME"

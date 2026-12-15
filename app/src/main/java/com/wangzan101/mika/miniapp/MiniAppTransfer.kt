@@ -1,6 +1,6 @@
 package com.wangzan101.mika.miniapp
 
-import android.content.ContentResolver
+import com.wangzan101.mika.ExternalUriPolicy
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -119,8 +119,7 @@ object MiniAppTransfer {
      * 不然别的 App 能借导入页让 Mika 读自己的附件、小应用文件（借刀）。
      */
     internal fun acceptsUri(scheme: String?, authority: String?, ownPackage: String): Boolean =
-        scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) && !authority.isNullOrEmpty() &&
-            authority != ownPackage && !authority.startsWith("$ownPackage.")
+        ExternalUriPolicy.allows(scheme, authority, ownPackage)
 
     /** 从别的 App 给的 [uri] 读包：最多读上限加一个字节，超了就失败。 */
     suspend fun read(context: Context, uri: Uri): Result<PackageContent> = readBytes(context, uri).mapCatching { b ->

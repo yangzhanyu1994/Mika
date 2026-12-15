@@ -1427,7 +1427,10 @@ class CallRuntime(private val app: MikaApp) {
     private suspend fun restoreTelecomMute(w: Work): Boolean {
         val lease = w.muteLease ?: return true
         val target = w.track
-        fun sameCall() = target != null && sameMuteTarget(w, target)
+        // Acquisition stays single-call only. Release belongs to the original attached
+        // call and this work's lease, even if a second call is now ringing.
+        fun sameCall() = target != null && work === w && w.track === target && tracked[target.call] === target &&
+            target.service.canReleaseMute(target.call)
         val plan = lease.beginRelease(sameCall())
         if (plan == TelecomMuteLease.Release.REQUEST_UNMUTE && target != null) {
             // No suspension since sameCall() above. Do not send a global mute command on a

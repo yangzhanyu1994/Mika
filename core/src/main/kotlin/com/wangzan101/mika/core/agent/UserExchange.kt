@@ -80,14 +80,17 @@ internal class UserExchange(
         if (matches(askId)) takeoverReply?.complete(result) ?: false else false
 
     /** 没有在等的问题(已超时、已答过)时返回 false。 */
-    fun answerInput(text: String, askId: String? = null): Boolean =
+    @Synchronized fun answerInput(text: String, askId: String? = null): Boolean =
         if (matches(askId)) inputReply?.complete(text) ?: false else false
 
     /** 渠道的新指令取代旧提问：结束这次等待，不让旧任务无限占着会话。 */
-    fun cancelInput(askId: String): Boolean {
+    @Synchronized fun cancelInput(askId: String, cancelRun: () -> Unit): Boolean {
         val ask = activeAsk
         if (ask?.askId != askId || ask.kind != Delivery.Ask.Kind.Input) return false
-        val pending = inputReply ?: return false
+        val pending = inputReply?.takeIf { it.isActive } ?: return false
+        inputReply = null
+        // 先标记本次取消。pending.cancel() 可能让另一线程甚至当前线程立即恢复等待者。
+        cancelRun()
         pending.cancel()
         return true
     }
@@ -106,16 +109,19 @@ internal class UserExchange(
     /** 等用户回答追问,最多 [inputTimeoutMs];超时返回 null。用户的回答可能是验证码一类,不记。 */
     suspend fun awaitAnswer(prompt: String, options: List<String>?): String? {
         if (provenance.attendance == Attendance.Unattended) return null
-        val pending = CompletableDeferred<String>().also { inputReply = it }
+        val pending = CompletableDeferred<String>()
         val ask = ask(Delivery.Ask.Kind.Input, prompt)
-        activeAsk = ask
+        synchronized(this) {
+            inputReply = pending
+            activeAsk = ask
+        }
         setState(TaskState.WaitingInput(prompt, options))
         emit(RunEvent.State(now(), "waiting_input", detail(prompt)))
         return try {
             if (announce(ask) == DeliveryState.Failed) null
             else withTimeoutOrNull(inputTimeoutMs) { pending.await() }
         } finally {
-            inputReply = null
+            synchronized(this) { if (inputReply === pending) inputReply = null }
             resolve(ask)
         }.also { if (it == null) emit(RunEvent.State(now(), "no_answer", detail(prompt))) else utterances()?.add(UserWords.said(com.wangzan101.mika.core.userscreen.UserScreenMessage.parse(it).words, tools)) }?.let { answerText(it) }
     }
