@@ -1,5 +1,7 @@
 package com.wangzan101.mika.core.replay
 
+import com.wangzan101.mika.core.access.AppAccessDenied
+import com.wangzan101.mika.core.run.ManualControl
 import com.wangzan101.mika.core.action.ActionExecutor
 import com.wangzan101.mika.core.action.ActionOutcome
 import com.wangzan101.mika.core.action.Origin
@@ -37,6 +39,20 @@ sealed interface ReplayOutcome {
     ) : ReplayOutcome
     /** 下一步是不可逆操作(或判不清),停在它之前交还模型走正常确认流程。 */
     data class StoppedForConfirmation(override val done: Int) : ReplayOutcome
+}
+
+/** These refusals never execute the action. Hand the reason back without retrying it. */
+internal fun interruptedReplay(
+    code: String, done: Int, expected: String, seen: String, report: (String) -> Unit,
+): ReplayOutcome.Diverged {
+    val reason = when {
+        code == ManualControl.CHANGED -> "user briefly took control of the screen"
+        AppAccessDenied.isAppAccessCode(code) -> "app access denied"
+        code == "confirmation_declined" -> "user declined confirmation"
+        else -> error("unexpected refusal $code")
+    }
+    report(reason)
+    return ReplayOutcome.Diverged(done, "$expected ($reason)", seen, error = code.takeUnless { it == ManualControl.CHANGED })
 }
 
 /**
@@ -116,7 +132,7 @@ class Replayer(
                         "this run cannot get approval for a payment step", seen,
                         error = "approval_unavailable",
                     )
-                    else -> error("unexpected refusal ${o.code}")
+                    else -> return interruptedReplay(o.code, i, describe(step, choice.slots), seen) { event(i, false, it) }
                 }
                 is ActionOutcome.Cancelled -> return diverged("cancelled", seen)
             }

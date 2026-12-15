@@ -1,6 +1,6 @@
 package com.wangzan101.mika.chat
 
-import android.content.ContentResolver
+import com.wangzan101.mika.ExternalUriPolicy
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -23,10 +23,7 @@ class SharedDraftImporter(private val context: Context, private val store: Share
         return try {
             withContext(Dispatchers.IO) {
                 if (text.length > SharedDraftStore.MAX_TEXT_CHARS || declaredType?.startsWith("image/") != true) return@withContext null
-                if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext null
-                // 外部分享不应该借 Mika 自己的私有 provider 指定另一个内部文件;所有收到的内容都从外部 provider 新复制。
-                val authority = uri.authority.orEmpty()
-                if (authority == context.packageName || authority.startsWith("${context.packageName}.")) return@withContext null
+                if (!ExternalUriPolicy.allows(uri.scheme, uri.authority, context.packageName)) return@withContext null
                 val resolver = context.contentResolver
                 val mime = runCatching { resolver.getType(uri) }.getOrNull() ?: declaredType
                 if (!mime.startsWith("image/")) return@withContext null

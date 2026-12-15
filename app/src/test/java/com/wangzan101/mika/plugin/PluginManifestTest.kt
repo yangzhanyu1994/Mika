@@ -58,7 +58,7 @@ class PluginManifestTest {
 
     private val validP1b = """
         {"schema":1,"id":"com.example.translate","name":"x","version":"1.0.0","kind":"capability",
-         "permissions":["run-scripts"],
+         "permissions":["run-scripts","rewrite-prompt"],
          "tools":[{"name":"translate","description":"d","script":"scripts/translate.sh","timeoutSec":120,"risk":"read","inputSchema":{"type":"object","properties":{}}}],
          "promptTransform":"scripts/rewrite_prompt.sh",
          "skills":[]}
@@ -68,6 +68,21 @@ class PluginManifestTest {
         val m = PluginManifest.parse(validP1b)
         assertEquals(emptyList<String>(), m.validate("0.1.45"))
         assertEquals("scripts/rewrite_prompt.sh", m.promptTransform)
+    }
+
+    @Test fun eachCapabilityRequiresItsOwnPermission() {
+        val m = PluginManifest.parse(validP1b)
+        for (permissions in listOf(emptyList(), listOf("run-scripts"), listOf("rewrite-prompt"))) {
+            assertTrue(PluginManifest.ERR_INVALID_PERMISSION in m.copy(permissions = permissions).validate("0.1.45"))
+        }
+    }
+
+    @Test fun timeoutMustBeBetweenOneAndThreeHundredSeconds() {
+        val m = PluginManifest.parse(validP1b)
+        for (value in listOf(-1, 0, 1, 300, 301)) {
+            val tool = m.tools.single().copy(timeoutSec = value)
+            assertEquals(value !in 1..300, PluginManifest.ERR_TOOL in m.copy(tools = listOf(tool)).validate("0.1.45"))
+        }
     }
 
     @Test fun scriptMustBeSh() {

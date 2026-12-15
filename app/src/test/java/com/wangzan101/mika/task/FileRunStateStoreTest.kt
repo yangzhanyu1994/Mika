@@ -11,6 +11,93 @@ import org.junit.Test
 import java.nio.file.Files
 
 class FileRunStateStoreTest {
+    @Test fun compactionEvictsOnlyDisposableCompletionsAndNeverReplacesDamage() {
+        val dir = Files.createTempDirectory("mika-run-retention").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file, java.util.concurrent.Executor { it.run() })
+            val live = StoredRun(RunId("live"), "thread", "input", RunPhase.Interrupted)
+            val pinned = live.copy(id = RunId("pin"), phase = RunPhase.Ended, triggerWindowKey = "key")
+            store.save(live)
+            store.save(pinned)
+            repeat(233) { store.save(live.copy(id = RunId("done-$it"), phase = RunPhase.Ended)) }
+            val loaded = FileRunStateStore(file)
+            assertEquals(store.all(), loaded.all())
+            assertEquals(202, loaded.all().size)
+            assertEquals(live, loaded.get(live.id))
+            assertEquals(pinned, loaded.get(pinned.id))
+            assertEquals(null, loaded.get(RunId("done-0")))
+            file.writeText("bad")
+            val damaged = FileRunStateStore(file)
+            assertTrue(runCatching { damaged.save(live) }.isFailure)
+            assertEquals("bad", file.readText())
+            assertEquals("bad", dir.resolve("runs.json.corrupt").readText())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun incrementalSaveAndRecoveryIgnoreOnlyTheUnterminatedTail() {
+        val dir = Files.createTempDirectory("mika-run-incremental").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file)
+            val large = StoredRun(RunId("large"), "t", "汉".repeat(100_000), RunPhase.Ended)
+            val small = StoredRun(RunId("small"), "t", "目标\n下一行", RunPhase.Queued)
+            store.save(large)
+            val base = file.length()
+            store.save(small)
+            assertTrue(file.length() - base in 1L..2_000L)
+            file.appendText("{\"id\":\"broken")
+            val reopened = FileRunStateStore(file)
+            assertEquals(listOf(large, small), reopened.all())
+            val ended = small.copy(phase = RunPhase.Ended)
+            reopened.save(ended)
+            assertEquals(listOf(large, ended), FileRunStateStore(file).all())
+            assertFalse(file.readText().contains("broken"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun deferredCompactionKeepsNewestRecordAndDeliveryIdentity() {
+        val dir = Files.createTempDirectory("mika-run-compaction").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val pending = mutableListOf<Runnable>()
+            val store = FileRunStateStore(file, java.util.concurrent.Executor { pending.add(it) }, 1)
+            val run = StoredRun(RunId("a"), "t", "目标", RunPhase.Queued, triggerWindowKey = "window")
+            store.save(run)
+            store.save(run.copy(phase = RunPhase.Running))
+            val ended = run.copy(phase = RunPhase.Ended, deliveryId = "delivery", runSucceeded = false)
+            store.save(ended)
+            val before = file.length()
+            pending.single().run()
+            assertTrue(file.length() < before)
+            assertEquals(listOf(ended), FileRunStateStore(file).all())
+            val next = run.copy(id = RunId("b"))
+            store.save(next)
+            assertEquals(listOf(ended, next), FileRunStateStore(file).all())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun foreignReplacementDoesNotGetOverwrittenOrPublishUnsavedEdits() {
+        val dir = Files.createTempDirectory("mika-run-replacement").toFile()
+        try {
+            val file = dir.resolve("runs.json")
+            val store = FileRunStateStore(file)
+            val run = StoredRun(RunId("a"), "t", "目标", RunPhase.Queued)
+            store.save(run)
+            file.appendText("external")
+            val before = file.readText()
+            assertTrue(runCatching { store.save(run.copy(phase = RunPhase.Ended)) }.isFailure)
+            assertEquals(run, store.get(run.id))
+            assertEquals(before, file.readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun savedReplyAndUnfinishedMarkerSurviveReopen() {
         val dir = Files.createTempDirectory("mika-run-store").toFile()
         try {
@@ -67,6 +154,31 @@ class FileRunStateStoreTest {
 
             file.writeText("""[{"id":"run-old","threadId":"t","goal":"g","phase":"running"}]""")
             assertEquals(0L, FileRunStateStore(file).get(RunId("run-old"))?.epoch)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun legacyUpgradeLeavesCompletedAndNextScheduledIdentitiesDistinct() {
+        val dir = kotlin.io.path.createTempDirectory("mika-old-ledger-").toFile()
+        try {
+            val ledger = dir.resolve("runs.json")
+            val preUpgrade = dir.resolve("runs-before-upgrade.json")
+            val old = """
+                [{"id":"completed","threadId":"chat","goal":"first","phase":"ended","triggerWindowKey":"plan:1000"},
+                 {"id":"next","threadId":"chat","goal":"second","phase":"queued","triggerWindowKey":"plan:2000"}]
+            """.trimIndent()
+            ledger.writeText(old)
+            ledger.copyTo(preUpgrade)
+            val store = FileRunStateStore(ledger)
+            val next = requireNotNull(store.get(RunId("next")))
+            store.save(next.copy(userText = "next request"))
+            val reopened = FileRunStateStore(ledger)
+            assertEquals(RunPhase.Ended, reopened.get(RunId("completed"))?.phase)
+            assertEquals("plan:1000", reopened.get(RunId("completed"))?.triggerWindowKey)
+            assertEquals(RunPhase.Queued, reopened.get(RunId("next"))?.phase)
+            assertEquals("plan:2000", reopened.get(RunId("next"))?.triggerWindowKey)
+            assertEquals(old, preUpgrade.readText())
         } finally {
             dir.deleteRecursively()
         }

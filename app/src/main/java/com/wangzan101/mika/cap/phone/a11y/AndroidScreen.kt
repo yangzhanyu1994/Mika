@@ -59,11 +59,8 @@ import com.wangzan101.mika.cap.phone.display.LazyAgentDisplay
 import com.wangzan101.mika.shell.IMikaShell
 import com.wangzan101.mika.cap.phone.shell.MainScreenWatch
 import com.wangzan101.mika.cap.phone.shell.ShellService
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -134,7 +131,7 @@ class AndroidScreen(
      */
     private val awaitApp: suspend (packageName: String, user: Int?, timeoutMs: Long, free: suspend () -> Boolean) -> AppWait =
         { _, _, _, _ -> AppWait.Unsupported },
-) : ScreenPort {
+) : ScreenPort, AutoCloseable {
     /** 屏还没建时为 -1;只在确认屏已建好之后用。 */
     private val displayId get() = display.current?.displayId ?: -1
     /** 屏已经建好(不等于打开过 App)。 */
@@ -1785,10 +1782,22 @@ class AndroidScreen(
     @Volatile private var pendingReport: Spill? = null
 
     /** 用户在主屏上点东西的时刻和包(只在动作前后那一小段里记)。 */
-    private val userTaps = java.util.concurrent.ConcurrentLinkedDeque<MainScreenSpill.Tap>()
-    private val spillScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    @Volatile private var tapWatch: Job? = null
-    @Volatile private var tapWatchUntil = 0L
+    private val tapWatch = SpillTapWatch(
+        events = a11y.eventsFor(Display.DEFAULT_DISPLAY).mapNotNull { e ->
+            val systemTouch = e.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START
+            // Mika 浮层自己的控件点击不是用户打开了别的 App;系统触摸事件没有这种包名歧义
+            if (!MainScreenSpill.isUserTap(e.eventType) ||
+                (!systemTouch && e.packageName?.toString() == a11y.packageName)
+            ) return@mapNotNull null
+            // 系统触摸事件带有真实发生时刻;通知栏、桌面等不发控件点击事件的入口也不能漏掉
+            val at = if (systemTouch) e.eventTime else SystemClock.uptimeMillis()
+            MainScreenSpill.Tap(at, e.packageName?.toString())
+        },
+        limit = MAX_USER_TAPS,
+        now = SystemClock::uptimeMillis,
+    )
+
+    override fun close() = tapWatch.close()
 
     /** 用户回主屏桌面的导航证据；桌面 App 按 HOME 解析，不写死。 */
     private val homeApps: Set<String> by lazy {
@@ -1803,38 +1812,10 @@ class AndroidScreen(
     private fun armSpillWatch(): Watch? {
         if (!hasDisplay || handedOver()) return null
         val since = SystemClock.uptimeMillis()
-        watchUserTaps(since + SPILL_WINDOW_MS)
+        tapWatch.arm(since + SPILL_WINDOW_MS)
         val top = runCatching { shell.watchMainScreen(SPILL_WINDOW_MS.toInt()) }.getOrNull() ?: return null
         val agentTop = runCatching { shell.topTaskId(displayId) }.getOrDefault(-1)
         return Watch(since, top, agentTop).also { watch = it }
-    }
-
-    /** 盯梢期间记下用户在主屏上的点按(Mika 自己的浮层不算);到期自己停。 */
-    private fun watchUserTaps(until: Long) {
-        tapWatchUntil = maxOf(tapWatchUntil, until)
-        if (tapWatch?.isActive == true) return
-        tapWatch = spillScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val collecting = launch(start = CoroutineStart.UNDISPATCHED) {
-                a11y.eventsFor(Display.DEFAULT_DISPLAY).collect { e ->
-                    val systemTouch = e.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START
-                    if (MainScreenSpill.isUserTap(e.eventType) &&
-                        // Mika 浮层自己的控件点击不是用户打开了别的 App;系统触摸事件没有这种包名歧义
-                        (systemTouch || e.packageName?.toString() != a11y.packageName)
-                    ) {
-                        // 系统触摸事件带有真实发生时刻;通知栏、桌面等不发控件点击事件的入口也不能漏掉
-                        val at = if (systemTouch) e.eventTime else SystemClock.uptimeMillis()
-                        userTaps.addLast(MainScreenSpill.Tap(at, e.packageName?.toString()))
-                        while (userTaps.size > MAX_USER_TAPS) userTaps.pollFirst()
-                    }
-                }
-            }
-            while (true) {
-                val left = tapWatchUntil - SystemClock.uptimeMillis()
-                if (left <= 0) break
-                delay(left)
-            }
-            collecting.cancel()
-        }
     }
 
     /**
@@ -1847,7 +1828,7 @@ class AndroidScreen(
         val arrivals = parseArrivals(b)
         arrivals.maxOfOrNull { it.at }?.let { consumed = maxOf(consumed, it) }
         var last: Spill? = null
-        for (v in MainScreenSpill.decide(arrivals, w.since, SPILL_WINDOW_MS, w.topBefore, notSpills, userTaps.toList(), homeApps)) {
+        for (v in MainScreenSpill.decide(arrivals, w.since, SPILL_WINDOW_MS, w.topBefore, notSpills, tapWatch.snapshot(), homeApps)) {
             val a = v.arrival
             val pkg = a.packageName ?: continue
             // 开到用户主屏上的不在应用访问边界看的那块屏上:被禁用的不挪、不读

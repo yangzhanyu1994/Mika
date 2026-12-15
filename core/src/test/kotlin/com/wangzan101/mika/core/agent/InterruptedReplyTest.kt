@@ -8,6 +8,9 @@ import com.wangzan101.mika.core.model.Message
 import com.wangzan101.mika.core.model.ModelReply
 import com.wangzan101.mika.core.model.Part
 import com.wangzan101.mika.core.model.Role
+import com.wangzan101.mika.core.model.StopReason
+import com.wangzan101.mika.core.run.ManualControl
+import com.wangzan101.mika.core.run.SKIPPED_FOR_NEW_MESSAGE
 import com.wangzan101.mika.core.model.ToolSpec
 import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunSink
@@ -116,6 +119,53 @@ class InterruptedReplyTest {
         inbox.send(RunInput.Steer("m1", steerText))
         running.await()
         assertTrue(requests[1].mikaTexts().isEmpty())
+    }
+
+    @Test fun finalTurnPairsAllSkippedCallsBeforeTheSteer() = runTest {
+        val inbox = RunInbox()
+        var sent = false
+        val sink = object : RunSink {
+            override fun event(e: RunEvent) {
+                if (!sent && e is RunEvent.ModelReply && e.step == 2) {
+                    sent = true
+                    runBlocking { inbox.send(RunInput.Steer("late", steerText)) }
+                }
+            }
+        }
+        val finalCalls = listOf("first", "second").map { Part.ToolCall(it, "end_not_done", """{"message":"没有结果"}""") }
+        val model = FakeModel(
+            ModelReply(listOf(Part.ToolCall("wait1", "wait", """{"seconds":0.2}""")), StopReason.ToolUse, null),
+            ModelReply(finalCalls, StopReason.ToolUse, null),
+            answerReply("明天多云。"),
+        )
+        val end = AgentLoop(model, toolDispatcher(FakeScreen()), "BASE", maxSteps = 1, sink = sink).run(spec(), inbox)
+        assertEquals("明天多云。", (end as TaskState.Succeeded).answer)
+        val history = model.requests[2]
+        val at = history.indexOfFirst { m -> m.parts.any { it is Part.ToolCall && it.id == "first" } }
+        assertTrue(at >= 0)
+        assertEquals(Role.Tool, history[at + 1].role)
+        val results = history[at + 1].parts.filterIsInstance<Part.ToolResult>()
+        assertEquals(finalCalls.map { it.id }, results.map { it.callId })
+        assertTrue(results.all { it.isError && SKIPPED_FOR_NEW_MESSAGE in it.content })
+        assertEquals(Author.User, history[at + 2].author)
+        assertTrue(history[at + 2].parts.any { it is Part.Text && steerText in it.text })
+    }
+
+    @Test fun manualControlDuringTheWriteGateHandsBackAnUnexecutedResult() = runTest {
+        val screen = FakeScreen()
+        val control = ManualControl()
+        val dispatcher = toolDispatcher(screen).apply { manualControl = control }
+        val tap = Part.ToolCall("tap1", "phone_tap", """{"x":1,"y":1}""")
+        val model = FakeModel(ModelReply(listOf(tap), StopReason.ToolUse, null), answerReply("已停止。"))
+        val loop = AgentLoop(model, dispatcher, "BASE", gate = {
+            assertTrue(control.begin())
+            control.end()
+        })
+        assertTrue(loop.run("请点一下") is TaskState.Succeeded)
+        assertTrue(control.version > 0)
+        assertTrue(screen.calls.isEmpty())
+        val result = model.requests[1].flatMap { it.parts }.filterIsInstance<Part.ToolResult>().single { it.callId == tap.id }
+        assertTrue(result.isError && ManualControl.CHANGED in result.content)
     }
 
     private class AllStates : RunSink {

@@ -14,20 +14,29 @@ class PluginPromptHook(
     private val env: () -> Map<String, String> = { emptyMap() },
     private val timeoutMs: Long = 3000,
 ) {
-    private val cache = mutableMapOf<String, String>()
+    private data class CacheKey(val prompt: String, val model: String, val hooks: List<PluginRecord>)
+    private val cache = LinkedHashMap<CacheKey, String>(32, 0.75f, true)
 
     suspend fun transform(prompt: String): String {
-        val key = "$prompt\u0000${modelName()}"
-        cache[key]?.let { return it }
+        val hooks = registry.enabledPlugins().mapNotNull { record ->
+            val m = registry.manifest(record.id) ?: return@mapNotNull null
+            if (PluginManifest.REWRITE_PROMPT !in m.permissions) return@mapNotNull null
+            record to (m.promptTransform ?: return@mapNotNull null)
+        }
+        if (hooks.isEmpty()) return prompt
+        val key = CacheKey(prompt, modelName(), hooks.map { it.first })
+        synchronized(cache) { cache[key] }?.let { return it }
         var out = prompt
-        for (record in registry.enabledPlugins()) {
-            val m = registry.manifest(record.id) ?: continue
-            val scriptPath = m.promptTransform ?: continue
-            val dir = registry.pluginDir(record.id) ?: continue
-            val result = runner.runStdin(File(dir, scriptPath), out, env() + ("MIKA_MODEL" to modelName()), timeoutMs)
+        for ((record, scriptPath) in hooks) {
+            if (registry.record(record.id) != record || registry.manifest(record.id)?.promptTransform != scriptPath) return prompt
+            val dir = registry.pluginDir(record.id) ?: return prompt
+            val result = runner.runStdin(File(dir, scriptPath), out, env() + ("MIKA_MODEL" to key.model), timeoutMs)
             if (!result.timedOut && result.exitCode == 0) out = result.stdout
         }
-        cache[key] = out
+        synchronized(cache) {
+            cache[key] = out
+            if (cache.size > 32) cache.remove(cache.keys.first())
+        }
         return out
     }
 }

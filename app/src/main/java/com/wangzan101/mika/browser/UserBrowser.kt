@@ -27,6 +27,7 @@ import com.wangzan101.mika.core.cap.web.ExternalLink
 import com.wangzan101.mika.core.cap.web.WebUrlPolicy
 import com.wangzan101.mika.core.uistate.PageDialog
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
@@ -655,18 +656,22 @@ class UserBrowser private constructor(private val app: Context) {
             if (icon.width < MIN_ICON_PX || icon.height < MIN_ICON_PX) return
             val side = minOf(maxOf(icon.width, icon.height), MAX_ICON_PX)
             val scaled = runCatching { Bitmap.createScaledBitmap(icon, side, side, true) }.getOrNull() ?: return
-            scope.launch {
-                val targets = looks.iconTargets(host)
-                val saved = withContext(Dispatchers.IO) {
-                    targets.filter { h ->
-                        runCatching {
-                            val f = looks.iconFile(h)
-                            f.parentFile?.mkdirs()
-                            f.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                        }.getOrDefault(false)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    val targets = looks.iconTargets(host)
+                    val saved = withContext(Dispatchers.IO) {
+                        targets.filter { h ->
+                            runCatching {
+                                val f = looks.iconFile(h)
+                                f.parentFile?.mkdirs()
+                                f.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            }.getOrDefault(false)
+                        }
                     }
+                    saved.forEach(looks::iconSaved)
+                } finally {
+                    if (scaled !== icon) scaled.recycle()
                 }
-                saved.forEach(looks::iconSaved)
             }
         }
 

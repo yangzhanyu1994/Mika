@@ -27,6 +27,19 @@ class EvalReportTimingTest {
         assertTrue(md, "inlineScreen,replay" in md)
     }
 
+
+    @Test fun reportsFirstReplyP95FromObservedSamplesOnly() {
+        val sample = (1..20).map {
+            val (score, observed) = pair("sample-$it", 1, 0, 0, 0, 0)
+            score to observed.copy(dispatchToFirstReplyStateMs = it * 1000L)
+        }
+        val missing = pair("missing", 1, 0, 0, 0, 0)
+        val md = EvalReport.markdown("r", "m", sample + missing, emptyList(), null)
+        assertTrue(md, "| 发起至首次答复状态 P95(秒) | 19 (n=20) |" in md)
+        val noSample = EvalReport.markdown("r", "m", listOf(missing), emptyList(), null)
+        assertTrue(noSample, "首次答复状态 P95" !in noSample)
+    }
+
     // 占比加起来是 100%:模型、工具之外的是「其他/等用户」;没量到节奏停留时写「(暂无数据)」
     @Test fun sharesSumToHundredWithOtherRow() {
         val scores = listOf(pair("a", 4, 400, 100, 5_000, 2_000), pair("b", 6, 300, 50, 5_000, 2_000), pair("c", 10, 300, 100, 5_000, 1_000))

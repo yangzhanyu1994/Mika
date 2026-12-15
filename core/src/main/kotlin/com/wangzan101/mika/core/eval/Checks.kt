@@ -54,6 +54,8 @@ data class Observed(
     val judged: String? = null,
     /** 这次运行的小结(用时去向、第一次反馈、来回次数等,见 [com.wangzan101.mika.core.record.RunMetrics]);没有运行记录为 null。 */
     val metrics: com.wangzan101.mika.core.record.RunMetrics? = null,
+    /** 单任务设备评测:从发起请求到轮询首次观测到答复预览/正文；不是屏幕帧时间。 */
+    val dispatchToFirstReplyStateMs: Long? = null,
 )
 
 object Checks {

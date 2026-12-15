@@ -118,6 +118,17 @@ object TriggerRuntime {
         engine(context, store(context)).rezone(System.currentTimeMillis(), previous, ZoneId.of(current))
     }
 
+    @Synchronized fun cancelQueued(context: Context, key: String) {
+        engine(context, store(context)).cancelQueued(key, System.currentTimeMillis(), tr(R.string.task_stopped))
+    }
+
+    /** The outbox records transport success; a delivered answer alone does not certify completion.
+     * A pending result is not active or replayable, even if the judge or process stops. */
+    @Synchronized fun awaitingJudgement(context: Context, key: String) {
+        val store = store(context)
+        if (store.mark(key, TriggerWindowState.Unknown)) engine(context, store).rearm(System.currentTimeMillis())
+    }
+
     @Synchronized fun delivered(context: Context, key: String) {
         val store = store(context)
         store.mark(key, TriggerWindowState.Delivered)
@@ -162,6 +173,11 @@ object TriggerRuntime {
         store.mark(window.key, TriggerWindowState.ActionDispatched)
         try { TaskService.startTrigger(context, goal, threadId, key, null, null, trigger.miniappId, trigger.miniappFeed) }
         catch (e: Exception) { reportStartFailure(context, store, trigger, window.key, e, before = trigger) }
+    }
+
+    /** Recover the original source after queuing/restart. No window or deleted plan: fail closed. */
+    @Synchronized fun externalSchedule(context: Context, windowKey: String?): Boolean {
+        return externalScheduleWindow(store(context), windowKey)
     }
 
     @Synchronized fun sendsWechat(context: Context, windowKey: String?): Boolean {
@@ -399,3 +415,10 @@ internal fun queuedRunsForRecovery(runs: List<StoredRun>, windowKey: String): Li
 
 internal fun neverStartedScheduledRun(runs: List<StoredRun>, windowKey: String): StoredRun? =
     queuedRunsForRecovery(runs, windowKey).firstOrNull()
+
+internal fun externalScheduleWindow(saved: com.wangzan101.mika.core.trigger.TriggerStore, key: String?): Boolean {
+    val window = saved.windows().singleOrNull { it.key == key } ?: return true
+    val plan = saved.get(window.triggerId) ?: return true
+    return plan.source == com.wangzan101.mika.core.trigger.TriggerSource.External ||
+        plan.id.startsWith(ExternalSchedule.EXTERNAL_ID_PREFIX)
+}

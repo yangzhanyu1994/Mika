@@ -1,5 +1,6 @@
 package com.wangzan101.mika.calls
 
+import android.telecom.Call
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,6 +18,26 @@ class TelecomMuteLeaseTest {
         assertEquals(TelecomMuteLease.Release.REQUEST_UNMUTE, lease.beginRelease(sameCall = true))
         assertFalse(lease.observeTelecomMute(false))
         assertEquals(TelecomMuteLease.Release.VERIFY_UNMUTED, lease.beginRelease(sameCall = true))
+    }
+
+    @Test fun ringingSecondCallAllowsOnlyTheOriginalLeaseToRestoreMute() {
+        for (state in listOf(Call.STATE_ACTIVE, Call.STATE_HOLDING)) {
+            val lease = requireNotNull(TelecomMuteLease.fromBaseline(false, false))
+            lease.markMuteRequested()
+            lease.observeTelecomMute(true)
+            val sameCall = canReleaseTelecomMute(true, state, listOf(Call.STATE_RINGING))
+            val plan = lease.beginRelease(sameCall)
+            assertEquals(TelecomMuteLease.Release.REQUEST_UNMUTE, plan)
+            assertFalse(plan.confirmed(sameCall, true, true))
+            assertTrue(plan.confirmed(sameCall, false, false))
+            assertEquals(TelecomMuteLease.Release.VERIFY_UNMUTED, lease.beginRelease(sameCall))
+        }
+    }
+
+    @Test fun neverUnmuteAnUnattachedDisconnectedOrReplacedCall() {
+        assertFalse(canReleaseTelecomMute(false, Call.STATE_ACTIVE, listOf(Call.STATE_RINGING)))
+        assertFalse(canReleaseTelecomMute(true, Call.STATE_DISCONNECTED, listOf(Call.STATE_RINGING)))
+        assertFalse(canReleaseTelecomMute(true, Call.STATE_HOLDING, listOf(Call.STATE_ACTIVE)))
     }
 
     @Test fun initiallyMutedAndUserOverrideAreNeverChangedOnRelease() {

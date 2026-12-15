@@ -1,5 +1,6 @@
 package com.wangzan101.mika.telegram
 
+import com.wangzan101.mika.channel.acknowledging
 import com.wangzan101.mika.core.cap.telegram.TelegramAccount
 import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.workspace.AtomicFiles
@@ -194,8 +195,7 @@ class TelegramStore(
         if (messageId in state.acknowledgedMessages && state.pending.none { it.messageId == messageId }) return
         val next = state.copy(
             pending = state.pending.filterNot { it.messageId == messageId },
-            acknowledgedMessages = (state.acknowledgedMessages.filterNot { it == messageId } + messageId)
-                .takeLast(MAX_ACKNOWLEDGED_MESSAGES),
+            acknowledgedMessages = state.acknowledgedMessages.acknowledging(messageId, MAX_ACKNOWLEDGED_MESSAGES),
         )
         saveState(next)
         state = next

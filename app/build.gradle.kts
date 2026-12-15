@@ -26,6 +26,10 @@ android {
         targetSdk = 35
         versionCode = mikaVersionCode
         versionName = mikaVersionName
+        // 与 AppLanguage 和 values-* 一致；英文为默认值，印尼语资源目录仍用旧代码 in。
+        resourceConfigurations += listOf(
+            "en", "zh", "b+zh+Hant", "ar", "fa", "ja", "ko", "es", "pt", "ru", "in", "id", "tr",
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         if (mikaReleaseSmoke) testApplicationId = "com.wangzan101.mika.fork.test"
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
@@ -82,15 +86,6 @@ android {
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Mika Dev")
         }
-        // 用户 Fork 的正式发布包:独立包名,可与原版并装;更新使用稳定的 Fork 签名密钥。
-        create("forkRelease") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".fork"
-            resValue("string", "app_name", "Mika Fork")
-            signingConfig = signingConfigs.getByName("forkRelease")
-            matchingFallbacks += "release"
-        }
-
         // 看流畅度用的包:和发布版一样不可调试(调试包不做预先编译,界面慢好几倍,手感不作数),
         // 用本机调试签名,能直接覆盖调试包、保留数据;可被性能工具采样。./gradlew :app:assemblePerf
         create("perf") {
@@ -110,6 +105,26 @@ android {
             buildConfigField("boolean", "ADB_LOGS", "true")
             matchingFallbacks += "release"
         }
+
+        // perf/logs 在此之前复制未裁剪的配置，保留原有调试与性能分析行为。
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // 用户 Fork 的正式发布包:独立包名,可与原版并装;更新使用稳定的 Fork 签名密钥。
+        create("forkRelease") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".fork"
+            resValue("string", "app_name", "Mika Fork")
+            // 无密钥时只生成未签名 APK；绝不回退到 debug 签名。
+            val forkSigning = signingConfigs.getByName("forkRelease")
+            if (forkSigning.storeFile != null) signingConfig = forkSigning
+            // 测试包与正式包分开编译；无论是否同时打测试包，应用本身都使用同一组规则。
+            proguardFile("proguard-fork-api.pro")
+            testProguardFile("proguard-instrumentation.pro")
+            matchingFallbacks += "release"
+        }
     }
 
     buildFeatures {
@@ -123,9 +138,18 @@ kotlin {
     jvmToolchain(17)
 }
 
-// 超大 suspend 方法(TaskRun.execute)在部分 CI 上会触发协程 transformer 栈溢出;单线程 backend 更稳
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    compilerOptions.freeCompilerArgs.add("-Xbackend-threads=1")
+// 默认交给编译器选择；CI 用 -PmikaBackendThreads=2 实际覆盖并行后端。
+providers.gradleProperty("mikaBackendThreads").orNull?.let { raw ->
+    val threads = raw.toInt()
+    require(threads >= 0) { "mikaBackendThreads must be non-negative" }
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-Xbackend-threads=$threads")
+    }
+}
+
+// Instrumentation uses the shared sandbox contract, but the SQLite JDBC driver is JVM-only.
+configurations.named("androidTestImplementation") {
+    exclude(mapOf("group" to "org.xerial", "module" to "sqlite-jdbc"))
 }
 
 dependencies {

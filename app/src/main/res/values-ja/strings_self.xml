@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">小さな表示を直接操作する</string>
     <string name="settings_pip_operate_sub">小さなウィンドウでタップ・スワイプして画面を操作する</string>
     <string name="settings_external_schedule">スクリプトによる予約タスク作成を許可</string>
-    <string name="settings_external_schedule_sub">他のアプリからのタスク依頼をブロードキャストで受け付けます。毎分数件までに制限され、スクリプト作成と表示されます</string>
+    <string name="settings_external_schedule_sub">Mika を明示したブロードキャストに --es token &lt;トークン&gt; が必要です。1 分に 5 件まで。</string>
+    <string name="settings_schedule_token_hint">信頼できるスクリプトだけに共有してください。再発行すると古いトークンはすぐに無効になります。</string>
+    <string name="settings_schedule_token_error">トークンが利用できません。再試行するか再発行してください。</string>
     <string name="self_notify_channel">Mika の操作</string>
     <string name="self_notify_channel_desc">Mika が開いたもの、見せたいもの</string>
     <string name="self_notify_open">表示</string>

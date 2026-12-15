@@ -78,6 +78,9 @@ class BluetoothSceneMonitor : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.scene_monitor_channel), NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun promote() {
         val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.scene_monitor_notification))
             .setContentText(getString(R.string.scene_monitor_notification_body))
@@ -86,9 +89,12 @@ class BluetoothSceneMonitor : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!runCatching { promote() }.isSuccess) { stopSelf(startId); return START_NOT_STICKY }
         val store = SceneStore.get(this)
         if (FeatureFlags.get(this).quitRequested() || !permissionGranted(this) || !store.load() || store.rules.value.none { it.enabled }) {
-            stopSelf(); return START_NOT_STICKY
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
         if (!registered) {
             val filter = IntentFilter().apply {
@@ -96,16 +102,28 @@ class BluetoothSceneMonitor : Service() {
                 addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             }
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-            else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
-            registered = true
+            registered = runCatching {
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
+            }.isSuccess
+            if (!registered) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
         }
         refreshStatus()
         return START_STICKY
     }
 
     private fun refreshStatus() {
-        active.value = registered && permissionGranted(this) && runCatching { adapter?.state == BluetoothAdapter.STATE_ON }.getOrDefault(false)
+        if (!permissionGranted(this)) {
+            active.value = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        active.value = registered && runCatching { adapter?.state == BluetoothAdapter.STATE_ON }.getOrDefault(false)
         val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(if (active.value) R.string.scene_monitor_notification else R.string.scene_inactive))
             .setContentText(getString(if (active.value) R.string.scene_monitor_notification_body else R.string.scene_inactive))
@@ -125,7 +143,7 @@ class BluetoothSceneMonitor : Service() {
         active.value = false
         handler.removeCallbacksAndMessages(null)
         gate.reset()
-        if (registered) unregisterReceiver(receiver)
+        if (registered) runCatching { unregisterReceiver(receiver) }
         registered = false
         super.onDestroy()
     }

@@ -36,17 +36,23 @@ class AesGcmKeyCipher(private val key: () -> SecretKey) : KeyCipher {
     }
 }
 
+private val aliasLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+internal fun <T> withKeyAlias(alias: String, block: () -> T): T =
+    synchronized(aliasLocks.computeIfAbsent(alias) { Any() }, block)
+
 /** 密钥存在 Android 密钥库里,不出硬件/系统保护区,卸载即失效。 */
 fun KeystoreKeyCipher(alias: String = "mika-provider-keys"): KeyCipher = AesGcmKeyCipher {
-    val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    (ks.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-        init(
-            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        generateKey()
+    withKeyAlias(alias) {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(
+                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build(),
+            )
+            generateKey()
+        }
     }
 }

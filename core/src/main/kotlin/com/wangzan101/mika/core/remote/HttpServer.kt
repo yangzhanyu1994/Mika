@@ -10,6 +10,8 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.URI
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -41,6 +43,32 @@ class HttpResponse(val status: Int, val body: ByteArray = ByteArray(0), val head
 
 /** 请求本身不合 HTTP 规矩(太大、格式不对):直接回 [status] 并断开。 */
 class HttpProtocolException(val status: Int, message: String) : IOException(message)
+
+/** Use one monotonic budget per request, not a fresh timeout for each socket read. */
+internal class ReadBudget(private val timeoutMs: Int, private val clock: () -> Long = System::nanoTime) {
+    private var startedAt = 0L
+
+    init { require(timeoutMs > 0) }
+
+    fun begin() { startedAt = clock() }
+
+    fun remainingMs(): Int {
+        val leftNanos = timeoutMs * 1_000_000L - (clock() - startedAt)
+        if (leftNanos <= 0) throw SocketTimeoutException("request deadline exceeded")
+        return ((leftNanos + 999_999L) / 1_000_000L).toInt()
+    }
+}
+
+/** Apply the remaining budget only to real socket reads, not every buffered byte. */
+private class SocketBudgetInput(private val socket: Socket, private val budget: ReadBudget) : InputStream() {
+    private val stream = socket.getInputStream()
+    private fun beforeRead() {
+        val timeout = budget.remainingMs()
+        if (socket.soTimeout != timeout) socket.soTimeout = timeout
+    }
+    override fun read(): Int { beforeRead(); return stream.read() }
+    override fun read(b: ByteArray, off: Int, len: Int): Int { beforeRead(); return stream.read(b, off, len) }
+}
 
 /**
  * 只为电脑连接用的极简 HTTP/1.1 服务:一个端口、每个连接一个线程、连接数有上限,请求头和正文都有大小上限。
@@ -105,10 +133,16 @@ class MiniHttpServer(
         try {
             socket.soTimeout = readTimeoutMs
             socket.tcpNoDelay = true
-            val input = BufferedInputStream(socket.getInputStream())
+            val budget = ReadBudget(readTimeoutMs)
+            val input = BufferedInputStream(SocketBudgetInput(socket, budget))
             val output = socket.getOutputStream()
             while (running.get()) {
-                val request = try { readRequest(input, socket.inetAddress, output) ?: return } catch (e: HttpProtocolException) {
+                budget.begin()
+                val request = try {
+                    val req = readRequest(input, socket.inetAddress, output, localHostOnly = true) ?: return
+                    budget.remainingMs()
+                    req
+                } catch (e: HttpProtocolException) {
                     write(output, HttpResponse.empty(e.status), close = true)
                     return
                 }
@@ -133,7 +167,9 @@ class MiniHttpServer(
          * 读一个请求;对方在请求开始前关了连接时返回 null。对方先问能不能发正文(`Expect: 100-continue`,
          * 命令行工具发稍大的正文时会这样)而给了 [output] 时,先答一句「继续」,免得它干等。
          */
-        fun readRequest(input: InputStream, remote: InetAddress, output: OutputStream? = null): HttpRequest? {
+        fun readRequest(
+            input: InputStream, remote: InetAddress, output: OutputStream? = null, localHostOnly: Boolean = false,
+        ): HttpRequest? {
             val head = readHead(input) ?: return null
             val lines = head.split("\r\n")
             val parts = lines.first().split(' ')
@@ -151,6 +187,9 @@ class MiniHttpServer(
                     if (name == "content-length") old else "$old, $value"
                 } ?: value
             }
+            if (localHostOnly && !allowedLocalHost(headers["host"])) {
+                throw HttpProtocolException(403, "invalid local host")
+            }
             if (output != null && headers["expect"].equals("100-continue", ignoreCase = true)) {
                 output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
                 output.flush()
@@ -167,6 +206,19 @@ class MiniHttpServer(
             }
             val target = parts[1]
             return HttpRequest(parts[0], target.substringBefore('?'), headers, body, remote, target.substringAfter('?', ""))
+        }
+
+        /** No DNS lookup or virtual-host routing on the direct local listener. */
+        internal fun allowedLocalHost(authority: String?): Boolean {
+            if (authority.isNullOrBlank() || authority.any { it.isWhitespace() || it in "/?#@,%\\" }) return false
+            val uri = runCatching { URI("http://$authority") }.getOrNull() ?: return false
+            val host = uri.host?.removePrefix("[")?.removeSuffix("]") ?: return false
+            if (uri.port !in -1..65535 || authority.endsWith(':')) return false
+            if (host.equals("localhost", ignoreCase = true) || ':' in host) return true
+            val octets = host.split('.')
+            return octets.size == 4 && octets.all { part ->
+                part.isNotEmpty() && part.all { it in '0'..'9' } && (part.toIntOrNull() ?: -1) in 0..255
+            }
         }
 
         private fun readHead(input: InputStream): String? {
@@ -217,11 +269,17 @@ class MiniHttpServer(
                 // 按剩余额度检查,避免相加溢出后放行超大分块并尝试分配内存。
                 if (size < 0 || size > MAX_BODY - out.size()) throw HttpProtocolException(413, "body too large")
                 if (size == 0) {
-                    while (readLine(input).isNotEmpty()) Unit
-                    return out.toByteArray()
+                    var lines = 0
+                    var bytes = 0
+                    while (true) {
+                        val trailer = readLine(input)
+                        if (trailer.isEmpty()) return out.toByteArray()
+                        bytes += trailer.length + 2
+                        if (++lines > 32 || bytes > 4096) throw HttpProtocolException(431, "trailers too large")
+                    }
                 }
                 out.write(readExactly(input, size))
-                readLine(input)
+                if (readLine(input).isNotEmpty()) throw HttpProtocolException(400, "bad chunk delimiter")
             }
         }
 

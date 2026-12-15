@@ -114,18 +114,28 @@ object BackupPrefs {
         return Triple(out, transformed, skipped)
     }
 
-    /**
-     * Import: re-encrypt every string value listed in [aliases] (key -> alias) with this
-     * install's fresh KeyStore keys. Values are stored as base64 ciphertext, as before.
-     */
+    /** The XML determines which keys exist; only the local registry selects their ciphers. */
+    internal fun importAliases(fileName: String, incoming: Map<String, Any>): Map<String, String> =
+        buildMap {
+            for ((key, value) in incoming) {
+                val alias = aliasFor(fileName, key) ?: continue
+                if (value !is String) throw invalidPrefs()
+                put(key, alias)
+            }
+        }
+
+    /** Import: re-encrypt known secret strings with this install's fresh KeyStore keys. */
     fun transformForImport(
         xml: ByteArray,
         fileName: String,
         aliases: Map<String, String>,
         cipherFor: (String) -> KeyCipher,
-    ): ByteArray = transform(xml) { key, value ->
-        val alias = aliases[key] ?: return@transform value
-        Base64.getEncoder().encodeToString(cipherFor(alias).encrypt(value.toByteArray(Charsets.UTF_8)))
+    ): ByteArray {
+        validateAliases(fileName, aliases)
+        return transform(xml) { key, value ->
+            val alias = aliasFor(fileName, key) ?: return@transform value
+            Base64.getEncoder().encodeToString(cipherFor(alias).encrypt(value.toByteArray(Charsets.UTF_8)))
+        }
     }
 
     internal fun validateAliases(fileName: String, aliases: Map<String, String>) {

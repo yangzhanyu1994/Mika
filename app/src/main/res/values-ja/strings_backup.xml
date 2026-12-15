@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="backup_title">バックアップとデータ</string>
-    <string name="backup_sub">すべてを ZIP ファイルに書き出す、または ZIP から復元</string>
-    <string name="backup_warning_title">このバックアップは暗号化されていません</string>
-    <string name="backup_warning_body">ZIP には API キー、OAuth トークン、サービス資格情報などすべての機密が含まれます。非公開に保ち、共有せず、インポート後に削除してください。</string>
+    <string name="backup_sub">暗号化バックアップ</string>
+    <string name="backup_warning_title">暗号化バックアップ</string>
+    <string name="backup_warning_body">専用のパスワードを 8 文字以上で設定してください。Mika では再発行できません。ファイルとパスワードは共有しないでください。</string>
     <string name="backup_included_label">含まれるもの</string>
     <string name="backup_included_body">プロバイダーとキー、チャット、ペルソナ、スキル、メモリ、ワークフロー、タスク実行、設定。</string>
-    <string name="backup_excluded_body">含まれないもの：ワイヤレスデバッグのペアリング（インポート後に再ペアリング）、アクセシビリティサービス設定（Android 設定で再び有効化）、サンドボックスワークスペース、ファイルライブラリの添付。</string>
+    <string name="backup_excluded_body">含まれないもの：ワイヤレスデバッグのペアリング（インポート後に再ペアリング）、アクセシビリティサービス設定（Android 設定で再び有効化）、サンドボックスワークスペース、ファイルライブラリの添付。\n自動ロック解除の設定と画面ロックの認証情報、SMS ログインの許可、Discord/Slack の未受信 DM 履歴は移行されません。再インストール後に再設定してください。古い ZIP にはロック画面のパスワードが含まれることがあります。\nプラグインは移行されません。移行後に個別にインストールしてください。</string>
     <string name="backup_export">バックアップを書き出す</string>
-    <string name="backup_export_sub">全データを ZIP ファイルに保存</string>
+    <string name="backup_export_sub">パスワード付きの .mika ファイルに保存</string>
     <string name="backup_import">バックアップをインポート</string>
-    <string name="backup_import_sub">バックアップ ZIP からすべてを復元</string>
+    <string name="backup_import_sub">.mika ファイルまたは旧形式の ZIP から復元</string>
     <string name="backup_exported">バックアップを保存しました：%1$d ファイル。</string>
     <string name="backup_exported_skipped">バックアップを保存しました：%1$d ファイル。%2$d 個のキーは復号できず除外しました。</string>
     <string name="backup_export_failed">バックアップを保存できませんでした。</string>
@@ -20,8 +20,12 @@
     <string name="backup_replace">置き換える</string>
     <string name="backup_imported_title">バックアップを復元しました</string>
     <string name="backup_imported_body">%1$d ファイルを復元しました。</string>
-    <string name="backup_after_import_body">復元データを使うには Mika を閉じて開き直してください。その後ワイヤレスデバッグを再ペアリングし、Android 設定でアクセシビリティサービスを再度有効化し、バックアップ ZIP を削除してください。</string>
+    <string name="backup_after_import_body">復元データを使うには Mika を閉じて開き直してください。その後ワイヤレスデバッグを再ペアリングし、Android 設定でアクセシビリティサービスを再度有効化し、バックアップを削除してください。</string>
     <string name="backup_close_app">Mika を閉じる</string>
     <string name="backup_restart_note">何かをアンインストールする前に先に書き出してください：このインストールだけがデータを復号できます。</string>
-    <string name="backup_export_too_large">バックアップが %1$d MB の上限を超えたため、保存できませんでした。不要なチャットやミニアプリを削除してから、もう一度お試しください。</string>
+    <string name="backup_export_too_large">容量制限（合計 %1$d MB、変換対象の 1 件あたり 8 MB）を超えたため保存できません。</string>
+    <string name="backup_password">バックアップのパスワード</string>
+    <string name="backup_repeat_password">パスワードを再入力</string>
+    <string name="backup_auth_error">パスワードが違うかファイルが破損しています。復元していません。</string>
+    <string name="backup_legacy_warning">旧形式の ZIP は暗号化されず、鍵やトークンを含む場合があります。信頼できるものだけを読み込み、使用後は削除してください。</string>
 </resources>

@@ -63,8 +63,9 @@ type gateway struct {
 	device          *deviceLink
 	pairHash        string
 	pairUntil       time.Time
-	limits          map[string]limitEntry
+	limits          map[string]map[string]limitEntry
 	console         *consoleStore
+	consoleEpoch    uint64
 	now             func() time.Time
 	requestTimeout  time.Duration
 	// trustProxy reads the caller's address from the reverse proxy's X-Forwarded-For entry.
@@ -72,7 +73,7 @@ type gateway struct {
 }
 
 func newGateway(base, owner string, s *store) *gateway {
-	return &gateway{base: base, ownerHash: digest(owner), store: s, limits: map[string]limitEntry{}, console: newConsoleStore(), now: time.Now, requestTimeout: 65 * time.Second}
+	return &gateway{base: base, ownerHash: digest(owner), store: s, limits: map[string]map[string]limitEntry{}, console: newConsoleStore(), now: time.Now, requestTimeout: 65 * time.Second}
 }
 func (g *gateway) disconnect() {
 	g.mu.Lock()
@@ -83,26 +84,49 @@ func (g *gateway) disconnect() {
 		l.close()
 	}
 }
+const limitBucketCapacity = 1024
+
 func (g *gateway) limited(r *http.Request, category string, count int) bool {
+	key := g.client(r)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	now := g.now()
-	key := category + ":" + g.client(r)
-	for k, v := range g.limits {
-		if !now.Before(v.Until) {
-			delete(g.limits, k)
-		}
+	if g.limits == nil {
+		g.limits = make(map[string]map[string]limitEntry)
 	}
-	if len(g.limits) >= 1024 {
+	bucket := g.limits[category]
+	if bucket == nil {
+		bucket = make(map[string]limitEntry)
+		g.limits[category] = bucket
+	}
+	return limitRequest(bucket, key, count, limitBucketCapacity, g.now())
+}
+
+// Budget is local to the category. At capacity, an existing key still has its own quota.
+func limitRequest(bucket map[string]limitEntry, key string, count, capacity int, now time.Time) bool {
+	v, known := bucket[key]
+	if known && !now.Before(v.Until) {
+		delete(bucket, key)
+		known = false
+	}
+	if !known {
+		if len(bucket) >= capacity {
+			for k, entry := range bucket {
+				if !now.Before(entry.Until) {
+					delete(bucket, k)
+				}
+			}
+		}
+		if len(bucket) >= capacity {
+			return true
+		}
+		v = limitEntry{Until: now.Add(time.Minute)}
+	}
+	if v.Count >= count {
 		return true
 	}
-	v := g.limits[key]
-	if v.Until.IsZero() {
-		v.Until = now.Add(time.Minute)
-	}
 	v.Count++
-	g.limits[key] = v
-	return v.Count > count
+	bucket[key] = v
+	return false
 }
 
 // client names the caller for rate limits and for the phone's failed-token cooldown. Behind a
@@ -143,6 +167,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c := http.NewResponseController(w)
 		_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
 		_ = c.SetWriteDeadline(time.Now().Add(80 * time.Second))
+		defer clearDeadlines(c)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -193,6 +218,11 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func clearDeadlines(c *http.ResponseController) {
+	_ = c.SetReadDeadline(time.Time{})
+	_ = c.SetWriteDeadline(time.Time{})
+}
+
 var errDeviceRevoked = errors.New("device revoked")
 
 func (g *gateway) clearDevice(deviceToken string) error {
@@ -206,6 +236,10 @@ func (g *gateway) clearDevice(deviceToken string) error {
 		return err
 	}
 	g.pairHash = ""
+	g.consoleEpoch++
+	if g.console != nil {
+		g.console.clear()
+	}
 	l := g.device
 	g.device = nil
 	g.mu.Unlock()
@@ -280,6 +314,7 @@ func (g *gateway) deviceEndpoint(w http.ResponseWriter, r *http.Request) {
 		failure(w, 426, "update_phone_and_gateway")
 		return
 	}
+	clearDeadlines(http.NewResponseController(w))
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{subprotocol}})
 	if err != nil {
 		return

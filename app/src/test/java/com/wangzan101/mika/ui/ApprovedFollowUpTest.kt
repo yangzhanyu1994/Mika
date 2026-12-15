@@ -8,7 +8,7 @@ import com.wangzan101.mika.proactive.BriefSpec
 import com.wangzan101.mika.proactive.NoticeBrief
 import com.wangzan101.mika.settings.McpHealth
 import com.wangzan101.mika.settings.McpProbe
-import com.wangzan101.mika.wechat.WechatConnectionState
+import com.wangzan101.mika.channel.ChannelConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,11 +60,11 @@ class ApprovedFollowUpTest {
     }
 
     @Test fun wechatRowDistinguishesConfigFromConnection() {
-        assertEquals(WechatDrawerKind.Unconfigured, wechatDrawerKind(false, false, WechatConnectionState.NeedsBinding))
-        assertEquals(WechatDrawerKind.ConfiguredIdle, wechatDrawerKind(true, false, WechatConnectionState.Off))
-        assertEquals(WechatDrawerKind.Checking, wechatDrawerKind(true, true, WechatConnectionState.Connecting))
-        assertEquals(WechatDrawerKind.Connected, wechatDrawerKind(true, true, WechatConnectionState.Connected))
-        assertEquals(WechatDrawerKind.NeedsAttention, wechatDrawerKind(true, true, WechatConnectionState.Failed("x")))
+        assertEquals(WechatDrawerKind.Unconfigured, wechatDrawerKind(false, false, ChannelConnectionState.NeedsBinding))
+        assertEquals(WechatDrawerKind.ConfiguredIdle, wechatDrawerKind(true, false, ChannelConnectionState.Off))
+        assertEquals(WechatDrawerKind.Checking, wechatDrawerKind(true, true, ChannelConnectionState.Connecting))
+        assertEquals(WechatDrawerKind.Connected, wechatDrawerKind(true, true, ChannelConnectionState.Connected))
+        assertEquals(WechatDrawerKind.NeedsAttention, wechatDrawerKind(true, true, ChannelConnectionState.Failed("x")))
         assertEquals(DrawerBadge.Connected, wechatDrawerBadge(WechatDrawerKind.Connected))
         assertEquals(DrawerBadge.NotEnabled, wechatDrawerBadge(WechatDrawerKind.ConfiguredIdle))
     }

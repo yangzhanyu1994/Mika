@@ -51,12 +51,23 @@ class PluginScriptRunnerTest {
         File(dir, "manifest.json").writeText(
             """{"schema":1,"id":"com.mika.purge-lite","name":"x","version":"1.0.0","kind":"capability","permissions":["run-scripts"],"tools":[{"name":"scan","description":"d","script":"scripts/scan.sh"},{"name":"patch","description":"d","script":"scripts/patch.sh","risk":"write"}],"skills":[]}"""
         )
+        File(dir, "scripts").mkdirs()
+        File(dir, "scripts/scan.sh").writeText("# inert")
+        File(dir, "scripts/patch.sh").writeText("# inert")
         val registry = PluginRegistry(files, CoroutineScope(Dispatchers.Unconfined), appVersion = "0.1.45")
+        assertTrue(registry.toolSpecs().isEmpty())
+        val text = File(dir, "manifest.json").readText()
+        val m = PluginManifest.parse(text)
+        registry.install(PluginRecord(m.id, m.name, m.version, permissions = m.permissions, manifestDigest = manifestDigest(text)))
         val specs = registry.toolSpecs()
         assertEquals(listOf("plugin_com_mika_purge-lite_scan", "plugin_com_mika_purge-lite_patch"), specs.map { it.name })
         assertEquals(Risk.Read, specs[0].risk)
         assertEquals(Risk.Write, specs[1].risk)
         assertEquals("scripts/scan.sh", specs[0].scriptPath)
+        assertTrue(specs[0].stillAllowed())
+        File(dir, "manifest.json").writeText(text.replace("run-scripts", "rewrite-prompt"))
+        assertTrue(registry.toolSpecs().isEmpty())
+        assertTrue(!specs[0].stillAllowed())
     }
 
     @Test fun readCappedLimitsOutput() {

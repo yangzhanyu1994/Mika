@@ -464,3 +464,63 @@ func TestForwardedRequestCarriesCallerForPhoneCooldown(t *testing.T) {
 	sendFrame(t, c, frame{Type: "response", ID: in.ID, Status: 200})
 	<-done
 }
+
+func TestLimitBucketsKeepExistingQuotasAndExpire(t *testing.T) {
+	now := time.Unix(100, 0)
+	public := map[string]limitEntry{}
+	if limitRequest(public, "client-a", 2, 1, now) {
+		t.Fatal("first request unexpectedly refused")
+	}
+	if !limitRequest(public, "client-b", 2, 1, now) ||
+		limitRequest(public, "client-a", 2, 1, now) ||
+		!limitRequest(public, "client-a", 2, 1, now) {
+		t.Fatal("at capacity, retain the established client's quota")
+	}
+	g := &gateway{now: func() time.Time { return now }, limits: map[string]map[string]limitEntry{"relay": public}}
+	r := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	if g.limited(r, "owner", 1) {
+		t.Fatal("owner must have an independent budget")
+	}
+	if limitRequest(public, "client-b", 2, 1, now.Add(time.Minute)) || len(public) != 1 {
+		t.Fatal("expired capacity was not reused")
+	}
+}
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write []time.Time
+}
+
+func (r *deadlineRecorder) SetReadDeadline(value time.Time) error {
+	r.read = append(r.read, value)
+	return nil
+}
+
+func (r *deadlineRecorder) SetWriteDeadline(value time.Time) error {
+	r.write = append(r.write, value)
+	return nil
+}
+
+func TestHealthHandlerLeavesNoConnectionDeadline(t *testing.T) {
+	w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	g := &gateway{base: "https://example.test"}
+	g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://example.test/healthz", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("health response status %d", w.Code)
+	}
+	for _, history := range [][]time.Time{w.read, w.write} {
+		if len(history) != 2 || history[0].IsZero() || !history[1].IsZero() {
+			t.Fatalf("connection deadline must be set then cleared: %v", history)
+		}
+	}
+}
+
+func TestAdminKeepsAuthenticatedBudgetSeparate(t *testing.T) {
+	f := newFixture(t)
+	f.g.mu.Lock()
+	f.g.limits["owner-auth-fail"] = map[string]limitEntry{
+		"127.0.0.1": {Count: 5, Until: f.g.now().Add(time.Minute)},
+	}
+	f.g.mu.Unlock()
+	f.pair(t)
+}

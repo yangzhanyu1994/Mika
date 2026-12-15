@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">Управлять маленьким окном напрямую</string>
     <string name="settings_pip_operate_sub">Нажимайте и проводите в маленьком окне, чтобы управлять экраном</string>
     <string name="settings_external_schedule">Разрешить скриптам создавать запланированные задачи</string>
-    <string name="settings_external_schedule_sub">Принимает задачи от других приложений через broadcast; не более нескольких в минуту, помечаются как созданные скриптом</string>
+    <string name="settings_external_schedule_sub">Адресуйте рассылку приложению Mika и добавьте --es token &lt;токен&gt;. До 5 запросов в минуту.</string>
+    <string name="settings_schedule_token_hint">Передавайте токен только доверенным скриптам. При замене старый токен сразу перестаёт действовать.</string>
+    <string name="settings_schedule_token_error">Токен недоступен. Попробуйте ещё раз или создайте новый.</string>
     <string name="self_notify_channel">Действия Mika</string>
     <string name="self_notify_channel_desc">Что Mika открывает или просит посмотреть</string>
     <string name="self_notify_open">Открыть</string>

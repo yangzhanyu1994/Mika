@@ -25,6 +25,13 @@ class PluginSampleTest {
 
     private val feishu get() = File(examples, "com.example.feishu")
 
+    @Test fun bundledTranslationManifestAndPathsAreValidWithoutRunningScripts() {
+        val dir = File(examples.parentFile!!.parentFile!!, "plugins/mika.translate")
+        val m = PluginManifest.parse(File(dir, "manifest.json").readText())
+        assertTrue(m.validate("9.0.0").isEmpty())
+        assertTrue(m.scriptsPresent(dir))
+    }
+
     @Test fun p1aSampleManifestIsValid() {
         val m = PluginManifest.parse(File(feishu, "manifest.json").readText())
         assertEquals("com.example.feishu", m.id)
@@ -43,7 +50,9 @@ class PluginSampleTest {
             }
         }
         val files = tmp.newFolder("files")
-        val record = PluginInstaller(files, appVersion = "0.1.33").installZip(zip).getOrThrow()
+        val record = kotlinx.coroutines.runBlocking {
+            PluginInstaller(files, appVersion = "0.1.33").installZip(zip) { !it.executable }.getOrThrow()
+        }
         assertEquals(record.skillNames, listOf("feishu"))
 
         val registry = PluginRegistry(files, CoroutineScope(Dispatchers.Unconfined), appVersion = "0.1.33")

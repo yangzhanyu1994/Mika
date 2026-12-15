@@ -311,6 +311,16 @@ fun upcoming(def: TriggerDefinition, afterMs: Long, count: Int): List<Long> {
 class TriggerEngine(private val store: TriggerStore, private val scheduleAlarm: (Long?) -> Unit,
     private val isIdle: () -> Boolean = { true }, private val idleRetryMs: Long = 60_000L,
     private val dispatch: (TriggerDefinition, TriggerWindow) -> Unit) {
+    /** Only close the scheduled occurrence that actually left the service queue.
+     * A cancelled run is not a failure and must never be replayed as a new claim. */
+    fun cancelQueued(key: String, nowMs: Long, reason: String): Boolean {
+        val old = store.windows().firstOrNull { it.key == key } ?: return false
+        if (old.state != TriggerWindowState.Dispatched && old.state != TriggerWindowState.ActionDispatched) return false
+        if (!store.mark(key, TriggerWindowState.Skipped, reason)) return false
+        rearm(nowMs)
+        return true
+    }
+
     fun rearm(nowMs: Long) {
         store.windows().filter { it.state == TriggerWindowState.Claimed }
             .forEach { store.mark(it.key, TriggerWindowState.Unknown, "process restarted before dispatch confirmation") }

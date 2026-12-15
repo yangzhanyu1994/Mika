@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="backup_title">백업 및 데이터</string>
-    <string name="backup_sub">모든 항목을 ZIP 파일로 내보내거나 ZIP 파일에서 복원하세요</string>
-    <string name="backup_warning_title">이 백업은 암호화되지 않았습니다</string>
-    <string name="backup_warning_body">ZIP 파일에는 API 키, OAuth 토큰, 서비스 자격 증명 등 모든 비밀이 담겨 있습니다. 비공개로 유지하고 공유하지 말며, 가져온 후에는 삭제하세요.</string>
+    <string name="backup_sub">암호화 백업</string>
+    <string name="backup_warning_title">암호화 백업</string>
+    <string name="backup_warning_body">8자 이상의 고유 비밀번호를 설정하세요. Mika는 비밀번호를 복구할 수 없습니다. 파일과 비밀번호를 공유하지 마세요.</string>
     <string name="backup_included_label">포함되는 항목</string>
     <string name="backup_included_body">제공자 및 키, 채팅, 페르소나, 스킬, 메모리, 워크플로, 작업 실행 기록, 설정.</string>
-    <string name="backup_excluded_body">포함되지 않음: 무선 디버깅 페어링(가져온 후 다시 페어링), 접근성 서비스 설정(Android 설정에서 다시 켜기), 샌드박스 작업 공간, 파일 라이브러리 첨부 파일.</string>
+    <string name="backup_excluded_body">포함되지 않음: 무선 디버깅 페어링(가져온 후 다시 페어링), 접근성 서비스 설정(Android 설정에서 다시 켜기), 샌드박스 작업 공간, 파일 라이브러리 첨부 파일.\n자동 잠금 해제 설정과 잠금 암호, SMS 로그인 승인 및 Discord/Slack의 누락된 DM 검토 기록은 이전되지 않습니다. 재설치 후 다시 설정하세요. 이전 ZIP에는 잠금 암호가 포함될 수 있습니다.\n플러그인은 이전되지 않습니다. 새 기기에서 별도로 설치하세요.</string>
     <string name="backup_export">백업 내보내기</string>
-    <string name="backup_export_sub">모든 데이터가 담긴 ZIP 파일 저장</string>
+    <string name="backup_export_sub">비밀번호로 보호된 .mika 파일 저장</string>
     <string name="backup_import">백업 가져오기</string>
-    <string name="backup_import_sub">백업 ZIP 파일에서 모든 항목 복원</string>
+    <string name="backup_import_sub">.mika 파일 또는 이전 ZIP에서 복원</string>
     <string name="backup_exported">백업이 저장되었습니다: 파일 %1$d개.</string>
     <string name="backup_exported_skipped">백업이 저장되었습니다: 파일 %1$d개. 키 %2$d개는 복호화할 수 없어 제외되었습니다.</string>
     <string name="backup_export_failed">백업을 저장할 수 없습니다.</string>
@@ -20,8 +20,12 @@
     <string name="backup_replace">교체</string>
     <string name="backup_imported_title">백업이 복원되었습니다</string>
     <string name="backup_imported_body">파일 %1$d개를 복원했습니다.</string>
-    <string name="backup_after_import_body">복원된 데이터를 사용하려면 Mika를 닫았다가 다시 여세요. 그런 다음 무선 디버깅을 다시 페어링하고, Android 설정에서 접근성 서비스를 다시 켜고, 백업 ZIP 파일을 삭제하세요.</string>
+    <string name="backup_after_import_body">복원된 데이터를 사용하려면 Mika를 닫았다가 다시 여세요. 그런 다음 무선 디버깅을 다시 페어링하고, Android 설정에서 접근성 서비스를 다시 켜고, 백업 파일을 삭제하세요.</string>
     <string name="backup_close_app">Mika 닫기</string>
     <string name="backup_restart_note">무언가를 제거하기 전에 먼저 내보내세요. 이 설치본만 데이터를 복호화할 수 있습니다.</string>
-    <string name="backup_export_too_large">백업이 %1$d MB 제한을 초과하여 저장하지 못했습니다. 더 이상 필요하지 않은 채팅이나 미니 앱을 삭제한 후 다시 시도하세요.</string>
+    <string name="backup_export_too_large">제한 초과로 저장하지 않았습니다(총 %1$d MB, 변환할 항목당 8 MB).</string>
+    <string name="backup_password">백업 비밀번호</string>
+    <string name="backup_repeat_password">비밀번호 확인</string>
+    <string name="backup_auth_error">비밀번호가 틀리거나 백업이 손상되었습니다. 복원되지 않았습니다.</string>
+    <string name="backup_legacy_warning">이전 ZIP은 암호화되지 않아 키와 토큰이 노출될 수 있습니다. 신뢰할 수 있는 파일만 가져오고 사용 후 삭제하세요.</string>
 </resources>

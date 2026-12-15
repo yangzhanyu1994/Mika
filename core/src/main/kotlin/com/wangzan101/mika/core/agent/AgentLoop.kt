@@ -51,6 +51,9 @@ import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunSink
 import com.wangzan101.mika.core.run.RunEventBus
 import com.wangzan101.mika.core.run.RunInbox
+import com.wangzan101.mika.core.run.ManualControl
+import com.wangzan101.mika.core.run.SKIPPED_FOR_NEW_MESSAGE
+import com.wangzan101.mika.core.tool.failCode
 import com.wangzan101.mika.core.run.RunSpec
 import com.wangzan101.mika.core.run.RunProvenance
 import com.wangzan101.mika.core.run.RunOrigin
@@ -399,7 +402,7 @@ class AgentLoop(
     /** 回答追问;没有在等的问题(已超时、已答过)时返回 false,由界面告诉用户回答来晚了。 */
     suspend fun answerInput(text: String): Boolean = user.answerInput(text)
 
-    fun cancelInput(askId: String): Boolean = user.cancelInput(askId)
+    fun cancelInput(askId: String): Boolean = user.cancelInput(askId, ::cancel)
 
     suspend fun answerConfirmation(approved: Boolean) = answerConfirmation(if (approved) ConfirmChoice.Once else ConfirmChoice.Deny)
 
@@ -634,6 +637,7 @@ class AgentLoop(
             return valid
         }
         private var progressOnlyTurns = 0
+        private val shortcutBudget = NoOpShortcutBudget()
         // A model must not bypass the correction budget by alternating create and manage tools.
         private var invalidIncomingTaskCalls = 0
         private var openedPackage: String? = null
@@ -799,6 +803,10 @@ class AgentLoop(
                 }
             }
         }
+
+        private fun noProgressShortcut(): TaskState.Failed? =
+            if (shortcutBudget.record()) TaskState.Failed("重复请求没有推进任务，已停止本次运行。", FailKind.Guard)
+            else null
 
         private suspend fun runStep(step: Int): TaskState? {
             tools.manualControl?.awaitAutomatic()
@@ -1021,7 +1029,7 @@ class AgentLoop(
                 }
                 history += Message(Role.Tool, listOf(Part.ToolResult(first.id, content.toString(), isError = false)) + skipped, Author.Mika)
                 recordReply(Redactor.args(tools.verb(first.name), first.argsJson, secretField = false))
-                return null
+                return noProgressShortcut()
             }
 
             // 用户刚同意的那一步要单独做:批里的步不带同意,混进去会被关卡拦下,同意也可能被别的步用掉或作废
@@ -1033,8 +1041,9 @@ class AgentLoop(
                 recordReply(if (first.name == DO_STEPS_TOOL) BatchRunner.redactArgs(first.argsJson) else Redactor.args(tools.verb(first.name), first.argsJson, secretField = true))
                 recorder.result(step, first.name, tools.verb(first.name), content, JsonObject(emptyMap()), null, null, 0, "model", first.id)
                 track.after(tools.verb(first.name), ok = false, guard = false, changed = null, recovery = false, app = null)
-                return null
+                return noProgressShortcut()
             }
+            shortcutBudget.reset()
             val proposed = explicitBatch(calls)
             if (proposed != null) {
                 val siblings = calls.batchSiblings(first)
@@ -1116,13 +1125,13 @@ class AgentLoop(
                         recordReply(Redactor.args(tools.verb(first.name), first.argsJson, secretField = true))
                         return StopRules.guard(it)
                     }
-                    // 应用权限拒绝已经由执行入口作为工具结果交给模型:不结束任务,让模型换路线或向用户说明
-                    if (AppAccessDenied.isAppAccessCode(action.code)) {
+                    // 已由执行入口写入拒绝结果。让模型重新读屏、换路线或说明，不重放原动作。
+                    if (action.code == ManualControl.CHANGED || AppAccessDenied.isAppAccessCode(action.code)) {
                         track.after(tools.verb(first.name), ok = false, guard = false, changed = null, recovery = false, app = null)
                         return null
                     }
                     // 模型单步只会被守卫叫停、被确认关卡拦下或因作用在 Mika 自己身上不做;别的拒绝说明执行入口和这里对不上
-                    check(action.hit != null || action.code == Refusals.OWN_APP) { "unexpected refusal ${action.code} for ${first.name}" }
+                    check(action.hit != null || action.code == Refusals.OWN_APP || action.code == "confirmation_declined") { "unexpected refusal ${action.code} for ${first.name}" }
                     // 被确认关卡拦下:不计入失败熔断,交给模型走确认流程
                     track.after(tools.verb(first.name), ok = false, guard = action.before.isNotEmpty(), changed = null, recovery = false, app = null)
                     return null
@@ -1270,13 +1279,20 @@ class AgentLoop(
     }
 
     /**
-     * 不带调用的回复已经记进历史、也显示出来了,这时有插话:接上插话接着做(返回 true)。
+     * 回复已经记进历史、也显示出来了,这时有插话:接上插话接着做(返回 true)。
      * 屏幕上那段回复要留着:下一步一开始界面上的实时文字就清掉了,所以发 `reply_finished_before_steer` 把它挂到插话上方。
      * 没有插话返回 false,什么也不动。
      */
-    private suspend fun keepFinished(history: MutableList<Message>, inbox: RunInbox?): Boolean {
+    private suspend fun keepFinished(
+        history: MutableList<Message>, inbox: RunInbox?, unexecuted: List<Part.ToolCall> = emptyList(),
+    ): Boolean {
         val steers = inbox?.takeSteers().orEmpty()
         if (steers.isEmpty()) return false
+        // 收尾重答前补齐所有未执行调用的结果，再追加用户插话；保留原始提供方 ID 和用量。
+        if (unexecuted.isNotEmpty()) {
+            val skipped = failCode(SKIPPED_FOR_NEW_MESSAGE).content.toString()
+            history += Message(Role.Tool, unexecuted.map { Part.ToolResult(it.id, skipped, isError = true) }, Author.Mika)
+        }
         val current = _state.value as? TaskState.Running
         val shown = current?.preview?.trim()
         if (current?.preview != null) _state.value = current.copy(preview = null)
@@ -1512,7 +1528,7 @@ class AgentLoop(
                 repliedAtMs = repliedAtMs,
             ))
             // 收尾模型也可能正在生成时收到插话。最多重答两次，其余交给下一任务。
-            if (attempt < 2 && keepFinished(history, inbox)) return@repeat
+            if (attempt < 2 && keepFinished(history, inbox, calls)) return@repeat
             if (call == null) {
                 if (calls.isNotEmpty() || text.isEmpty() || reply.stopReason == StopReason.MaxTokens) return StopRules.closeoutFailed(closeout, maxSteps, history)
                 if (closeout == Closeout.IncomingTaskArguments) {

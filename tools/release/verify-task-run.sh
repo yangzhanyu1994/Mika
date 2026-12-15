@@ -22,17 +22,20 @@ if not universal or universal != dex_digests(sys.argv[2]):
     sys.exit("ARM64 and universal APKs have different DEX contents")
 print("ARM64 and universal APKs have identical DEX contents")
 VERIFY_DEX
-build_tools="$ANDROID_HOME/build-tools/35.0.0"
+signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-
-"$build_tools/apksigner" sign --ks "$MIKA_FORK_KEYSTORE" --ks-type PKCS12 \
-    --ks-key-alias "$MIKA_FORK_KEY_ALIAS" --ks-pass env:MIKA_FORK_STORE_PASSWORD \
-    --key-pass env:MIKA_FORK_KEY_PASSWORD --out "$work/test.apk" "$test_apk"
+fingerprint() {
+    "$signer" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+}
+expected="$(fingerprint "$apk")"
+test -n "$expected"
+test "$(fingerprint "$arm64_apk")" = "$expected"
+test "$(fingerprint "$test_apk")" = "$expected"
 
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 36
 adb install "$apk"
-adb install "$work/test.apk"
+adb install "$test_apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 if ! timeout 150 adb shell am instrument -w \

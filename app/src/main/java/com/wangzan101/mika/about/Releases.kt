@@ -1,5 +1,8 @@
 package com.wangzan101.mika.about
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,6 +36,28 @@ data class ReleaseInfo(
  */
 object Releases {
     private val json = Json { ignoreUnknownKeys = true }
+    private val releaseRoot = MikaLinks.RELEASES.toHttpUrl()
+    private val versionTag = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+
+    /** Only accept canonical first-party page and download URLs, including cached metadata. */
+    private fun releaseUrl(raw: String?, purpose: String): String? {
+        val url = raw?.toHttpUrlOrNull() ?: return null
+        val root = releaseRoot.pathSegments
+        val segments = url.pathSegments
+        if (!url.isHttps || url.host != releaseRoot.host || url.port != 443 ||
+            url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null ||
+            segments.take(root.size) != root || segments.getOrNull(root.size) != purpose
+        ) return null
+        val suffix = segments.drop(root.size + 1)
+        if (suffix.any { it.isBlank() || '/' in it || '\\' in it }) return null
+        if (purpose == "tag" && suffix.size != 1) return null
+        if (purpose == "download" && (suffix.size != 2 || !suffix.last().endsWith(".apk", ignoreCase = true))) return null
+        return url.toString()
+    }
+
+    private fun releasePage(tag: String): String = if (versionTag.matches(tag)) {
+        releaseRoot.newBuilder().addPathSegment("tag").addPathSegment(tag).build().toString()
+    } else MikaLinks.RELEASES
 
     /**
      * 发布里除了全架构的 `Mika-v<版本>.apk`,还可能有只带某个架构原生库的包,名字以 `-<后缀>.apk` 结尾。
@@ -54,8 +79,8 @@ object Releases {
             name = o.str("name")?.takeIf { it.isNotBlank() } ?: version,
             notes = body.trim(),
             date = o.str("published_at")?.take(10)?.takeIf { it.length == 10 },
-            pageUrl = o.str("html_url") ?: "${MikaLinks.RELEASES}/tag/$tag",
-            apkUrl = apk?.str("browser_download_url"),
+            pageUrl = releaseUrl(o.str("html_url"), "tag") ?: releasePage(tag),
+            apkUrl = releaseUrl(apk?.str("browser_download_url"), "download"),
             apkSize = apk?.strOrNumber("size")?.toLongOrNull(),
             apkDigest = apk?.str("digest"),
         )
@@ -88,7 +113,8 @@ object Releases {
     fun fromJson(o: JsonObject): ReleaseInfo? = runCatching {
         ReleaseInfo(
             version = o.str("version")!!, name = o.str("name") ?: o.str("version")!!, notes = o.str("notes").orEmpty(),
-            date = o.str("date"), pageUrl = o.str("pageUrl") ?: MikaLinks.RELEASES, apkUrl = o.str("apkUrl"),
+            date = o.str("date"), pageUrl = releaseUrl(o.str("pageUrl"), "tag") ?: MikaLinks.RELEASES,
+            apkUrl = releaseUrl(o.str("apkUrl"), "download"),
             apkSize = o.strOrNumber("apkSize")?.toLongOrNull(), apkDigest = o.str("apkDigest"),
         )
     }.getOrNull()

@@ -1,6 +1,15 @@
 package com.wangzan101.mika.ui
 
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import com.wangzan101.mika.task.ExternalSchedule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.text.format.DateFormat
 import com.wangzan101.mika.ui.components.DetailNote
 import androidx.compose.ui.semantics.contentDescription
@@ -532,6 +541,7 @@ fun DuringWorkScreen(
             ) {
                 MikaSwitch(externalSchedule, onExternalSchedule, Modifier.testTag("work-external-schedule"))
             }
+            if (externalSchedule) ScheduleTokenSettings()
         }
         GroupLabel(stringResource(R.string.settings_pace))
         GroupCard {
@@ -957,3 +967,69 @@ fun accentLabel(accent: ThemeAccent): String = tr(
         ThemeAccent.Graphite -> R.string.accent_graphite
     },
 )
+
+/** Never save the credential in instance state or put it on the settings list itself. */
+@Composable
+private fun ScheduleTokenSettings() {
+    val context = LocalContext.current
+    var visible by remember { mutableStateOf(false) }
+    ListRow(null, stringResource(R.string.mcp_token), stringResource(R.string.settings_schedule_token_hint),
+        first = false, onClick = { visible = true }) {}
+    if (!visible) return
+    var generation by remember { mutableStateOf(0) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var token by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { visible = false }
+    LaunchedEffect(generation) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { ExternalSchedule.tokenForSettings(context, reset = generation > 0) }.getOrNull()
+        }
+        token = result
+        failed = result == null
+    }
+    MikaDialog(
+        onDismissRequest = { visible = false },
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { Text(stringResource(if (confirmReset) R.string.mcp_regenerate_title else R.string.mcp_token)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.settings_schedule_token_hint))
+                if (!confirmReset) {
+                    if (failed) Text(stringResource(R.string.settings_schedule_token_error))
+                    token?.let { Text(it, modifier = Modifier.padding(top = 12.dp)) }
+                    TextButton(enabled = token != null || failed, onClick = { confirmReset = true }) {
+                        Text(stringResource(R.string.mcp_regenerate))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (confirmReset) {
+                TextButton(onClick = {
+                    token = null
+                    failed = false
+                    confirmReset = false
+                    generation++
+                }) { Text(stringResource(R.string.mcp_regenerate)) }
+            } else {
+                TextButton(enabled = token != null, onClick = {
+                    token?.let { value ->
+                        val clip = ClipData.newPlainText("Mika", value)
+                        clip.description.extras = PersistableBundle().apply {
+                            putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                        Toast.makeText(context, R.string.mcp_copied, Toast.LENGTH_SHORT).show()
+                        visible = false
+                    }
+                }) { Text(stringResource(R.string.mcp_copy_token)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (confirmReset) confirmReset = false else visible = false }) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}

@@ -4,7 +4,9 @@
     <string name="plugins_install">نصب افزونه</string>
     <string name="plugins_installing">در حال نصب…</string>
     <string name="plugins_empty">هنوز افزونه‌ای نیست</string>
-    <string name="plugins_empty_sub">یک فایل zip افزونه نصب کنید تا مهارت‌هایی که Mika می‌تواند بخواند اضافه شود. افزونه نمی‌تواند تنظیمات برنامه را تغییر دهد یا داده‌های دیگر شما را بخواند.</string>
+    <string name="plugins_empty_sub">فقط افزونه‌های مورد اعتماد را نصب کنید. اسکریپت‌ها صرف‌نظر از سطح خطر اعلام‌شده با دسترسی‌های Mika اجرا می‌شوند.</string>
+    <string name="plugins_confirm_enable">نصب و فعال‌سازی</string>
+    <string name="plugins_confirm_replace">جایگزینی و حفظ وضعیت</string>
     <string name="plugins_enabled">فعال</string>
     <string name="plugins_disabled">غیرفعال</string>
     <string name="plugins_skills">مهارت‌ها</string>

@@ -148,6 +148,16 @@ class RootCommandToolTest {
         assertEquals("approval_unavailable", m.result(1).s("error"))
     }
 
+    @Test
+    fun unattendedCannotInheritAutonomy() = runTest {
+        val port = FakeRoot()
+        val m = FakeModel(root("synthetic_write_fixture"), FINISH)
+        val spec = RunSpec(RunId("test"), "test", "th", provenance = RunProvenance(RunOrigin.Trigger, Attendance.Unattended))
+        loop(m, port, autonomous = true).run(spec, RunInbox())
+        assertEquals("approval_unavailable", m.result(1).s("error"))
+        assertTrue(port.ran.isEmpty())
+    }
+
     /** su 拒绝了:照实告诉模型,不当作命令失败重试。 */
     @Test
     fun deniedSuIsReported() = runTest {

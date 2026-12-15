@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="backup_title">Yedekleme ve veriler</string>
-    <string name="backup_sub">Her şeyi bir ZIP dosyasına aktarın veya bir dosyadan geri yükleyin</string>
-    <string name="backup_warning_title">Bu yedek şifrelenmemiş</string>
-    <string name="backup_warning_body">ZIP dosyası tüm sırlarınızı içerir: API anahtarları, OAuth jetonları ve hizmet kimlik bilgileri. Gizli tutun, paylaşmayın ve içe aktardıktan sonra silin.</string>
+    <string name="backup_sub">Şifreli yedek</string>
+    <string name="backup_warning_title">Şifreli yedek</string>
+    <string name="backup_warning_body">En az 8 karakterli benzersiz bir parola kullanın. Mika parolayı kurtaramaz. Yedeği ve parolayı paylaşmayın.</string>
     <string name="backup_included_label">Neler dahil</string>
     <string name="backup_included_body">Sağlayıcılar ve anahtarlar, sohbetler, kişilikler, beceriler, bellek, iş akışları, görev çalıştırmaları ve ayarlar.</string>
-    <string name="backup_excluded_body">Dahil değildir: kablosuz hata ayıklama eşleştirmesi (içe aktardıktan sonra yeniden eşleştirin), erişilebilirlik hizmeti ayarı (Android Ayarları\'nda yeniden açın), korumalı çalışma alanı ve dosya kitaplığı ekleri.</string>
+    <string name="backup_excluded_body">Dahil değildir: kablosuz hata ayıklama eşleştirmesi (içe aktardıktan sonra yeniden eşleştirin), erişilebilirlik hizmeti ayarı (Android Ayarları\'nda yeniden açın), korumalı çalışma alanı ve dosya kitaplığı ekleri.\nOtomatik kilit açma ayarları ve ekran parolası, SMS ile giriş izni ve kaçırılan Discord/Slack özel mesaj geçmişi aktarılmaz. Yeniden kurduktan sonra tekrar ayarlayın. Eski ZIP dosyaları ekran parolasını içerebilir.\nEklentiler aktarılmaz. Yeni cihazda ayrıca yükleyin.</string>
     <string name="backup_export">Yedeği dışa aktar</string>
-    <string name="backup_export_sub">Tüm verilerinizle birlikte bir ZIP dosyası kaydedin</string>
+    <string name="backup_export_sub">Parola korumalı .mika dosyası kaydet</string>
     <string name="backup_import">Yedeği içe aktar</string>
-    <string name="backup_import_sub">Her şeyi bir yedek ZIP dosyasından geri yükleyin</string>
+    <string name="backup_import_sub">.mika veya eski ZIP dosyasından geri yükle</string>
     <string name="backup_exported">Yedek kaydedildi: %1$d dosya.</string>
     <string name="backup_exported_skipped">Yedek kaydedildi: %1$d dosya. %2$d anahtarın şifresi çözülemedi ve dışarıda bırakıldı.</string>
     <string name="backup_export_failed">Yedek kaydedilemedi.</string>
@@ -20,8 +20,12 @@
     <string name="backup_replace">Değiştir</string>
     <string name="backup_imported_title">Yedek geri yüklendi</string>
     <string name="backup_imported_body">%1$d dosya geri yüklendi.</string>
-    <string name="backup_after_import_body">Geri yüklenen verileri kullanmak için Mika\'yı kapatıp yeniden açın. Ardından kablosuz hata ayıklamayı yeniden eşleştirin, Android Ayarları\'nda erişilebilirlik hizmetini yeniden açın ve yedek ZIP dosyasını silin.</string>
+    <string name="backup_after_import_body">Geri yüklenen verileri kullanmak için Mika\'yı kapatıp yeniden açın. Ardından kablosuz hata ayıklamayı yeniden eşleştirin, Android Ayarları\'nda erişilebilirlik hizmetini yeniden açın ve yedek dosyasını silin.</string>
     <string name="backup_close_app">Mika\'yı kapat</string>
     <string name="backup_restart_note">Herhangi bir şeyi kaldırmadan önce dışa aktarın: verilerinizin şifresini yalnızca bu kurulum çözebilir.</string>
-    <string name="backup_export_too_large">Yedek %1$d MB sınırını aştığı için kaydedilmedi. Artık ihtiyacınız olmayan sohbetleri veya mini uygulamaları silip yeniden deneyin.</string>
+    <string name="backup_export_too_large">Yedek kaydedilmedi. Sınır: toplam %1$d MB, dönüştürülen kayıt başına 8 MB.</string>
+    <string name="backup_password">Yedek parolası</string>
+    <string name="backup_repeat_password">Parolayı tekrarlayın</string>
+    <string name="backup_auth_error">Parola yanlış veya yedek bozuk. Hiçbir veri geri yüklenmedi.</string>
+    <string name="backup_legacy_warning">Bu eski ZIP şifreli değildir ve anahtarları ve belirteçleri açığa çıkarabilir. Yalnızca güvenilir kopyaları içe aktarın ve ardından silin.</string>
 </resources>

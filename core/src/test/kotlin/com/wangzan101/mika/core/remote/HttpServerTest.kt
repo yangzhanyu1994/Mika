@@ -125,4 +125,25 @@ class HttpServerTest {
             server.stop()
         }
     }
+
+    @Test fun listenerAcceptsLiteralAddressesWithoutDns() {
+        org.junit.Assert.assertTrue(MiniHttpServer.allowedLocalHost("localhost:8800"))
+        org.junit.Assert.assertTrue(MiniHttpServer.allowedLocalHost("192.0.2.1"))
+        org.junit.Assert.assertTrue(MiniHttpServer.allowedLocalHost("[::1]:8800"))
+        org.junit.Assert.assertFalse(MiniHttpServer.allowedLocalHost("host.example.test"))
+        org.junit.Assert.assertFalse(MiniHttpServer.allowedLocalHost("localhost:99999"))
+    }
+
+    @Test fun requestBudgetUsesElapsedTimeNotNumberOfSocketReads() {
+        var now = 0L
+        val budget = ReadBudget(100) { now }
+        budget.begin()
+        org.junit.Assert.assertEquals(100, budget.remainingMs())
+        now += 37_000_000L
+        org.junit.Assert.assertEquals(63, budget.remainingMs())
+        now += 63_000_000L
+        org.junit.Assert.assertTrue(runCatching { budget.remainingMs() }.exceptionOrNull() is java.net.SocketTimeoutException)
+        budget.begin()
+        org.junit.Assert.assertEquals(100, budget.remainingMs())
+    }
 }

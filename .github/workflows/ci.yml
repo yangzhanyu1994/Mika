@@ -64,6 +64,8 @@ jobs:
         run: ./gradlew :core:cliTest -PmikaPython=python3 --stacktrace
       - name: Translation tool tests
         run: python3 -m unittest discover -s tools/i18n -v
+      - name: Release gate unit tests
+        run: python3 -m unittest discover -s tools/release -p 'test_verify_release_ci.py' -v
       - name: Translation resource checks
         run: python3 tools/i18n/translations.py check
       - name: Upload test reports
@@ -80,7 +82,7 @@ jobs:
   app:
     name: app (Android)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -95,9 +97,17 @@ jobs:
         with:
           cache-provider: basic
       # assembleDebug 验证单测碰不到的打包路径：31MB 的 rootfs、jniLibs 旧式解压、AIDL、Compose。
-      # 编译设备测试以检查设置交互等回归用例；这里没有连接设备，不执行 instrumentation。
-      - name: Unit tests, debug build, and device test compilation
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin --stacktrace
+      - name: Unit tests, debug build, and device test APK
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Android 16 cancellation, schedule and restore UI tests
+        shell: bash
+        run: |
+          source tools/release/boot-android-36.sh
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          bash tools/release/verify-android-regressions.sh com.wangzan101.mika.test/androidx.test.runner.AndroidJUnitRunner
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -108,6 +118,34 @@ jobs:
             app/build/reports/tests/testDebugUnitTest
           retention-days: 7
           if-no-files-found: ignore
+
+  minified:
+    name: minified (Android 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      # compileSdk 36；构建工具版本取 AGP 8.7.3 的默认值。action 顺带接受 SDK 许可。
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Build minified fork APK with disposable CI signing key
+        shell: bash
+        run: |
+          bash tools/release/build-ci-fork-smoke.sh
+      - name: Android 16 minified task smoke
+        shell: bash
+        run: |
+          source tools/release/boot-android-36.sh
+          bash tools/release/verify-task-run.sh "$RUNNER_TEMP/mika-minified-ci/universal.apk" \
+            "$RUNNER_TEMP/mika-minified-ci/arm64.apk" "$RUNNER_TEMP/mika-minified-ci/instrumentation.apk"
 
   relay:
     name: relay (Go)
@@ -130,6 +168,9 @@ jobs:
       # relayTest 会先 go build 出真实网关，再在回环上跑 Kotlin→网关→隧道全链路。
       - name: Relay integration test
         run: ./gradlew :core:relayTest --stacktrace
+      - name: Relay race checks
+        working-directory: tools/relay
+        run: go test -race ./...
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

@@ -206,3 +206,22 @@ func requestWithCookie(t *testing.T, f *fixture, method, path string, cookie *ht
 	}
 	return response.StatusCode, response.Header, body
 }
+
+func TestDeviceRevocationRetiresSessionsAndPendingLogin(t *testing.T) {
+	f := newFixture(t)
+	f.pair(t)
+	before := f.g.currentConsoleEpoch()
+	id, ok := f.g.openConsoleSession(before, "local-test-session")
+	if !ok {
+		t.Fatal("could not open fixture session")
+	}
+	if err := f.g.clearDevice(f.device); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.g.consoleStore().token(id); ok {
+		t.Fatal("revoked device retained a browser session")
+	}
+	if _, ok := f.g.openConsoleSession(before, "local-test-session"); ok {
+		t.Fatal("an earlier verification reopened a revoked session")
+	}
+}

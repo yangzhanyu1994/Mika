@@ -364,11 +364,9 @@ class TaskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        // 系统重交旧启动请求、通知按钮或外部入口都可能在完全退出后到这里:不处理动作,也不让服务驻留
-        if (FeatureFlags.get(this).quitRequested()) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
+        // 先兑现前台启动约定，再检查退出标记、教学状态、任务认领与去重。
+        if (!acceptStart(intent?.action, ::keepForeground, { FeatureFlags.get(this).quitRequested() },
+                { stopAfterStartIfIdle(startId) })) return START_NOT_STICKY
         // 通知按钮带着任务编号,只作用于那个任务(它已结束就不起作用);应用内的按钮作用于显示中的任务
         val run = if (intent?.hasExtra(EXTRA_RUN) == true) intent.getStringExtra(EXTRA_RUN)?.let(center::byKey) else taskState.shownRun
         when (intent?.action) {
@@ -394,7 +392,6 @@ class TaskService : Service() {
                 miniappFeed = intent.getStringExtra(EXTRA_MINIAPP_FEED))
             ACTION_START_WORKFLOW -> {
                 workflowStarts.incrementAndGet()
-                keepForeground()
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     val workflows = (application as com.wangzan101.mika.MikaApp).workflows
                     val attemptId = intent.getStringExtra(EXTRA_WORKFLOW_ATTEMPT).orEmpty()
@@ -417,7 +414,9 @@ class TaskService : Service() {
                     } catch (e: Exception) {
                         withContext(Dispatchers.IO) { workflows.complete(attemptId, false, "", "start_failed") }
                     } finally {
-                        if (workflowStarts.decrementAndGet() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(lastStartId)
+                        if (workflowStarts.decrementAndGet() == 0) scope.launch(Dispatchers.Main.immediate) {
+                            stopAfterStartIfIdle(lastStartId)
+                        }
                     }
                 }
                 return START_NOT_STICKY
@@ -457,8 +456,18 @@ class TaskService : Service() {
                 run?.confirm(if (intent.action == ACTION_APPROVE) ConfirmChoice.Once else ConfirmChoice.Deny, key)
             }
         }
-        if (workflowStarts.get() == 0 && !taskState._busy.value && keeper.page.value == null) stopSelf(startId)
+        stopAfterStartIfIdle(startId)
         return START_NOT_STICKY
+    }
+
+    /** 在主线程复核任务登记处，避免旧启动的收尾撤掉新任务、工作流或保留网页的通知。 */
+    private fun stopAfterStartIfIdle(startId: Int) {
+        synchronized(center) {
+            if (startId != lastStartId || workflowStarts.get() != 0 || taskState._busy.value ||
+                keeper.page.value != null || center.idleTicket() == null) return
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
     }
 
     /** 正在采集或暂停的示范里不开始任务，也不把排队项取走。 */
@@ -537,7 +546,8 @@ class TaskService : Service() {
         // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
         val queueHere = provenance.origin == RunOrigin.Trigger || provenance.origin == RunOrigin.Mcp || provenance.origin == RunOrigin.Channel
         when (val r = center.tryStart(conversationId, newGoal, queueInConversation = queueHere,
-            channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp, epoch = epoch)) {
+            channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp, epoch = epoch,
+            triggerWindowKey = triggerKey, triggerCondition = triggerCondition)) {
             StartResult.DuplicateChannelMessage -> acknowledgeChannel(channelPeer, channelMessageId)
             StartResult.DuplicateFollowUp -> keepForeground()
             StartResult.AlreadyRunningInConversation -> keepForeground()
@@ -552,9 +562,6 @@ class TaskService : Service() {
                 r.run.miniappScope = miniappScope
                 r.run.miniappFeed = miniappFeed
                 r.run.feedTitle = feedTitle(miniappScope, newGoal)
-                if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(r.run.key))?.let {
-                    center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
-                }
                 r.run.mcpExternalId = mcpExternalId
                 r.run.workflowAttemptId = workflowAttemptId
                 r.run.channelPeer = channelPeer
@@ -585,9 +592,6 @@ class TaskService : Service() {
                 run.miniappScope = miniappScope
                 run.miniappFeed = miniappFeed
                 run.feedTitle = feedTitle(miniappScope, newGoal)
-                if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(run.key))?.let {
-                    center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
-                }
                 run.mcpExternalId = mcpExternalId
                 run.workflowAttemptId = workflowAttemptId
                 run.channelPeer = channelPeer
@@ -626,7 +630,9 @@ class TaskService : Service() {
     /** 已经在前台(或即将收尾)时再次进入前台:用前台那个任务的进度通知。 */
     private fun keepForeground() {
         val fg = foreground
+        val kept = keeper.page.value
         if (fg != null) startInForeground(fg, progressNotification(fg, fg.state.value))
+        else if (kept != null) startForeground(ID_KEPT, keptNotification(kept))
         else startInForeground(null, preparingNotification())
     }
 
@@ -718,28 +724,36 @@ class TaskService : Service() {
             // 先发结果通知,再在后台学(提取记忆、记技能结果、起草技能);用进程级作用域,服务退出也做完
             var delivered = false
             val app = applicationContext
+            // Close the active scheduling slot even if the notification fails. The outbox owns
+            // delivery, not the trigger ledger; never replay the action to retry a notification.
+            run.triggerWindowKey?.let { key ->
+                runCatching {
+                    if (end is TaskState.Succeeded) TriggerRuntime.awaitingJudgement(app, key)
+                    else TriggerRuntime.actionFailed(app, key, describe(end).second)
+                }.onFailure { Log.w(TAG, "could not record trigger result", it) }
+            }
             runCatching {
                 // Persist the whole delivery before marking the result ready; recovery must know about its images too.
                 // A storage failure skips sending but must still release this task's slot below.
                 prepareResult(run, end, deliveryId)
-                center.markResult(run, resultDescription(run, end).second, deliveryId, successful = end is TaskState.Succeeded)
+                center.markResult(run, resultDescription(run, end).second, deliveryId, successful =
+                    if (run.triggerWindowKey != null && end is TaskState.Succeeded) null else end is TaskState.Succeeded)
                 RunLearning.launchAfter(MemoryRuntime.of(this@TaskService).scope + com.wangzan101.mika.memory.MemoryMaintenance.dispatcher + meter, {
                     delivered = notifyResult(run, end, deliveryId) == DeliveryState.Delivered
-                    // 定时任务的结果当场按结局记(和以前一样),判下来没办成再改记;不靠服务一直在
-                    if (delivered) run.triggerWindowKey?.let { key ->
-                        runCatching {
-                            if (end is TaskState.Succeeded) TriggerRuntime.delivered(app, key)
-                            else TriggerRuntime.actionFailed(app, key, describe(end).second)
-                        }.onFailure { Log.w(TAG, "could not record trigger result", it) }
-                    }
                 }) {
                     // 交出之后:回答按用户的要求判结局(记进运行记录和这一轮对话),只从办成的学
                     val judged = if (run.workflowAttemptId != null) workflowJudged else runCatching { run.settleOutcome(end, store) }.onFailure { Log.w(TAG, "outcome judging failed", it) }.getOrNull()
-                    // 回答如实说没办成、只办了一部分的,和放弃一样记成没办成;没判成的照交出算
-                    val notDone = judged?.outcome == RunOutcome.Partial || judged?.outcome == RunOutcome.NotPossible
-                    if (delivered && notDone && end is TaskState.Succeeded) run.triggerWindowKey?.let { key ->
-                        runCatching { TriggerRuntime.actionFailed(app, key, judged?.reason?.ifBlank { null } ?: describe(end).second) }
-                            .onFailure { Log.w(TAG, "could not downgrade trigger result", it) }
+                    if (end is TaskState.Succeeded) run.triggerWindowKey?.let { key ->
+                        val succeeded = scheduledOutcome(judged?.outcome)
+                        runCatching { center.markOutcome(run, succeeded) }
+                            .onFailure { Log.w(TAG, "could not persist judged result", it) }
+                        runCatching {
+                            when (succeeded) {
+                                true -> if (delivered) TriggerRuntime.delivered(app, key) else Unit
+                                false -> TriggerRuntime.actionFailed(app, key, judged?.reason?.ifBlank { null } ?: describe(end).second)
+                                null -> Unit // Already unknown; keep this occurrence for review, without replay.
+                            }
+                        }.onFailure { Log.w(TAG, "could not record judged trigger result", it) }
                     }
                     if (run.provenance.origin == RunOrigin.Ui && run.workflowAttemptId == null) runCatching { run.learnAfter(end, judged?.outcome, store) }
                         .onFailure { Log.w(TAG, "learning after run failed", it) }
@@ -806,41 +820,53 @@ class TaskService : Service() {
         if (wasShown) started.firstOrNull { it.conversationId == run.conversationId }?.show()
         // 对话空出来就开始留给它的下一件,不等别的对话的任务
         val ready = center.takeReady(run.conversationId)
-        if (center.runs().isEmpty()) {
+        val ticket = center.idleTicket()
+        if (ticket != null) {
             if (ready.isNotEmpty()) {
                 ready.forEach(::startFollowUp)
                 return
             }
-            // Do not lock while another task is active or waiting. Run after the final task.
-            withContext(Dispatchers.Main + NonCancellable) { finishLocalUnlock() }
-            // 还留着一页在后台运行:前台通知换成它的,服务不退(进程靠它撑着);关掉时由 [onKeptPage] 退出
-            val kept = keeper.page.value
-            if (kept != null) {
-                synchronized(notifyLock) {
-                    startForeground(ID_KEPT, keptNotification(kept))
-                    getSystemService(NotificationManager::class.java).cancel(id(ID_PROGRESS, run))
+            // Capture this exact idle epoch before suspending. Android start commands run
+            // on Main; follow-ups registered by other threads also advance the registry ticket.
+            withContext(Dispatchers.Main.immediate + NonCancellable) {
+                if (!center.stillIdle(ticket)) return@withContext
+                val originalStartId = lastStartId
+                finishLocalUnlock()
+                if (!center.stillIdle(ticket)) return@withContext
+                // 还留着一页在后台运行:前台通知换成它的,服务不退(进程靠它撑着);关掉时由 [onKeptPage] 退出
+                val kept = keeper.page.value
+                if (kept != null) {
+                    synchronized(notifyLock) {
+                        startForeground(ID_KEPT, keptNotification(kept))
+                        getSystemService(NotificationManager::class.java).cancel(id(ID_PROGRESS, run))
+                    }
+                    foreground = null
+                    taskState._busy.value = false
+                    return@withContext
                 }
-                foreground = null
-                taskState._busy.value = false
-                return
-            }
-            if (workflowStarts.get() > 0) {
-                foreground = null
-                taskState._busy.value = false
-                keepForeground()
-                return
-            }
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            // 先取编号再放开:放开之后才到的新任务会带来更新的编号,这里的 stopSelf 就不会把它停掉
-            val id = lastStartId
-            taskState._busy.value = false
-            stopSelf(id)
-            // 定时任务跑完、没别的任务、Mika 界面也不在前台：用户开了「跑完后退出」就退（闹钟照排）；条件检查派出了动作的等动作跑完
-            val app = application as com.wangzan101.mika.MikaApp
-            val flags = FeatureFlags.get(app)
-            if (exitsAfterScheduledRun(run.provenance.origin, run.conditionCheck, flags.exitAfterScheduled(), flags.quitRequested(),
-                    app.foreground.visible.value) { windowState(app, run.triggerWindowKey) }) {
-                com.wangzan101.mika.quit.MikaQuit.exitAfterSchedule(app)
+                if (workflowStarts.get() > 0) {
+                    foreground = null
+                    taskState._busy.value = false
+                    keepForeground()
+                    return@withContext
+                }
+                // A non-start intent can advance startId without registering work.
+                // Only adopt it after the registry check on the service thread.
+                val stopId = lastStartId
+                synchronized(center) {
+                    if (!center.stillIdle(ticket)) return@withContext
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    taskState._busy.value = false
+                    if (!stopSelfResult(stopId)) return@withContext
+                }
+                if (stopId != originalStartId) return@withContext
+                // 定时任务跑完、没别的任务、Mika 界面也不在前台：用户开了「跑完后退出」就退（闹钟照排）；条件检查派出了动作的等动作跑完
+                val app = application as com.wangzan101.mika.MikaApp
+                val flags = FeatureFlags.get(app)
+                if (exitsAfterScheduledRun(run.provenance.origin, run.conditionCheck, flags.exitAfterScheduled(), flags.quitRequested(),
+                        app.foreground.visible.value) { windowState(app, run.triggerWindowKey) }) {
+                    com.wangzan101.mika.quit.MikaQuit.exitAfterSchedule(app)
+                }
             }
             return
         }
@@ -862,6 +888,10 @@ class TaskService : Service() {
 
     /** 排队中的任务被取消(已移出队伍):没开跑,直接记为已取消;排在它后面的下一件接着取。 */
     private fun cancelQueued(run: TaskRun) {
+        run.triggerWindowKey?.let { key ->
+            runCatching { TriggerRuntime.cancelQueued(applicationContext, key) }
+                .onFailure { Log.w(TAG, "could not close cancelled trigger window", it) }
+        }
         run.handoffUnconsumed(cancelled = true)
         run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
         run.workflowAttemptId?.let { attempt ->
@@ -1298,6 +1328,20 @@ class TaskService : Service() {
         private const val EXTRA_WORKFLOW_ATTEMPT = "workflow_attempt"
         const val ACTION_START_MCP = "com.wangzan101.mika.task.START_MCP"
         const val ACTION_START_CHANNEL = "com.wangzan101.mika.task.START_CHANNEL"
+        // startFromPage 与 start 共用 ACTION_START；排队和通知按钮走普通 startService。
+        private val FOREGROUND_ACTIONS = setOf(
+            ACTION_START, ACTION_START_TRIGGER, ACTION_START_WORKFLOW, ACTION_START_MCP, ACTION_START_CHANNEL,
+        )
+
+        internal fun acceptStart(
+            action: String?, promote: () -> Unit, quitRequested: () -> Boolean, stopIfIdle: () -> Unit,
+        ): Boolean {
+            if (action != null && action in FOREGROUND_ACTIONS) promote()
+            if (!quitRequested()) return true
+            stopIfIdle()
+            return false
+        }
+
         const val ACTION_CANCEL_MCP = "com.wangzan101.mika.task.CANCEL_MCP"
         const val ACTION_CANCEL = "com.wangzan101.mika.task.CANCEL"
         const val ACTION_RESUME = "com.wangzan101.mika.task.RESUME"

@@ -189,12 +189,17 @@ func (g *gateway) admin(w http.ResponseWriter, r *http.Request) {
 		g.render(w, r, 400, "invalidRequest", "", true, false)
 		return
 	}
-	if g.limited(r, "owner", 5) {
-		g.render(w, r, 429, "rateLimited", "", true, false)
+	// Unverified callers cannot consume the authenticated owner's admission budget.
+	if !matches(r.PostForm.Get("owner_key"), g.ownerHash) {
+		if g.limited(r, "owner-auth-fail", 5) {
+			g.render(w, r, 429, "rateLimited", "", true, false)
+		} else {
+			g.render(w, r, 403, "invalidOwner", "", true, false)
+		}
 		return
 	}
-	if !matches(r.PostForm.Get("owner_key"), g.ownerHash) {
-		g.render(w, r, 403, "invalidOwner", "", true, false)
+	if g.limited(r, "owner", 5) {
+		g.render(w, r, 429, "rateLimited", "", true, false)
 		return
 	}
 	switch r.PostForm.Get("action") {

@@ -1,15 +1,13 @@
 package com.wangzan101.mika.discord
 
 import android.content.Context
-import android.content.Intent
 import android.util.Log
 import com.wangzan101.mika.MikaApp
 import com.wangzan101.mika.R
+import com.wangzan101.mika.channel.AndroidChannelHost
+import com.wangzan101.mika.channel.BaseChannelRuntime
 import com.wangzan101.mika.channel.ChannelConnectionState
-import com.wangzan101.mika.channel.ChannelNetworkWatch
-import com.wangzan101.mika.channel.ChannelRuntime
-import com.wangzan101.mika.channel.channelTaskGateway
-import com.wangzan101.mika.channel.startChannelService
+import com.wangzan101.mika.channel.ChannelReconnect
 import com.wangzan101.mika.core.cap.discord.DiscordApi
 import com.wangzan101.mika.core.cap.discord.DiscordAuthException
 import com.wangzan101.mika.core.cap.discord.DiscordBotIdentity
@@ -18,9 +16,7 @@ import com.wangzan101.mika.core.cap.discord.DiscordMessage
 import com.wangzan101.mika.core.net.NetProxy
 import com.wangzan101.mika.core.run.ChannelPeer
 import com.wangzan101.mika.core.run.Delivery
-import com.wangzan101.mika.core.run.MemoryOwnerIdentity
 import com.wangzan101.mika.i18n.tr
-import com.wangzan101.mika.settings.FeatureFlags
 import com.wangzan101.mika.channel.MissedDmPage
 import com.wangzan101.mika.channel.MissedDmReview
 import com.wangzan101.mika.channel.MissedDmText
@@ -28,22 +24,17 @@ import com.wangzan101.mika.settings.KeystoreKeyCipher
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
-import kotlin.math.min
 
 data class DiscordPairingSession(
     val code: String,
@@ -59,8 +50,7 @@ class DiscordRuntime(
     private val context: Context,
     val store: DiscordStore = DiscordStore(context),
     client: OkHttpClient? = null,
-) : ChannelRuntime {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+) : BaseChannelRuntime(AndroidChannelHost(context), store.current() != null) {
     private val http = client ?: NetProxy.shared.client(
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -71,9 +61,7 @@ class DiscordRuntime(
     private val socketHttp = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(30, TimeUnit.SECONDS).build()
     private val api = DiscordApi(http)
     private val gateway = DiscordGateway(socketHttp)
-    private val owners = MemoryOwnerIdentity()
     private val app get() = context.applicationContext as MikaApp
-    private val taskGateway = channelTaskGateway(context, owners)
 
     internal val missedDm = MissedDmReview(
         File(context.filesDir, "discord/missed-dm.enc"),
@@ -92,7 +80,8 @@ class DiscordRuntime(
     private var reviewJob: Job? = null
     @Synchronized private fun launchReviewCheck(account: DiscordAccount) {
         val boundary = MissedDmReview.discordCursor(System.currentTimeMillis())
-        if (reviewJob?.isActive == true || missedDm.state.value.binding != reviewBinding(account)) return
+        if (store.current() != account || !account.enabled || reviewJob?.isActive == true ||
+            missedDm.state.value.binding != reviewBinding(account)) return
         reviewJob = scope.launch { checkMissedDm(account, boundary) }
     }
 
@@ -134,13 +123,6 @@ class DiscordRuntime(
         app.outbox.deliver(channel, peer, notice)
     }
 
-    private var registration: AutoCloseable? = null
-    private var monitor: Job? = null
-    private val network = ChannelNetworkWatch(context) { restartMonitor() }
-    private val _state = MutableStateFlow<ChannelConnectionState>(
-        if (store.current() == null) ChannelConnectionState.NeedsBinding else ChannelConnectionState.Off,
-    )
-    val state: StateFlow<ChannelConnectionState> = _state.asStateFlow()
     val account: StateFlow<DiscordAccount?> = store.account
     val unlockAllowed: StateFlow<Boolean> = store.unlockAllowed
 
@@ -148,68 +130,23 @@ class DiscordRuntime(
     override val remoteUnlock = true
     override fun canUnlock(peer: ChannelPeer) = store.canUnlock(peer)
 
-    @Synchronized override fun sync(): Boolean {
-        if (FeatureFlags.get(context).quitRequested()) return false
-        val account = store.current()
-        if (account == null || !account.enabled) {
-            _state.value = ChannelConnectionState.NeedsBinding.takeIf { account == null } ?: ChannelConnectionState.Off
-            return false
-        }
-        if (registration == null) {
-            owners.bind(ChannelPeer(DiscordChannel.ID, account.ownerUserId, account.dmChannelId))
-            registration = taskGateway.start(channel)
-        }
-        network.start()
-        if (monitor?.isActive != true) {
-            _state.value = ChannelConnectionState.Connecting
-            monitor = scope.launch { monitorLoop() }
-        }
-        return true
+    override fun boundPeer() = store.current()?.let {
+        ChannelPeer(DiscordChannel.ID, it.ownerUserId, it.dmChannelId)
     }
-
-    @Synchronized override fun stop() {
-        network.stop()
-        monitor?.cancel()
-        monitor = null
+    override fun receiving() = store.current()?.enabled == true
+    override fun writeEnabled(enabled: Boolean) {
+        store.setEnabled(enabled)
+    }
+    override fun clearBinding() {
+        runCatching { missedDm.setEnabled("", "", false) }
+        store.clear()
+    }
+    override fun stopExtras() {
         reviewJob?.cancel()
         reviewJob = null
-        registration?.close()
-        registration = null
-        // token 失效时已改成「需要重新绑定」;服务随后销毁再调到这里,别把它盖回「已关闭」
-        _state.value = if (store.current() == null || _state.value == ChannelConnectionState.NeedsBinding)
-            ChannelConnectionState.NeedsBinding else ChannelConnectionState.Off
-    }
-
-    @Synchronized override fun ensureRunning() {
-        val account = store.current()
-        if (FeatureFlags.get(context).quitRequested() || account == null || !account.enabled) return
-        if (monitor?.isActive == true && registration != null) return
-        context.startChannelService(service) {
-            _state.value = ChannelConnectionState.Failed(it.message ?: it::class.simpleName.orEmpty())
-        }
-    }
-
-    override fun setEnabled(enabled: Boolean) {
-        store.setEnabled(enabled)
-        if (!enabled) {
-            stop()
-            context.stopService(Intent(context, service))
-        } else {
-            ensureRunning()
-        }
     }
 
     fun setUnlockAllowed(allowed: Boolean) = store.setUnlockAllowed(allowed)
-
-    fun unbind() {
-        runCatching { missedDm.setEnabled("", "", false) }
-
-        stop()
-        store.current()?.let { owners.unbind(ChannelPeer(DiscordChannel.ID, it.ownerUserId, it.dmChannelId)) }
-        store.clear()
-        context.stopService(Intent(context, service))
-        _state.value = ChannelConnectionState.NeedsBinding
-    }
 
     suspend fun verifyBotToken(rawToken: String): DiscordBotIdentity = withContext(Dispatchers.IO) {
         api.verifyBot(rawToken)
@@ -237,6 +174,7 @@ class DiscordRuntime(
         confirmationText: String,
     ): DiscordAccount = withContext(Dispatchers.IO) {
         val token = DiscordApi.sanitizeToken(rawToken)
+        val attempt = beginPairing()
         val paired = CompletableDeferred<DiscordMessage>()
         val listener = launch {
             pairingSessions(token) { message ->
@@ -256,24 +194,26 @@ class DiscordRuntime(
             dmChannelId = message.channelId,
             enabled = true,
         )
-        stop()
-        if (missedDm.state.value.binding.isNotEmpty() && missedDm.state.value.binding != reviewBinding(account)) {
-            runCatching { missedDm.setEnabled("", "", false) }
+        finishPairing(attempt) {
+            if (missedDm.state.value.binding.isNotEmpty() && missedDm.state.value.binding != reviewBinding(account)) {
+                runCatching { missedDm.setEnabled("", "", false) }
+            }
+            store.saveAccount(account)
+            store.acknowledge(message.id)
         }
-        store.saveAccount(account)
-        store.acknowledge(message.id)
         runCatching { api.sendMessage(token, message.channelId, confirmationText, message.id) }
-        ensureRunning()
         account
     }
 
     private suspend fun pairingSessions(token: String, onMessage: (DiscordMessage) -> Unit) {
+        val pairingRetry = ChannelReconnect()
         var resume = DiscordGateway.ResumeState()
         while (currentCoroutineContext().isActive) {
             resume = gateway.runSession(api.getGatewayUrl(token), token, resume) { event ->
+                if (event is DiscordGateway.Event.Connected) pairingRetry.connected()
                 if (event is DiscordGateway.Event.Message) onMessage(event.message)
             }
-            delay(SESSION_RESTART_MS)
+            delay(pairingRetry.nextDelay())
         }
     }
 
@@ -282,15 +222,7 @@ class DiscordRuntime(
         api.sendMessage(account.botToken, account.dmChannelId, text)
     }
 
-    @Synchronized private fun restartMonitor() {
-        if (store.current()?.enabled != true || monitor?.isActive != true) return
-        monitor?.cancel()
-        _state.value = ChannelConnectionState.Connecting
-        monitor = scope.launch { monitorLoop() }
-    }
-
-    private suspend fun monitorLoop() {
-        var backoffMs = 1_000L
+    internal override suspend fun monitorLoop(backoff: ChannelReconnect) {
         var resume = DiscordGateway.ResumeState()
         while (currentCoroutineContext().isActive) {
             val account = store.current()?.takeIf { it.enabled } ?: return
@@ -298,12 +230,12 @@ class DiscordRuntime(
                 resume = gateway.runSession(api.getGatewayUrl(account.botToken), account.botToken, resume) { event ->
                     when (event) {
                         is DiscordGateway.Event.Connected -> {
-                            _state.value = ChannelConnectionState.Connected
-                            backoffMs = 1_000L
+                            if (!publish(backoff, ChannelConnectionState.Connected)) return@runSession
                             channel.replayPending()
                             launchReviewCheck(account)
                         }
                         is DiscordGateway.Event.Message -> {
+                            if (store.current() != account) return@runSession
                             channel.handleIncoming(event.message)
                             val incoming = event.message
                             if (store.current() == account && incoming.author.id == account.ownerUserId &&
@@ -312,29 +244,23 @@ class DiscordRuntime(
                         }
                     }
                 }
-                // 服务端要求重连、会话结束:带着续接信息马上重连
-                _state.value = ChannelConnectionState.Connecting
-                delay(SESSION_RESTART_MS)
+                publish(backoff, ChannelConnectionState.Connecting)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DiscordAuthException) {
                 // token 被重置或机器人被删:重试不会好。关掉接收、改成「需要重新绑定」、停掉保活服务
                 Log.w(TAG, "Discord bot token rejected: ${e.message}")
-                store.setEnabled(false)
-                _state.value = ChannelConnectionState.NeedsBinding
-                context.stopService(Intent(context, service))
+                rejected(backoff)
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "Discord gateway failed", e)
-                _state.value = ChannelConnectionState.Failed(e.message ?: e::class.simpleName.orEmpty())
-                delay(backoffMs)
-                backoffMs = min(backoffMs * 2, 60_000L)
+                publish(backoff, ChannelConnectionState.Failed(e.message ?: e::class.simpleName.orEmpty()))
             }
+            delay(backoff.nextDelay())
         }
     }
 
     companion object {
         private const val TAG = "MikaDiscord"
-        private const val SESSION_RESTART_MS = 1_000L
     }
 }

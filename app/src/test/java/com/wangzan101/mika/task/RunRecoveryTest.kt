@@ -3,6 +3,7 @@ package com.wangzan101.mika.task
 import com.wangzan101.mika.i18n.ChineseTexts
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.agent.StopSummary
+import com.wangzan101.mika.core.agent.RunOutcome
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.record.RunEvent
 import com.wangzan101.mika.core.record.RunRecords
@@ -158,6 +159,28 @@ class RunRecoveryTest {
         assertEquals(RunPhase.Ended, rig.store.get(RunId("a"))?.phase)
     }
 
+    @Test fun recoveredDeliveryDoesNotTurnPartialOrUnknownIntoSuccess() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(this)
+        val done = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        val outcomes = object : TriggerOutcomes {
+            override fun interrupted(key: String, reason: String) = Unit
+            override fun delivered(key: String) { done += key }
+            override fun actionFailed(key: String, reason: String) { failed += key }
+        }
+        val recovery = RunRecovery(rig.store, rig.outbox, { rig.channel }, outcomes, rig.conversations, this)
+        for (verdict in listOf(RunOutcome.Done, RunOutcome.Partial, RunOutcome.NotPossible, RunOutcome.Unknown, null)) {
+            val key = verdict?.wire ?: "pending"
+            rig.store.save(run(key, RunPhase.Finishing).copy(reply = "reply", deliveryId = "result:$key",
+                triggerWindowKey = key, runSucceeded = scheduledOutcome(verdict)))
+        }
+        recovery.recover()
+        recovery.settleInterrupted()
+        assertEquals(5, rig.channel.sent.size)
+        assertEquals(listOf("done"), done)
+        assertEquals(setOf("partial", "not_possible"), failed.toSet())
+    }
+
     @Test fun recoveredScheduledResultUsesTheScheduledLocalChannel() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig(this)
         val scheduled = RecordingChannel()
@@ -203,6 +226,16 @@ class RunRecoveryTest {
     }
 
     // 任务服务被销毁时标了中断(进程还在):当场告知一次,之后再扫(下次启动)也不重复
+    @Test fun interruptedConversationAppendIsIdempotentBeforeNoticeDelivery() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(this)
+        val run = run("a", RunPhase.Interrupted)
+        rig.store.save(run)
+        rig.conversations.append(run.threadId, Turn(run.goal, "previous interrupted result", "failed", runId = "interrupted:a"))
+        rig.recovery.settleInterrupted()
+        assertEquals(1, rig.conversations.turns(run.threadId).size)
+        assertEquals(1, rig.channel.sent.size)
+    }
+
     @Test fun runInterruptedByServiceDestroyIsToldExactlyOnce() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig(this)
         rig.store.save(run("a"))
@@ -268,7 +301,7 @@ class RunRecoveryTest {
         val turns = rig.conversations.turns("thread-a")
         assertEquals(1, turns.size)
         assertEquals("failed", turns.single().status)
-        assertEquals(null, turns.single().runId)
+        assertEquals("interrupted:a", turns.single().runId)
         assertEquals("目标 a", turns.single().userText)
         assertEquals("任务中断了，可以重新发起。", turns.single().outcome)
     }

@@ -74,12 +74,6 @@ class OperationGuards(private val stepBudget: Int? = null) {
 
     /** 到过的每个界面状态(元素表指纹)。 */
     private val seenStates = HashSet<Long>()
-    /** 自上次到过新状态起,回到各状态的次数与已提醒到的门槛。 */
-    private val visits = HashMap<Long, Int>()
-    private val visitsWarnedAt = HashMap<Long, Int>()
-    /** 先后看到的各状态(相邻的不同),最近几个。 */
-    private val trail = ArrayDeque<Long>()
-    private var cycleWarnedAt = 0
     /** 自上次到过新状态起做了几个动作。 */
     private var sinceNewState = 0
     private var sinceNewWarnedAt = 0
@@ -101,9 +95,9 @@ class OperationGuards(private val stepBudget: Int? = null) {
         private set
 
     /** 提醒附上卡在哪(guard.<code> 那条,填 [count])和出路;叫停的不附。 */
-    private fun verdict(code: String, severity: Severity, evidence: JsonObject, count: Int, waysOut: Boolean = true, period: Int? = null): List<GuardVerdict> {
+    private fun verdict(code: String, severity: Severity, evidence: JsonObject, count: Int, waysOut: Boolean = true): List<GuardVerdict> {
         val nudge = if (severity == Severity.Warn) listOfNotNull(
-            if (period != null) Feedback.format(LEADS.getValue(code), "count" to count, "states" to period) else Feedback.format(LEADS.getValue(code), "count" to count),
+            Feedback.format(LEADS.getValue(code), "count" to count),
             Feedback["guard.ways_out"].takeIf { waysOut },
         ).joinToString(" ") else null
         val v = GuardVerdict(code, severity, evidence, nudge)
@@ -164,7 +158,7 @@ class OperationGuards(private val stepBudget: Int? = null) {
 
     /**
      * 模型拿到了一份界面(读界面,或动作结果里带的),[hash] 是它的指纹。只有「动过之后界面仍一样」才算没有效果
-     * (动作已报过效果的不再重复记);单纯反复看不算。动作之后到了哪个状态还用来看回到同一状态、兜圈、一直没到新状态。
+     * (动作已报过效果的不再重复记);单纯反复看不算。迟迟没到新状态只提醒，不据此停机。
      */
     fun frame(id: String, hash: Long): List<GuardVerdict> {
         if (frameId == id) return emptyList()
@@ -186,24 +180,6 @@ class OperationGuards(private val stepBudget: Int? = null) {
         // 旧界面本身不能证明失败，只提醒模型评估是否有新内容或换路线。
         if (didAct) out += noNewState()
         return out
-    }
-
-    /** 动作之后回到一个已到过的状态。正在兜圈时由 [cycle] 说,这里不重复。 */
-    private fun arrived(hash: Long): List<GuardVerdict> {
-        val n = (visits[hash] ?: 1) + 1
-        visits[hash] = n
-        if (GuardRules.cycle(trail.toList()) != null) return emptyList()
-        val rung = GuardRules.climb(n, GuardRules.sameStateLadder(stepBudget), visitsWarnedAt[hash] ?: 0, canStop = true) ?: return emptyList()
-        visitsWarnedAt[hash] = rung.threshold
-        return verdict("same_state", rung.severity, buildJsonObject { put("visits", n) }, n)
-    }
-
-    private fun cycle(): List<GuardVerdict> {
-        val c = GuardRules.cycle(trail.toList())
-        if (c == null) { cycleWarnedAt = 0; return emptyList() }
-        val rung = GuardRules.climb(c.rounds, GuardRules.cycleLadder(stepBudget), cycleWarnedAt, canStop = true) ?: return emptyList()
-        cycleWarnedAt = rung.threshold
-        return verdict("state_cycle", rung.severity, buildJsonObject { put("states", c.period); put("rounds", c.rounds) }, c.rounds, period = c.period)
     }
 
     private fun noNewState(): List<GuardVerdict> {
@@ -277,13 +253,11 @@ class OperationGuards(private val stepBudget: Int? = null) {
 
     private companion object {
         const val NO_EFFECT = "no_effect"
-        /** 记最近多少个状态(够看出最长的兜圈安全网)。 */
-        const val TRAIL_KEEP = 64
 
         /** 各条提醒开头说卡在哪的那句(prompts/feedback/tools.md)。 */
         val LEADS = mapOf(
-            "repeating_action" to "guard.repeating_action", "no_progress" to "guard.no_progress", "same_state" to "guard.same_state",
-            "state_cycle" to "guard.state_cycle", "no_new_state" to "guard.no_new_state", "read_loop" to "guard.read_loop",
+            "repeating_action" to "guard.repeating_action", "no_progress" to "guard.no_progress",
+            "no_new_state" to "guard.no_new_state", "read_loop" to "guard.read_loop",
             "too_many_failures" to "guard.too_many_failures",
         )
     }

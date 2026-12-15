@@ -29,6 +29,9 @@ object Redactor {
         if (verb == Verb.MemorySave || verb == Verb.MemoryEdit) return maskFields(argsJson, MEMORY_ARGS)
         if (verb == Verb.CallIncomingTask || verb == Verb.CallManageTasks)
             return maskFields(argsJson, setOf("pickupCode", "number", "say", "expected_say", "target"))
+        if (verb == Verb.PhoneDataRead) return maskFields(argsJson, setOf("query", "id", "key"))
+        if (verb == Verb.PhoneDataWrite) return maskFields(argsJson, setOf("value", "text", "fields", "id", "target"))
+        if (verb == Verb.SmsSend) return maskFields(argsJson, setOf("to", "text", "sim"))
         if (verb == Verb.Script) return script(argsJson)
         if (verb == Verb.PhoneCommand) return maskFields(argsJson, setOf("command"))
         // 读通知时筛的那段字多半是通知里的人名、会话名:和读到的原文一样不记
@@ -73,10 +76,11 @@ object Redactor {
         return text(JsonObject(o + ("code" to JsonPrimitive(masked))).toString())
     }
 
-    private val NOTICE_TEXT_FIELDS = setOf("chat", "sender", "text")
+    private val NOTICE_TEXT_FIELDS = setOf("chat", "sender", "text", "title", "body")
 
     /** 工具结果进运行记录前:记忆的内容、用户交回时写的备注不记(编号、种类照记)。 */
     fun result(verb: Verb?, content: JsonObject): JsonObject = when (verb) {
+        Verb.PhoneDataRead, Verb.PhoneDataWrite, Verb.SmsSend -> phoneResult(content)
         Verb.MemorySearch -> (content["memories"] as? JsonArray)?.let { arr ->
             JsonObject(content + ("memories" to JsonArray(arr.map { m ->
                 (m as? JsonObject)?.let { if ("content" in it) JsonObject(it + ("content" to JsonPrimitive(MASK))) else it } ?: JsonPrimitive(MASK)
@@ -116,6 +120,20 @@ object Redactor {
         })
         Verb.PhoneCommand -> if ("output" in content) JsonObject(content + ("output" to JsonPrimitive(MASK))) else content
         else -> content
+    }
+
+    // Phone providers can return private values in lists, nested before/after snapshots,
+    // and error messages. Keep shape and diagnostics, never unrecognized payload values.
+    private val PHONE_METADATA = setOf("ok", "count", "kind", "error", "changed", "verified", "executed", "truncated")
+    private fun phoneResult(content: JsonObject): JsonObject {
+        fun mask(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.mapValues { (_, child) -> mask(child) })
+            is JsonArray -> JsonArray(value.map(::mask))
+            else -> JsonPrimitive(MASK)
+        }
+        return JsonObject(content.mapValues { (field, value) ->
+            if (field in PHONE_METADATA && value is JsonPrimitive) value else mask(value)
+        })
     }
 
     private fun maskCalendarEvents(v: JsonElement): JsonElement {
