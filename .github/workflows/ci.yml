@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           bash tools/release/build-ci-fork-smoke.sh
-      - name: Android 16 cancellation, schedule and restore UI tests
+      - name: Android 16 debug regressions and minified task smoke
         shell: bash
         run: |
           source tools/release/boot-android-36.sh

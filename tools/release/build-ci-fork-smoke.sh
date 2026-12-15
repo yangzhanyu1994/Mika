@@ -28,6 +28,8 @@ out="$RUNNER_TEMP/mika-minified-ci"
 mkdir -p "$out"
 cp "$universal" "$out/universal.apk"
 cp "$arm64" "$out/arm64.apk"
+printf 'Minified universal APK: %s bytes\n' "$(wc -c < "$out/universal.apk")"
+printf 'Minified ARM64 APK: %s bytes\n' "$(wc -c < "$out/arm64.apk")"
 signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 "$signer" sign --ks "$MIKA_FORK_KEYSTORE" --ks-type PKCS12 --ks-key-alias "$MIKA_FORK_KEY_ALIAS" \
     --ks-pass env:MIKA_FORK_STORE_PASSWORD --key-pass env:MIKA_FORK_KEY_PASSWORD \
