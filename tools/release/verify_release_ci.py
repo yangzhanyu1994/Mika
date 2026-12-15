@@ -8,7 +8,7 @@ import subprocess
 import time
 from urllib.parse import urlencode
 
-REQUIRED = {"core (JVM)", "app (Android)", "cli (Python)", "relay (Go)"}
+REQUIRED = {"core (JVM)", "app (Android)", "cli (Python)", "relay (Go)", "minified (Android 16)"}
 
 
 def green(run, jobs, sha):
