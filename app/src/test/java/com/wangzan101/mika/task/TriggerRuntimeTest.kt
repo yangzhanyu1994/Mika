@@ -30,6 +30,32 @@ class TriggerRuntimeTest {
         RunId("run-$threadId"), threadId, "看天气", RunPhase.Interrupted, triggerWindowKey = key, epoch = epoch,
     )
 
+    @Test fun scriptWindowKeepsApprovalChecksAfterReopen() {
+        val file = tmp.root.resolve("triggers.json")
+        val store = FileTriggerStore(file)
+        store.upsert(com.wangzan101.mika.core.trigger.TriggerDefinition("external", thread, "weather", 1000L,
+            source = com.wangzan101.mika.core.trigger.TriggerSource.External))
+        val window = store.claimDue(1000L).single()
+        val reopened = FileTriggerStore(file)
+        assertTrue(externalScheduleWindow(reopened, window.key))
+        assertTrue(externalScheduleWindow(reopened, "missing"))
+        val legacy = FileTriggerStore(tmp.root.resolve("legacy.json"))
+        legacy.upsert(com.wangzan101.mika.core.trigger.TriggerDefinition("external-fixture", thread, "weather", 1000L))
+        assertTrue(externalScheduleWindow(legacy, legacy.claimDue(1000L).single().key))
+        val source = com.wangzan101.mika.core.run.RunProvenance(
+            com.wangzan101.mika.core.run.RunOrigin.Trigger, com.wangzan101.mika.core.run.Attendance.Unattended,
+            externalSchedule = externalScheduleWindow(reopened, window.key))
+        val control = com.wangzan101.mika.settings.ApprovalControl(
+            com.wangzan101.mika.settings.ApprovalStore(tmp.root.resolve("approval.json")))
+        control.setAutonomous(true)
+        val run = control.start(alwaysAsk = source.requiresApprovalChecks)
+        control.setAutonomous(false)
+        control.setAutonomous(true)
+        assertFalse(run.startedAutonomous)
+        assertFalse(run.autonomous())
+        assertTrue(run.gate() != null)
+    }
+
     @Test fun uncertainTurnCarriesTheRunEpochSoADeletedConversationStaysDeleted() {
         val dir = tmp.newFolder()
         val beforeRestart = ConversationStore(dir)

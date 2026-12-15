@@ -2410,7 +2410,7 @@ class ChatViewModel(
                 "cancelled" -> ExchangeStatus.Cancelled(Conversation.stopSummary(t))
                 else -> ExchangeStatus.Failed(t.outcome)
             }
-            return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId,
+            return Exchange(t.userText, emptyList(), status, live = false, runId = t.runId?.takeUnless { it.startsWith("interrupted:") },
                 memoryNotes = t.memoryNotes, usedMemory = t.usedMemory, skillNotes = t.skillNotes,
                 audios = t.audios,
                 miniapps = t.miniapps,

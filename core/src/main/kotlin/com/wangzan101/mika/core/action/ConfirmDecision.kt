@@ -62,7 +62,7 @@ class ConfirmDecision(
     /** 判定放在锁屏等待之后:按此刻重新读的一屏判。 */
     suspend fun judge(tool: String, args: JsonObject, origin: Origin): Decision {
         outwardSite = null
-        if (autonomous || approvals.autonomous()) {
+        if (!provenance.requiresApprovalChecks && (autonomous || approvals.autonomous())) {
             val target = tools.gateTarget(tool)
             if (IrreversibleDetector.needsCheck(target, args)) {
                 val aim = tools.interfaces.actionTarget(tools.declared(tool), args)
@@ -76,16 +76,24 @@ class ConfirmDecision(
         val aim = tools.interfaces.actionTarget(tools.declared(tool), args)
         val checked = aim.args
         if (ownApp(tool, args, aim.aimed)) return Decision.OwnApp
+        // Without a snapshot even a plain edit must not operate on our own settings.
+        val peekForSelf = selfPackage != null && aim.aimed == null && tools.writesScreen(tool)
+        val live = if (peekForSelf) aim.now() else null
+        if (peekForSelf && ownApp(tool, args, live)) return Decision.OwnApp
         tools.approvalRisk(tool, checked)?.let { declared ->
-            return approve(tool, checked, origin, null, declared, null, null, null) ?: Decision.Clear
+            // Outside requests cannot assume a generic off-screen write is safe. In
+            // particular, untrusted MCP annotations are deliberately classed as Change.
+            val risk = if (provenance.externalRequest && declared.level == ActionRisk.Change)
+                declared.copy(level = ActionRisk.Unknown) else declared
+            return approve(tool, checked, origin, null, risk, null, null, null) ?: Decision.Clear
         }
-        if (confirmations == null && !policy.judgeWithoutGate) return Decision.Clear
+        if (confirmations == null && !policy.judgeWithoutGate && !provenance.requiresApprovalChecks) return Decision.Clear
         val verb = tools.verb(tool)
         val typing = if (verb == Verb.TypeText) (args["text"] as? JsonPrimitive)?.contentOrNull else null
         // 没有可判的不可逆字样的动作(一般改动、界面间移动)不花钱,不用问
         if (!IrreversibleDetector.needsCheck(target, args)) return Decision.Clear
         val snap = aim.aimed
-        val fresh = aim.now()
+        val fresh = if (peekForSelf) live else aim.now()
         if (ownApp(tool, args, fresh)) return Decision.OwnApp
         // 复看确认过的所见文字(@vN 才有):读屏里没有文字时(自绘界面)付款的同意按它核对象
         val seen = aim.seen
@@ -94,7 +102,7 @@ class ConfirmDecision(
         outwardSite = outward(hit, fresh ?: snap)
         approve(tool, checked, origin, hit, risk, fresh ?: snap, typing, seen)?.let { return it }
         if (hit != null || !IrreversibleDetector.unresolved(target, checked, snap, fresh)) return Decision.Clear
-        return if (policy.refuseUnresolved) Decision.Unresolved else Decision.Traced(unresolvedDetail(args, aim.readAgeMs, fresh != null))
+        return if (policy.refuseUnresolved || provenance.externalRequest) Decision.Unresolved else Decision.Traced(unresolvedDetail(args, aim.readAgeMs, fresh != null))
     }
 
     /** 命中的是发送、提交时这一屏的网站或 App。 */

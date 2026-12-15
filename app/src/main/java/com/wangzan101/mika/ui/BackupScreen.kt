@@ -8,6 +8,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.window.SecureFlagPolicy
+import com.wangzan101.mika.backup.BackupAuthenticationFailed
+import kotlinx.coroutines.ensureActive
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,56 +51,77 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Backup & data: export everything to a plain ZIP file, or restore from one.
- *
- * The ZIP is not encrypted on purpose: it is a simple file the user hands to the new install.
- * It contains all secrets in plaintext, so the screen warns to keep it private and delete it
- * after importing. Export only works while this install is still installed: only it holds
- * the KeyStore keys that can decrypt the data. After an import the app must restart, because
- * providers, chats and memory are loaded once at startup and cached in memory.
- */
+private class BackupRequest(val uri: Uri, val encrypted: Boolean, val fingerprint: String? = null)
+
 @Composable
 fun BackupScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val engine = remember { BackupEngine.create(context) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var pendingImport by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    var pendingImport by remember { mutableStateOf<BackupRequest?>(null) }
+    var pendingExport by remember { mutableStateOf(false) }
+    // No saveable state, Intent extra or log. Process recreation requires re-entry.
+    var exportKey by remember { mutableStateOf<CharArray?>(null) }
+    var overwriteKey by remember { mutableStateOf<CharArray?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            exportKey?.fill('\u0000')
+            overwriteKey?.fill('\u0000')
+        }
+    }
 
-    fun runImport(uri: Uri, confirmedFingerprint: String? = null) {
+    fun runImport(request: BackupRequest, password: CharArray?) {
+        if (request.encrypted != (password != null)) {
+            password?.fill('\u0000')
+            status = context.getString(R.string.backup_import_failed)
+            return
+        }
         scope.launch {
             busy = true
             status = null
             try {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use {
-                        if (confirmedFingerprint == null) engine.import(it)
-                        else engine.importConfirmed(it, confirmedFingerprint)
+                    val jobContext = coroutineContext
+                    val engine = BackupEngine.create(context) { jobContext.ensureActive() }
+                    context.contentResolver.openInputStream(request.uri)?.use {
+                        if (request.fingerprint == null) engine.import(it, password = password)
+                        else engine.importConfirmed(it, request.fingerprint, password)
                     } ?: throw IOException("Could not open the backup file")
                 }
             } catch (required: BackupOverwriteRequired) {
-                pendingImport = uri to required.fingerprint
+                coroutineContext.ensureActive()
+                overwriteKey = password?.copyOf()
+                pendingImport = BackupRequest(request.uri, request.encrypted, required.fingerprint)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: BackupAuthenticationFailed) {
+                status = context.getString(R.string.backup_auth_error)
             } catch (_: Exception) {
                 status = context.getString(R.string.backup_import_failed)
             } finally {
                 busy = false
             }
-        }
+        }.invokeOnCompletion { password?.fill('\u0000') }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val password = exportKey
+        exportKey = null
+        if (uri == null || password == null) {
+            password?.fill('\u0000')
+            if (uri != null) status = context.getString(R.string.backup_export_failed)
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             busy = true
             status = null
             try {
                 val manifest = withContext(Dispatchers.IO) {
-                    engine.export {
-                        context.contentResolver.openOutputStream(uri) ?: throw IOException("Could not open the file")
+                    val jobContext = coroutineContext
+                    val engine = BackupEngine.create(context) { jobContext.ensureActive() }
+                    engine.export(password) {
+                        context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open the file")
                     }
                 }
                 val skipped = manifest.skippedProviderKeys.size + manifest.skippedPrefs.values.sumOf { it.size }
@@ -101,6 +130,8 @@ fun BackupScreen(onBack: () -> Unit) {
                 } else {
                     context.getString(R.string.backup_exported, manifest.entries.size)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: BackupTooLargeException) {
                 status = context.getString(R.string.backup_export_too_large, BackupEngine.MAX_BACKUP_BYTES / (1024 * 1024))
             } catch (_: Exception) {
@@ -108,11 +139,28 @@ fun BackupScreen(onBack: () -> Unit) {
             } finally {
                 busy = false
             }
-        }
+        }.invokeOnCompletion { password.fill('\u0000') }
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runImport(uri)
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = true
+            status = null
+            try {
+                val encrypted = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { BackupEngine.create(context).isEncrypted(it) }
+                        ?: throw IOException("Could not open the backup file")
+                }
+                pendingImport = BackupRequest(uri, encrypted)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                status = context.getString(R.string.backup_import_failed)
+            } finally {
+                busy = false
+            }
+        }
     }
 
     PageScaffold(stringResource(R.string.backup_title), onBack) {
@@ -133,15 +181,12 @@ fun BackupScreen(onBack: () -> Unit) {
             ListRow(
                 MikaIcons.Download, stringResource(R.string.backup_export), stringResource(R.string.backup_export_sub),
                 first = true, onClick = {
-                    if (!busy) {
-                        val name = "mika-backup-${BuildConfig.VERSION_NAME}-${LocalDate.now()}.zip"
-                        exportLauncher.launch(name)
-                    }
+                    if (!busy) pendingExport = true
                 },
             ) { }
             ListRow(
                 MikaIcons.Up, stringResource(R.string.backup_import), stringResource(R.string.backup_import_sub),
-                onClick = { if (!busy) importLauncher.launch(arrayOf("application/zip")) },
+                onClick = { if (!busy) importLauncher.launch(arrayOf("*/*")) },
             ) { }
         }
 
@@ -156,23 +201,90 @@ fun BackupScreen(onBack: () -> Unit) {
         )
     }
 
-    pendingImport?.let { (uri, fingerprint) ->
-        MikaDialog(
-            onDismissRequest = { pendingImport = null },
-            title = { Text(stringResource(R.string.backup_import_confirm_title)) },
-            text = { Text(stringResource(R.string.backup_import_confirm_body)) },
-            confirmButton = {
-                TextButton({
-                    pendingImport = null
-                    runImport(uri, confirmedFingerprint = fingerprint)
-                }) { Text(stringResource(R.string.backup_replace)) }
-            },
-            dismissButton = {
-                TextButton({ pendingImport = null }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
+    if (pendingExport) {
+        BackupPasswordDialog(true, { pendingExport = false }) { password ->
+            pendingExport = false
+            exportKey = password
+            try {
+                exportLauncher.launch("mika-backup-${BuildConfig.VERSION_NAME}-${LocalDate.now()}.mika")
+            } catch (_: Exception) {
+                exportKey = null
+                password.fill('\u0000')
+                status = context.getString(R.string.backup_export_failed)
+            }
+        }
     }
 
+    pendingImport?.let { request ->
+        if (request.encrypted && request.fingerprint == null) {
+            BackupPasswordDialog(false, { pendingImport = null }) { password ->
+                pendingImport = null
+                runImport(request, password)
+            }
+        } else {
+            val replacing = request.fingerprint != null
+            val dismiss = {
+                pendingImport = null
+                overwriteKey?.fill('\u0000')
+                overwriteKey = null
+            }
+            MikaDialog(
+                onDismissRequest = dismiss,
+                title = { Text(stringResource(if (replacing) R.string.backup_import_confirm_title else R.string.backup_import)) },
+                text = { Text(stringResource(if (replacing) R.string.backup_import_confirm_body else R.string.backup_legacy_warning)) },
+                confirmButton = {
+                    TextButton({
+                        val key = overwriteKey
+                        overwriteKey = null
+                        pendingImport = null
+                        runImport(request, key)
+                    }) { Text(stringResource(if (replacing) R.string.backup_replace else R.string.backup_import)) }
+                },
+                dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupPasswordDialog(export: Boolean, cancel: () -> Unit, accept: (CharArray) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    val label = stringResource(if (export) R.string.backup_export else R.string.backup_import)
+    MikaDialog(
+        onDismissRequest = cancel,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { Text(label) },
+        text = {
+            Column {
+                if (export) Text(stringResource(R.string.backup_warning_body))
+                OutlinedTextField(
+                    value, { value = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_password)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                if (export) OutlinedTextField(
+                    confirmation, { confirmation = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_repeat_password)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = value.isNotBlank() && (!export || (value.length >= 8 && value == confirmation)),
+                onClick = {
+                    val password = value.toCharArray()
+                    value = ""
+                    confirmation = ""
+                    accept(password)
+                },
+            ) { Text(label) }
+        },
+        dismissButton = { TextButton(cancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** The only exit after successful restore; old app data remains loaded until process exit. */

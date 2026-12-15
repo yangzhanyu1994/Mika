@@ -4,7 +4,9 @@
     <string name="plugins_install">تثبيت مكوّن إضافي</string>
     <string name="plugins_installing">جارٍ التثبيت…</string>
     <string name="plugins_empty">لا توجد مكوّنات إضافية بعد</string>
-    <string name="plugins_empty_sub">ثبّت ملف zip لمكوّن إضافي لإضافة مهارات يمكن لـ Mika قراءتها. لا يمكن للمكوّن الإضافي تغيير إعدادات التطبيق أو قراءة بياناتك الأخرى.</string>
+    <string name="plugins_empty_sub">ثبّت الإضافات الموثوقة فقط. تعمل البرامج النصية بصلاحيات Mika بغض النظر عن مستوى الخطر المعروض.</string>
+    <string name="plugins_confirm_enable">تثبيت وتفعيل</string>
+    <string name="plugins_confirm_replace">استبدال مع إبقاء الحالة</string>
     <string name="plugins_enabled">مفعّل</string>
     <string name="plugins_disabled">معطّل</string>
     <string name="plugins_skills">المهارات</string>

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="backup_title">النسخ الاحتياطي والبيانات</string>
-    <string name="backup_sub">صدّر كل شيء إلى ملف ZIP، أو استعد من ملف</string>
-    <string name="backup_warning_title">هذه النسخة الاحتياطية غير مشفّرة</string>
-    <string name="backup_warning_body">يحتوي ملف ZIP على كل أسرارك: مفاتيح API ورموز OAuth وبيانات اعتماد الخدمات. أبقِه خاصًا، ولا تشاركه، واحذفه بعد استيراده.</string>
+    <string name="backup_sub">نسخة احتياطية مشفّرة</string>
+    <string name="backup_warning_title">نسخة احتياطية مشفّرة</string>
+    <string name="backup_warning_body">استخدم كلمة مرور فريدة من 8 أحرف على الأقل. لا يمكن لتطبيق Mika استعادتها. لا تشارك الملف أو كلمة المرور.</string>
     <string name="backup_included_label">ما الذي يتم تضمينه</string>
     <string name="backup_included_body">المزوّدون والمفاتيح، والمحادثات، والشخصيات، والمهارات، والذاكرة، وسير العمل، وتشغيلات المهام، والإعدادات.</string>
-    <string name="backup_excluded_body">غير مضمّن: إقران التصحيح اللاسلكي (أعد الإقران بعد الاستيراد)، وإعداد خدمة الوصول (أعد تشغيله في إعدادات Android)، ومساحة عمل العزل (sandbox)، ومرفقات مكتبة الملفات.\nتبقى إعدادات الفتح التلقائي ورمز القفل وإذن تسجيل الدخول عبر الرسائل وسجل الرسائل الفائتة في Discord/Slack على الجهاز. أعد الإعداد بعد التثبيت. قد تحتوي ملفات ZIP القديمة على كلمة مرور القفل.</string>
+    <string name="backup_excluded_body">غير مضمّن: إقران التصحيح اللاسلكي (أعد الإقران بعد الاستيراد)، وإعداد خدمة الوصول (أعد تشغيله في إعدادات Android)، ومساحة عمل العزل (sandbox)، ومرفقات مكتبة الملفات.\nتبقى إعدادات الفتح التلقائي ورمز القفل وإذن تسجيل الدخول عبر الرسائل وسجل الرسائل الفائتة في Discord/Slack على الجهاز. أعد الإعداد بعد التثبيت. قد تحتوي ملفات ZIP القديمة على كلمة مرور القفل.\nلا يتم نقل الإضافات. ثبّتها بشكل منفصل على الجهاز الجديد.</string>
     <string name="backup_export">تصدير النسخة الاحتياطية</string>
-    <string name="backup_export_sub">احفظ ملف ZIP بكل بياناتك</string>
+    <string name="backup_export_sub">حفظ ملف .mika محمي بكلمة مرور</string>
     <string name="backup_import">استيراد النسخة الاحتياطية</string>
-    <string name="backup_import_sub">استعد كل شيء من ملف ZIP للنسخة الاحتياطية</string>
+    <string name="backup_import_sub">الاستعادة من ملف .mika أو ZIP قديم</string>
     <string name="backup_exported">تم حفظ النسخة الاحتياطية: %1$d ملف.</string>
     <string name="backup_exported_skipped">تم حفظ النسخة الاحتياطية: %1$d ملف. تعذّر فك تشفير %2$d مفتاح وتم استبعادها.</string>
     <string name="backup_export_failed">تعذّر حفظ النسخة الاحتياطية.</string>
@@ -20,8 +20,12 @@
     <string name="backup_replace">استبدال</string>
     <string name="backup_imported_title">تمت استعادة النسخة الاحتياطية</string>
     <string name="backup_imported_body">تمت استعادة %1$d ملف.</string>
-    <string name="backup_after_import_body">أغلق Mika ثم افتحه مرة أخرى لاستخدام البيانات المستعادة. بعد ذلك، أعد إقران التصحيح اللاسلكي، وأعد تشغيل خدمة الوصول في إعدادات Android، واحذف ملف ZIP للنسخة الاحتياطية.</string>
+    <string name="backup_after_import_body">أغلق Mika ثم افتحه مرة أخرى لاستخدام البيانات المستعادة. بعد ذلك، أعد إقران التصحيح اللاسلكي، وأعد تشغيل خدمة الوصول في إعدادات Android، واحذف ملف النسخة الاحتياطية.</string>
     <string name="backup_close_app">إغلاق Mika</string>
     <string name="backup_restart_note">صدّر أولًا قبل إلغاء تثبيت أي شيء: هذا التثبيت فقط هو من يستطيع فك تشفير بياناتك.</string>
-    <string name="backup_export_too_large">النسخة الاحتياطية أكبر من الحد الأقصى %1$d ميغابايت، لذلك لم يتم حفظها. احذف المحادثات أو التطبيقات المصغّرة التي لم تعد تحتاجها ثم أعد المحاولة.</string>
+    <string name="backup_export_too_large">لم يتم الحفظ. الحد الإجمالي %1$d ميغابايت و8 ميغابايت لكل سجل يحتاج إلى تحويل.</string>
+    <string name="backup_password">كلمة مرور النسخة</string>
+    <string name="backup_repeat_password">أعد كتابة كلمة المرور</string>
+    <string name="backup_auth_error">كلمة المرور خاطئة أو النسخة تالفة. لم تتم استعادة أي بيانات.</string>
+    <string name="backup_legacy_warning">ملف ZIP القديم غير مشفّر وقد يكشف المفاتيح والرموز. استورد نسخة موثوقة فقط واحذفها بعد الاستخدام.</string>
 </resources>

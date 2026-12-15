@@ -3,6 +3,9 @@ package com.wangzan101.mika.plugin
 import android.content.ContentResolver
 import android.net.Uri
 import com.wangzan101.mika.BuildConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -23,6 +26,7 @@ object PluginErrors {
     const val MISSING_MANIFEST = "missing_manifest"
     const val INVALID_MANIFEST = "invalid_manifest"
     const val IO = "io"
+    const val DECLINED = "declined"
 }
 
 /**
@@ -39,24 +43,37 @@ class PluginInstaller(
     private val pluginsDir: File get() = File(filesDir, "plugins")
 
     /** SAF 选中的 zip:先复制到缓存,再走 [installZip]。复制/解析都在调用方的 IO 线程上。 */
-    fun install(uri: Uri, resolver: ContentResolver): Result<PluginRecord> = runCatching {
+    suspend fun install(
+        uri: Uri,
+        resolver: ContentResolver,
+        approve: suspend (PluginManifest) -> Boolean,
+    ): Result<PluginRecord> = installResult {
         val dir = File(cacheDir, "plugin-install").apply { mkdirs() }
         val temp = File(dir, "${UUID.randomUUID()}.zip")
         try {
             val input = resolver.openInputStream(uri)
                 ?: throw PluginInstallException(PluginErrors.IO, "cannot open the selected file")
-            input.use { from -> temp.outputStream().use { from.copyTo(it) } }
-            if (temp.length() > maxBytes) throw PluginInstallException(PluginErrors.TOO_LARGE, "zip is too large")
-            installZipOrThrow(temp)
+            input.use { from -> temp.outputStream().use { copyLimited(from, it, maxBytes) } }
+            installZipOrThrow(temp, approve)
         } finally {
             temp.delete()
         }
     }
 
-    /** 测试与内部使用的入口:直接装一个本地 zip 文件。 */
-    fun installZip(zip: File): Result<PluginRecord> = runCatching { installZipOrThrow(zip) }
+    /** Local files also require a decision on the validated, staged manifest. */
+    internal suspend fun installZip(zip: File, approve: suspend (PluginManifest) -> Boolean): Result<PluginRecord> =
+        installResult { installZipOrThrow(zip, approve) }
 
-    private fun installZipOrThrow(zip: File): PluginRecord {
+    private suspend fun installResult(block: suspend () -> PluginRecord): Result<PluginRecord> = try {
+        Result.success(block())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    private suspend fun installZipOrThrow(zip: File, approve: suspend (PluginManifest) -> Boolean): PluginRecord {
+        if (zip.length() > maxBytes) throw PluginInstallException(PluginErrors.TOO_LARGE)
         pluginsDir.mkdirs()
         val token = UUID.randomUUID().toString()
         val staging = File(File(pluginsDir, STAGING), token)
@@ -64,10 +81,14 @@ class PluginInstaller(
         var manifest: PluginManifest? = null
         try {
             ZipFile(zip).use { zf ->
+                if (zf.size() > MAX_ENTRIES) throw PluginInstallException(PluginErrors.TOO_LARGE)
                 val entries = zf.entries().toList()
                 if (entries.isEmpty()) throw PluginInstallException(PluginErrors.MISSING_MANIFEST, "zip is empty")
                 if (entries.size > MAX_ENTRIES) throw PluginInstallException(PluginErrors.TOO_LARGE, "too many files")
-                for (e in entries) checkName(e.name)
+                val names = mutableSetOf<String>()
+                for (e in entries) {
+                    if (!names.add(checkName(e.name))) throw PluginInstallException(PluginErrors.INVALID_PACKAGE)
+                }
                 val manifestEntry = entries.firstOrNull { it.name == MANIFEST }
                     ?: throw PluginInstallException(PluginErrors.MISSING_MANIFEST, "manifest.json missing at the root")
                 val text = zf.getInputStream(manifestEntry).use { it.readLimited(MANIFEST_LIMIT) }
@@ -109,6 +130,20 @@ class PluginInstaller(
                 }
             }
 
+            val stagedManifest = File(staging, MANIFEST)
+            val text = stagedManifest.readText()
+            if (PluginManifest.parse(text) != m || !m.scriptsPresent(staging)) {
+                throw PluginInstallException(PluginErrors.INVALID_MANIFEST)
+            }
+            // The live directory is untouched until the dialog resolves. Dismissal, screen
+            // disposal and cancellation all unwind through the same staging cleanup.
+            currentCoroutineContext().ensureActive()
+            if (!approve(m)) throw PluginInstallException(PluginErrors.DECLINED)
+            currentCoroutineContext().ensureActive()
+            if (stagedManifest.readText() != text || PluginManifest.parse(text) != m || !m.scriptsPresent(staging)) {
+                throw PluginInstallException(PluginErrors.INVALID_MANIFEST)
+            }
+            val digest = manifestDigest(text)
             val target = File(pluginsDir, m.id)
             val replaced = target.exists()
             if (replaced) {
@@ -129,6 +164,7 @@ class PluginInstaller(
                 skillNames = m.skills.map { it.name },
                 description = m.description,
                 permissions = m.permissions,
+                manifestDigest = digest,
             )
         } finally {
             if (staging.exists()) staging.deleteRecursively()
@@ -167,11 +203,12 @@ class PluginInstaller(
     }
 
     /** 读 [remaining] 字节以内;超出抛 [PluginErrors.TOO_LARGE]。返回实际读取字节数。 */
-    private fun copyLimited(input: InputStream, output: java.io.OutputStream, remaining: Long): Long {
+    internal fun copyLimited(input: InputStream, output: java.io.OutputStream, remaining: Long): Long {
         val buf = ByteArray(8192)
         var total = 0L
         while (true) {
-            val n = input.read(buf)
+            val size = minOf(buf.size.toLong() - 1, remaining - total).toInt() + 1
+            val n = input.read(buf, 0, size)
             if (n < 0) break
             total += n
             if (total > remaining) throw PluginInstallException(PluginErrors.TOO_LARGE, "package is too large")

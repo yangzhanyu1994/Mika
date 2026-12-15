@@ -4,7 +4,9 @@
     <string name="plugins_install">Установить плагин</string>
     <string name="plugins_installing">Установка…</string>
     <string name="plugins_empty">Плагинов пока нет</string>
-    <string name="plugins_empty_sub">Установите zip плагина, чтобы добавить навыки, которые Mika сможет читать. Плагин не может менять настройки приложения или читать другие ваши данные.</string>
+    <string name="plugins_empty_sub">Устанавливайте только доверенные плагины. Скрипты выполняются с правами Mika независимо от указанного риска.</string>
+    <string name="plugins_confirm_enable">Установить и включить</string>
+    <string name="plugins_confirm_replace">Заменить, сохранив состояние</string>
     <string name="plugins_enabled">Включён</string>
     <string name="plugins_disabled">Отключён</string>
     <string name="plugins_skills">Навыки</string>

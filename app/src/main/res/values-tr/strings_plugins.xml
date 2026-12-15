@@ -4,7 +4,9 @@
     <string name="plugins_install">Eklenti yükle</string>
     <string name="plugins_installing">Yükleniyor…</string>
     <string name="plugins_empty">Henüz eklenti yok</string>
-    <string name="plugins_empty_sub">Mika\'nın okuyabileceği beceriler eklemek için bir eklenti zip\'i yükleyin. Bir eklenti, uygulama ayarlarını değiştiremez veya diğer verilerinizi okuyamaz.</string>
+    <string name="plugins_empty_sub">Yalnızca güvendiğiniz eklentileri yükleyin. Betikler, belirtilen riskten bağımsız olarak Mika izinleriyle çalışır.</string>
+    <string name="plugins_confirm_enable">Yükle ve etkinleştir</string>
+    <string name="plugins_confirm_replace">Durumu koruyarak değiştir</string>
     <string name="plugins_enabled">Etkin</string>
     <string name="plugins_disabled">Devre dışı</string>
     <string name="plugins_skills">Beceriler</string>

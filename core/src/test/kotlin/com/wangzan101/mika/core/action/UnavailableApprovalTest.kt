@@ -50,6 +50,46 @@ class UnavailableApprovalTest {
     private fun reply(id: String, name: String, args: String = "{}") =
         ModelReply(listOf(Part.ToolCall(id, name, args)), StopReason.ToolUse, null)
 
+    @Test fun plainTypingDoesNotSkipLiveSelfCheckWithoutAnObservation() = runTest {
+        val tools = toolDispatcher(DeniedPaymentScreen("Editor"))
+        val decision = ConfirmDecision(tools, ConfirmationGate(), selfPackage = "com.example.shop")
+        val args = Json.parseToJsonElement("""{"text":"draft","pressEnter":false}""").jsonObject
+        assertEquals(Decision.OwnApp, decision.judge("phone_type_text", args, Origin.Model(1)))
+    }
+
+    @Test fun mcpSessionCannotAuthorizePayment() = runTest {
+        val screen = DeniedPaymentScreen("确认支付")
+        val server = com.wangzan101.mika.core.mcp.McpServer(
+            { spec -> toolDispatcher(screen, runSpec = spec) },
+            com.wangzan101.mika.core.mcp.McpTaskHost { error("not used") },
+            approvals = ApprovalSettings { true },
+        )
+        val session = server.openToolSession("test")
+        session.call("phone_observe", "{}")
+        val denied = session.call("phone_tap", """{"ref":"@e1","snapshotId":"s1"}""")
+        assertEquals("approval_unavailable", denied["error"]?.jsonPrimitive?.content)
+        assertEquals(0, screen.taps)
+        session.close()
+    }
+
+    @Test fun unattendedPaymentAndExternalSendFailEvenWithoutAGate() = runTest {
+        for (source in listOf(
+            RunProvenance(RunOrigin.Trigger, Attendance.Unattended),
+            RunProvenance(RunOrigin.Trigger, Attendance.Unattended, externalSchedule = true),
+            RunProvenance(RunOrigin.Mcp, Attendance.Present),
+        )) {
+            val screen = DeniedPaymentScreen(if (source.externalSchedule) "发送" else "确认支付")
+            val tools = toolDispatcher(screen)
+            tools.execute(Part.ToolCall("observe", "phone_observe", "{}"))
+            val executor = ActionExecutor(tools, OperationGuards(), null, gate = {},
+                recorder = ActionRecorder(RunSink.NONE), provenance = source,
+                approvals = ApprovalSettings { true }, autonomous = true)
+            val out = executor.run(Part.ToolCall("tap", "phone_tap", """{"ref":"@e1","snapshotId":"s1"}"""), Origin.Model(1))
+            assertEquals("approval_unavailable", (out as ActionOutcome.Refused).code)
+            assertEquals(0, screen.taps)
+        }
+    }
+
     @Test fun remoteDenialPreservesTargetAndReportsTheUnexecutedCall() = runTest {
         val screen = DeniedPaymentScreen("确认支付")
         val tools = toolDispatcher(screen)

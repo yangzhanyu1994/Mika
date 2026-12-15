@@ -37,8 +37,11 @@ class ActionRecorder(
         }
     }
 
-    fun confirmation(hit: Irreversible, decision: String) =
-        event(RunEvent.Confirmation(clock(), hit.action.name, RunEvent.clip(Redactor.text(hit.matched)), null, null, decision))
+    private fun recordedMatch(tool: String?, hit: Irreversible): String =
+        if (tool == "sms_send" || tool == "phone_data_write") Redactor.MASK else RunEvent.clip(Redactor.text(hit.matched))
+
+    fun confirmation(hit: Irreversible, decision: String, tool: String? = null) =
+        event(RunEvent.Confirmation(clock(), hit.action.name, recordedMatch(tool, hit), null, null, decision))
 
     /**
      * 最近一次改了状态的动作(界面上改东西、对外、不可逆,或沙箱里的写操作;报了失败、也没说界面变了的不算)执行之前证据账本的位置;
@@ -55,7 +58,7 @@ class ActionRecorder(
 
     fun approval(origin: Origin, tool: String, hit: Irreversible, risk: Risk, decision: String) {
         if (decision == "allowed" && risk.level.outward) outwardActs++
-        event(RunEvent.Approval(clock(), origin.step, origin.policy.source, tool, hit.action.name, RunEvent.clip(Redactor.text(hit.matched)),
+        event(RunEvent.Approval(clock(), origin.step, origin.policy.source, tool, hit.action.name, recordedMatch(tool, hit),
             risk.level.name, risk.payment, decision))
     }
 
@@ -66,7 +69,11 @@ class ActionRecorder(
     ) {
         // 用户的回答可能是验证码一类,不进运行记录
         val shown = if (verb == Verb.AskUser && content.containsKey("answer")) JsonObject(content + ("answer" to JsonPrimitive(HIDDEN_ANSWER))) else content
-        val recorded = Redactor.result(verb, shown).let { if (extra.isEmpty()) it else JsonObject(it + extra) }
+        val recorded = when (verb) {
+            Verb.PhoneDataRead, Verb.PhoneDataWrite, Verb.SmsSend ->
+                Redactor.result(verb, if (extra.isEmpty()) shown else JsonObject(shown + extra))
+            else -> Redactor.result(verb, shown).let { if (extra.isEmpty()) it else JsonObject(it + extra) }
+        }
         event(RunEvent.ToolResult(clock(), step, tool, RunEvent.clipResult(Redactor.text(recorded.toString())), changed, shotId, durationMs,
             waitMs = waitMs, source = source, callId = callId, timing = timing?.takeIf { it.any }))
     }

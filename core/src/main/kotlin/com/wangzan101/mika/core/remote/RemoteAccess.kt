@@ -31,8 +31,10 @@ class RemoteAccess(
     private val failures = HashMap<String, Failures>()
 
     fun check(req: HttpRequest): Verdict {
-        // 浏览器的请求总带 Origin;电脑上的 MCP 客户端不带。网页不该能碰到这个端口(防 DNS 重绑定)
-        if (req.header("origin") != null) return Verdict.Reject(403, "Browser requests are not allowed")
+        // Some browser requests omit Origin. Reject fetch metadata before touching the failed-auth quota.
+        if (listOf("origin", "sec-fetch-site", "sec-fetch-mode").any { req.header(it) != null }) {
+            return Verdict.Reject(403, "Browser requests are not allowed")
+        }
         val who = req.source
         val now = clock()
         synchronized(failures) {

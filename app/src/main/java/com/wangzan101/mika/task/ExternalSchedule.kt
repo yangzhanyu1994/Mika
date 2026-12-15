@@ -4,98 +4,121 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.util.Log
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.trigger.TriggerDefinition
 import com.wangzan101.mika.core.trigger.TriggerSource
 import com.wangzan101.mika.settings.FeatureFlags
+import com.wangzan101.mika.settings.KeyCipher
+import com.wangzan101.mika.settings.KeystoreKeyCipher
+import com.wangzan101.mika.task.ExternalSchedule.Outcome
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.Instant
+import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/**
- * 外部脚本经广播(com.wangzan101.mika.SCHEDULE)建定时任务的入口。
- * 广播是 fire-and-forget,没有返回值:拒绝原因写进 logcat,绝不静默排队。
- */
-object ExternalSchedule {
-    const val ACTION = "com.wangzan101.mika.SCHEDULE"
+/** Only the settings UI can provision or rotate a key; broadcasts never create one. */
+internal class ScheduleAdmission(
+    private val prefs: SharedPreferences,
+    private val cipher: KeyCipher,
+    private val elapsed: () -> Long,
+    private val wall: () -> Long,
+) {
+    private fun read(): String? {
+        val encrypted = prefs.getString(TOKEN, null) ?: return null
+        val raw = cipher.decrypt(Base64.getDecoder().decode(encrypted))
+        check(raw.size == 32)
+        return encode(raw)
+    }
 
-    /** 每分钟最多接几条;超过直接拒绝,不排队。 */
-    private const val LIMIT_PER_MINUTE = 5
-    private const val WINDOW_MS = 60_000L
-    private const val PREFS = "external_schedule"
-    private const val KEY_RECENT = "recent_accepted_ms"
-    private const val MAX_PROMPT = 4000
+    private fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-    enum class Outcome { Disabled, RateLimited, MissingPrompt, PromptTooLong, InvalidTime, TimeNotFuture, Scheduled }
+    fun tokenForSettings(reset: Boolean): String {
+        // Never silently replace an unreadable credential. Require explicit rotation.
+        if (!reset) read()?.let { return it }
+        val raw = ByteArray(32).also(SecureRandom()::nextBytes)
+        val encrypted = Base64.getEncoder().encodeToString(cipher.encrypt(raw))
+        check(prefs.edit().putString(TOKEN, encrypted).commit())
+        return encode(raw)
+    }
 
-    @Synchronized
-    fun accept(context: Context, prompt: String?, at: String?): Outcome {
-        val app = context.applicationContext
-        if (!FeatureFlags.get(app).externalSchedule()) {
-            Log.w("MikaExternal", "external schedule rejected: disabled")
-            return Outcome.Disabled
-        }
+    fun accept(token: String?, prompt: String?, at: String?, enqueue: (String, Long) -> Unit): Outcome {
+        if (token == null || token.length != 43) return Outcome.Unauthorized
+        val expected = runCatching { read() }.getOrNull() ?: return Outcome.Unauthorized
+        if (!MessageDigest.isEqual(expected.toByteArray(), token.toByteArray())) return Outcome.Unauthorized
         val goal = prompt?.trim().orEmpty()
-        if (goal.isEmpty()) {
-            Log.w("MikaExternal", "external schedule rejected: missing prompt")
-            return Outcome.MissingPrompt
+        if (goal.isEmpty()) return Outcome.MissingPrompt
+        if (goal.length > 4000) return Outcome.PromptTooLong
+        val atMs = if (at == null) wall() else {
+            val parsed = runCatching { Instant.parse(at.trim()).toEpochMilli() }.getOrNull()
+                ?: return Outcome.InvalidTime
+            if (parsed <= wall()) return Outcome.TimeNotFuture
+            parsed
         }
-        if (goal.length > MAX_PROMPT) {
-            Log.w("MikaExternal", "external schedule rejected: prompt too long")
-            return Outcome.PromptTooLong
-        }
-        val atMs = when {
-            at == null -> System.currentTimeMillis()
-            else -> {
-                val parsed = runCatching { Instant.parse(at.trim()).toEpochMilli() }.getOrNull()
-                if (parsed == null) {
-                    Log.w("MikaExternal", "external schedule rejected: invalid time")
-                    return Outcome.InvalidTime
-                }
-                if (parsed <= System.currentTimeMillis()) {
-                    Log.w("MikaExternal", "external schedule rejected: time not future")
-                    return Outcome.TimeNotFuture
-                }
-                parsed
-            }
-        }
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!allowNow(prefs)) {
-            Log.w("MikaExternal", "external schedule rejected: rate limited")
-            return Outcome.RateLimited
-        }
-        val threadId = ConversationStore.shared(app).newConversation()
-        val plan = TriggerDefinition(UUID.randomUUID().toString(), threadId, goal, atMs, source = TriggerSource.External)
-        TriggerRuntime.schedule(app, plan)
-        Log.i("MikaExternal", "external schedule accepted: id=${plan.id} at=$atMs")
+        val now = elapsed()
+        // Elapsed timestamps from a previous boot may be ahead. Never use old wall-time samples.
+        val recent = prefs.getString(RECENT, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+            .filter { it in 0L..now && now - it < 60_000L }
+        if (recent.size >= 5) return Outcome.RateLimited
+        check(prefs.edit().putString(RECENT, (recent + now).joinToString(",")).commit())
+        enqueue(goal, atMs)
         return Outcome.Scheduled
     }
 
-    /** 记下最近一分钟内真正接下的任务;窗口内满 [LIMIT_PER_MINUTE] 条即拒绝。 */
-    private fun allowNow(prefs: SharedPreferences): Boolean {
-        val now = System.currentTimeMillis()
-        val recent = prefs.getString(KEY_RECENT, "").orEmpty()
-            .split(',').mapNotNull { it.toLongOrNull() }
-            .filter { now - it < WINDOW_MS }
-        if (recent.size >= LIMIT_PER_MINUTE) return false
-        prefs.edit().putString(KEY_RECENT, (recent + now).joinToString(",")).apply()
-        return true
+    private companion object {
+        const val TOKEN = "token_aes_gcm"
+        const val RECENT = "recent_elapsed_ms"
     }
 }
 
-/** 接外部脚本的广播:prompt 必填,at 可选(ISO 8601 带时区,缺省立即执行)。 */
+object ExternalSchedule {
+    const val ACTION = "com.wangzan101.mika.SCHEDULE"
+    // Trigger IDs survive legacy backups even when the source sidecar is unavailable.
+    internal const val EXTERNAL_ID_PREFIX = "external-"
+
+    enum class Outcome { Disabled, Unauthorized, RateLimited, MissingPrompt, PromptTooLong, InvalidTime, TimeNotFuture, Scheduled }
+
+    private fun admission(app: Context) = ScheduleAdmission(
+        app.getSharedPreferences("external_schedule", Context.MODE_PRIVATE),
+        KeystoreKeyCipher("mika-external-schedule-v1"), SystemClock::elapsedRealtime, System::currentTimeMillis,
+    )
+
+    @Synchronized
+    internal fun tokenForSettings(context: Context, reset: Boolean): String {
+        val app = context.applicationContext
+        check(FeatureFlags.get(app).externalSchedule())
+        return admission(app).tokenForSettings(reset)
+    }
+
+    @Synchronized
+    fun accept(context: Context, prompt: String?, at: String?, token: String? = null): Outcome {
+        val app = context.applicationContext
+        if (!FeatureFlags.get(app).externalSchedule()) return Outcome.Disabled
+        return admission(app).accept(token, prompt, at) { goal, atMs ->
+            val threadId = ConversationStore.shared(app).newConversation()
+            val plan = TriggerDefinition(EXTERNAL_ID_PREFIX + UUID.randomUUID(), threadId, goal, atMs, source = TriggerSource.External)
+            TriggerRuntime.schedule(app, plan)
+        }
+    }
+}
+
 class ExternalScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ExternalSchedule.ACTION) return
+        if (intent.action != ExternalSchedule.ACTION || !FeatureFlags.get(context.applicationContext).externalSchedule()) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ExternalSchedule.accept(context, intent.getStringExtra("prompt"), intent.getStringExtra("at"))
-            } catch (e: Exception) {
-                Log.e("MikaExternal", "external schedule failed", e)
+                val result = ExternalSchedule.accept(context, intent.getStringExtra("prompt"), intent.getStringExtra("at"),
+                    intent.getStringExtra("token"))
+                if (result != Outcome.Scheduled) Log.w("MikaExternal", "external schedule rejected: $result")
+            } catch (_: Exception) {
+                // Exceptions from an untrusted parcel can contain caller-supplied data.
+                Log.e("MikaExternal", "external schedule failed")
             } finally {
                 pending.finish()
             }

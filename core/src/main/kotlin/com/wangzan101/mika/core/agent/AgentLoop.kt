@@ -637,6 +637,7 @@ class AgentLoop(
             return valid
         }
         private var progressOnlyTurns = 0
+        private val shortcutBudget = NoOpShortcutBudget()
         // A model must not bypass the correction budget by alternating create and manage tools.
         private var invalidIncomingTaskCalls = 0
         private var openedPackage: String? = null
@@ -802,6 +803,10 @@ class AgentLoop(
                 }
             }
         }
+
+        private fun noProgressShortcut(): TaskState.Failed? =
+            if (shortcutBudget.record()) TaskState.Failed("重复请求没有推进任务，已停止本次运行。", FailKind.Guard)
+            else null
 
         private suspend fun runStep(step: Int): TaskState? {
             tools.manualControl?.awaitAutomatic()
@@ -1024,7 +1029,7 @@ class AgentLoop(
                 }
                 history += Message(Role.Tool, listOf(Part.ToolResult(first.id, content.toString(), isError = false)) + skipped, Author.Mika)
                 recordReply(Redactor.args(tools.verb(first.name), first.argsJson, secretField = false))
-                return null
+                return noProgressShortcut()
             }
 
             // 用户刚同意的那一步要单独做:批里的步不带同意,混进去会被关卡拦下,同意也可能被别的步用掉或作废
@@ -1036,8 +1041,9 @@ class AgentLoop(
                 recordReply(if (first.name == DO_STEPS_TOOL) BatchRunner.redactArgs(first.argsJson) else Redactor.args(tools.verb(first.name), first.argsJson, secretField = true))
                 recorder.result(step, first.name, tools.verb(first.name), content, JsonObject(emptyMap()), null, null, 0, "model", first.id)
                 track.after(tools.verb(first.name), ok = false, guard = false, changed = null, recovery = false, app = null)
-                return null
+                return noProgressShortcut()
             }
+            shortcutBudget.reset()
             val proposed = explicitBatch(calls)
             if (proposed != null) {
                 val siblings = calls.batchSiblings(first)

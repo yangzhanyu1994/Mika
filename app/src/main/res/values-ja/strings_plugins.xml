@@ -4,7 +4,9 @@
     <string name="plugins_install">プラグインをインストール</string>
     <string name="plugins_installing">インストール中…</string>
     <string name="plugins_empty">プラグインはまだありません</string>
-    <string name="plugins_empty_sub">プラグインの zip をインストールすると、Mika が読めるスキルを追加できます。プラグインはアプリの設定を変更したり、他のデータを読んだりできません。</string>
+    <string name="plugins_empty_sub">信頼できるプラグインのみをインストールしてください。スクリプトは表示されたリスクに関係なく Mika の権限で実行されます。</string>
+    <string name="plugins_confirm_enable">インストールして有効化</string>
+    <string name="plugins_confirm_replace">状態を維持して置き換え</string>
     <string name="plugins_enabled">有効</string>
     <string name="plugins_disabled">無効</string>
     <string name="plugins_skills">スキル</string>

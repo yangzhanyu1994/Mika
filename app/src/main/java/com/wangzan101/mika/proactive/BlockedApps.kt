@@ -19,6 +19,10 @@ data class AppGate(val known: Boolean, val blocked: Set<String>) {
 
 /** 「应用访问」里禁用的 App 在主动能力里的样子:不归纳;禁用之后,已经收下的一并去掉。都在 ProactiveRuntime 那条串行协程上调。 */
 internal object BlockedApps {
+    /** Common gate before OTP, reply capture and speech. Their individual opt-ins still apply. */
+    fun postedPackage(pkg: String?, gate: AppGate): String? =
+        pkg?.takeIf { gate.known && it.isNotBlank() && !NoticeFilter.isSelf(it) && it !in gate.blocked }
+
     /** 这个 App 的通知现在能不能读(包名这一关,在读内容之前):「应用访问」读不出来时一个都不读。 */
     fun readable(pkg: String, allowed: Set<String>, gate: AppGate): Boolean =
         gate.known && NoticeFilter.decidePackage(pkg, allowed, gate.blocked) == NoticeDecision.Keep

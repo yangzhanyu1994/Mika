@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">کنترل مستقیم نمای کوچک</string>
     <string name="settings_pip_operate_sub">برای کنترل صفحه، در پنجرهٔ کوچک بزنید و بکشید</string>
     <string name="settings_external_schedule">به اسکریپت‌ها اجازهٔ ایجاد کارهای زمان‌بندی‌شده بده</string>
-    <string name="settings_external_schedule_sub">درخواست کار از برنامه‌های دیگر را از طریق broadcast بپذیر؛ حداکثر چند مورد در دقیقه، با برچسب ساختهٔ اسکریپت</string>
+    <string name="settings_external_schedule_sub">پیام پخش را با ‎--es token &lt;token&gt;‎ مستقیم به Mika بفرستید. حداکثر ۵ درخواست در دقیقه.</string>
+    <string name="settings_schedule_token_hint">فقط به اسکریپت‌های مورد اعتماد بدهید. با تعویض، توکن قبلی فوراً باطل می‌شود.</string>
+    <string name="settings_schedule_token_error">توکن در دسترس نیست. دوباره تلاش کنید یا توکن جدید بسازید.</string>
     <string name="self_notify_channel">اقدام‌های میکا</string>
     <string name="self_notify_channel_desc">آنچه میکا باز می‌کند یا از شما می‌خواهد ببینید</string>
     <string name="self_notify_open">مشاهده</string>

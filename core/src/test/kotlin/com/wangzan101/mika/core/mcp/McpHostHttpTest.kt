@@ -60,6 +60,7 @@ class McpHostHttpTest {
         assertEquals(401, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", token = null).first)
         assertEquals(401, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", token = "nope").first)
         assertEquals(403, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", extra = mapOf("Origin" to "http://evil.example")).first)
+        assertEquals(403, post("""{"jsonrpc":"2.0","id":2,"method":"ping"}""", extra = mapOf("Sec-Fetch-Mode" to "cors")).first)
         assertEquals(0, host.activity.value.recentClients)
     }
 
@@ -80,7 +81,7 @@ class McpHostHttpTest {
             assertTrue(reply, reply.startsWith("HTTP/1.1 400"))
         }
         Socket("127.0.0.1", host.boundPort).use { s ->
-            s.getOutputStream().write("POST /mcp HTTP/1.1\r\nContent-Length: 999999999\r\n\r\n".toByteArray())
+            s.getOutputStream().write("POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 999999999\r\n\r\n".toByteArray())
             assertTrue(s.getInputStream().bufferedReader().readLine().startsWith("HTTP/1.1 413"))
         }
     }
@@ -89,7 +90,7 @@ class McpHostHttpTest {
         Socket("127.0.0.1", host.boundPort).use { s ->
             val out = s.getOutputStream()
             val reader = s.getInputStream().bufferedReader()
-            out.write(("POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer $TOKEN\r\nContent-Type: application/json\r\n" +
+            out.write(("POST /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer $TOKEN\r\nContent-Type: application/json\r\n" +
                 "Transfer-Encoding: chunked\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n").toByteArray())
             assertTrue(reader.readLine().startsWith("HTTP/1.1 100"))
             reader.readLine()

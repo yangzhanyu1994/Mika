@@ -10,4 +10,9 @@ data class RunProvenance(
     val origin: RunOrigin = RunOrigin.Ui,
     val attendance: Attendance = Attendance.Present,
     val allowMemoryCapture: Boolean = true,
-)
+    /** Set by the host from the persisted trigger, never from user/model arguments. */
+    val externalSchedule: Boolean = false,
+) {
+    val externalRequest: Boolean get() = origin == RunOrigin.Mcp || externalSchedule
+    val requiresApprovalChecks: Boolean get() = externalRequest || attendance == Attendance.Unattended
+}

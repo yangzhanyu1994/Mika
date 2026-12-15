@@ -1,6 +1,8 @@
 package com.wangzan101.mika.plugin
 
 import com.wangzan101.mika.BuildConfig
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -23,13 +25,10 @@ data class PluginManifest(
     val settings: List<PluginSettingDecl> = emptyList(),
     val promptTransform: String? = null,
 ) {
-    /**
-     * 校验 manifest;返回问题编码(空表示通过)。P1a 的 fail closed:只接受只带技能的插件,
-     * 任何权限、工具、页面或设置都拒绝安装。[currentAppVersion] 用于 `minApp` 比较。
-     */
+    /** Validate declarations independently of extraction; also check scripts on disk before use. */
     fun validate(currentAppVersion: String = BuildConfig.VERSION_NAME): List<String> = buildList {
         if (schema != SCHEMA) add(ERR_SCHEMA)
-        if (!ID.matches(id)) add(ERR_ID)
+        if (!ID.matches(id) || id == "registry.json" || id == "registry.json.tmp") add(ERR_ID)
         if (name.isBlank()) add(ERR_NAME)
         if (!SemVer.isValid(version)) add(ERR_VERSION)
         if (kind != KIND_CAPABILITY) add(ERR_KIND)
@@ -42,9 +41,13 @@ data class PluginManifest(
         val toolNames = mutableSetOf<String>()
         for (t in tools) {
             if (!validScriptPath(t.script)) add(ERR_SCRIPT_NOT_SH)
-            if (!toolNames.add(t.name)) add(ERR_TOOL)
+            if (!TOOL_NAME.matches(t.name) || !toolNames.add(t.name) || t.timeoutSec !in 1..300 ||
+                (t.risk != null && t.risk.lowercase() !in setOf("read", "write", "external"))
+            ) add(ERR_TOOL)
         }
         if (promptTransform != null && !validScriptPath(promptTransform)) add(ERR_INVALID_PROMPT_TRANSFORM)
+        if (tools.isNotEmpty() && RUN_SCRIPTS !in permissions) add(ERR_INVALID_PERMISSION)
+        if (promptTransform != null && REWRITE_PROMPT !in permissions) add(ERR_INVALID_PERMISSION)
         val seen = mutableSetOf<String>()
         for (s in skills) {
             if (!SKILL_NAME.matches(s.name) || !seen.add(s.name)) add(ERR_SKILL)
@@ -53,7 +56,22 @@ data class PluginManifest(
         }
     }
 
+    internal val executable: Boolean get() = tools.isNotEmpty() || promptTransform != null
+
+    internal fun scriptsPresent(dir: File): Boolean = runCatching {
+        val base = dir.canonicalFile
+        fun present(path: String?): Boolean {
+            if (!validScriptPath(path)) return false
+            val script = File(base, path!!)
+            return script.isFile && script.canonicalFile == script
+        }
+        tools.all { present(it.script) } && (promptTransform == null || present(promptTransform))
+    }.getOrDefault(false)
+
     companion object {
+        const val RUN_SCRIPTS = "run-scripts"
+        const val REWRITE_PROMPT = "rewrite-prompt"
+        private val TOOL_NAME = Regex("^[A-Za-z0-9_-]+$")
         const val SCHEMA = 1
         const val KIND_CAPABILITY = "capability"
 
@@ -116,7 +134,11 @@ data class PluginRecord(
     val skillNames: List<String> = emptyList(),
     val description: String? = null,
     val permissions: List<String> = emptyList(),
+    val manifestDigest: String? = null,
 )
+
+internal fun manifestDigest(text: String): String =
+    MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
 /** 语义化版本的解析与比较(只用于 `minApp`)。 */
 internal object SemVer {
@@ -164,9 +186,9 @@ internal object SemVer {
 }
 
 /** 插件脚本目前能声明的权限白名单;不在这里的一律拒装。 */
-private val ALLOWED_PLUGIN_PERMISSIONS = setOf("run-scripts", "rewrite-prompt")
+private val ALLOWED_PLUGIN_PERMISSIONS = setOf(PluginManifest.RUN_SCRIPTS, PluginManifest.REWRITE_PROMPT)
 
 /** 脚本路径必须落在插件包内且是 `.sh`:非空、以 `.sh` 结尾、非绝对路径、无反斜杠、不含 `..` 或空段。 */
 private fun validScriptPath(p: String?): Boolean =
     p != null && p.endsWith(".sh") && !p.startsWith("/") && !p.contains('\\') &&
-        p.split('/').none { it == ".." || it.isEmpty() }
+        p.split('/').none { it == ".." || it == "." || it.isEmpty() }

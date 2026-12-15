@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">直接操作小画面</string>
     <string name="settings_pip_operate_sub">在小窗里点、滑，直接控制屏幕</string>
     <string name="settings_external_schedule">允许脚本创建定时任务</string>
-    <string name="settings_external_schedule_sub">接受其他 App 经广播提交的任务；每分钟至多几条，来源记为脚本</string>
+    <string name="settings_external_schedule_sub">外部脚本需向 Mika 发送定向广播，并附带 --es token &lt;令牌&gt;。每分钟最多 5 条。</string>
+    <string name="settings_schedule_token_hint">只提供给可信脚本。重置后旧令牌立即失效。</string>
+    <string name="settings_schedule_token_error">令牌暂不可用，请重试或生成新令牌。</string>
     <string name="self_notify_channel">Mika 的操作</string>
     <string name="self_notify_channel_desc">Mika 打开或让你看的内容</string>
     <string name="self_notify_open">查看</string>
