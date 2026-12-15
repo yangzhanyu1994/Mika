@@ -15,7 +15,7 @@ keytool -genkeypair -alias "$MIKA_FORK_KEY_ALIAS" -keyalg RSA -keysize 2048 -val
     -storepass "$MIKA_FORK_STORE_PASSWORD" -keypass "$MIKA_FORK_KEY_PASSWORD"
 
 ./gradlew :app:assembleForkRelease :app:assembleForkReleaseAndroidTest -PmikaReleaseSmoke \
-    -PmikaVersionName=0.0.0 -PmikaVersionCode=1 -PmikaBeta=false --no-daemon --stacktrace
+    -PmikaBackendThreads=2 -PmikaVersionName=0.0.0 -PmikaVersionCode=1 -PmikaBeta=false --no-daemon --stacktrace
 
 # A successful debug package alone cannot catch missing R8 keep rules.
 test -s app/build/outputs/mapping/forkRelease/mapping.txt
