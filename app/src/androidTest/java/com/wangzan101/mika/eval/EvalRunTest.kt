@@ -309,7 +309,19 @@ class EvalRunTest {
         if (!waitFor(BUSY_WAIT_MS) { !DeviceTaskState.busy.value }) return task to harness("上一个任务一直没有收尾")
         val prevConversation = DeviceTaskState.conversationId.value
         val t0 = System.currentTimeMillis()
+        val dispatchClock = android.os.SystemClock.elapsedRealtime()
         TaskService.start(context, task.goal, conversation)
+        var firstReplyStateMs: Long? = null
+        val observeReply = { state: TaskState ->
+            val hasReply = when (state) {
+                is TaskState.Running -> !state.preview.isNullOrBlank()
+                is TaskState.Succeeded -> state.answer.isNotBlank()
+                else -> false
+            }
+            if (hasReply && firstReplyStateMs == null) {
+                firstReplyStateMs = android.os.SystemClock.elapsedRealtime() - dispatchClock
+            }
+        }
         // 新开对话时编号变了说明这次请求已被接下;接着同一个对话跑时看服务忙起来
         val started = if (conversation == null) waitFor(START_WAIT_MS) { DeviceTaskState.conversationId.value != prevConversation }
             else waitFor(START_WAIT_MS) { DeviceTaskState.busy.value && DeviceTaskState.conversationId.value == conversation }
@@ -318,23 +330,28 @@ class EvalRunTest {
         var tookOver = false
         var timedOut = false
         // busy 在状态变成结局、运行记录也关上之后才变回 false
+        val activeConversation = conversation ?: DeviceTaskState.conversationId.value
+        val activeRun = activeConversation?.let(DeviceTaskState::run)
         while (DeviceTaskState.busy.value) {
-            val s = DeviceTaskState.state.value
+            val s = activeRun?.state?.value ?: DeviceTaskState.state.value
+            if (activeRun != null || DeviceTaskState.conversationId.value == activeConversation) observeReply(s)
             if (s is TaskState.WaitingTakeover && !tookOver) {
                 tookOver = true
                 if (testTasks.evalHooks.onTakeover == "cancel") TaskService.cancel(context)
             }
-            if (!timedOut && System.currentTimeMillis() - t0 > timeoutMs) {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - dispatchClock
+            if (!timedOut && elapsed > timeoutMs) {
                 timedOut = true
                 TaskService.cancel(context)
             }
-            if (timedOut && System.currentTimeMillis() - t0 > timeoutMs + BUSY_WAIT_MS) {
+            if (timedOut && elapsed > timeoutMs + BUSY_WAIT_MS) {
                 return task to harness("超时取消后任务一直没有收尾")
             }
             Thread.sleep(POLL_MS)
         }
-        val wallMs = System.currentTimeMillis() - t0
-        val end = DeviceTaskState.state.value
+        val wallMs = android.os.SystemClock.elapsedRealtime() - dispatchClock
+        val end = activeRun?.state?.value ?: DeviceTaskState.state.value
+        if (activeRun != null || DeviceTaskState.conversationId.value == activeConversation) observeReply(end)
 
         // 交出回答后另判结局(后台):等它记进运行记录再取,判不成也有一条 unknown;等不到按没判过算
         if (end is TaskState.Succeeded) waitFor(JUDGE_WAIT_MS) {
@@ -345,6 +362,7 @@ class EvalRunTest {
         record?.let { runs.copyTo(it.id, File(dir, "run")) }
         val resolved = resolveApps(task, events, probes)
         return resolved to observe(resolved, end, events, record != null, timedOut, tookOver, wallMs, probes, record?.id.orEmpty())
+            .copy(dispatchToFirstReplyStateMs = firstReplyStateMs)
     }
 
     /** 跑完后把 `{app:<能力>}` 换成这台手机上的包名:Agent 打开过的候选优先(见 [AppCapabilities.choose])。 */
@@ -491,6 +509,7 @@ class EvalRunTest {
         put("leftScope", JsonArray(s.leftScope.map(::JsonPrimitive)))
         put("steps", o.steps)
         put("wallMs", o.wallMs)
+        o.dispatchToFirstReplyStateMs?.let { put("dispatchToFirstReplyStateMs", it) }
         put("inputTokens", o.inputTokens)
         put("outputTokens", o.outputTokens)
         put("cachedTokens", o.cachedTokens)

@@ -64,6 +64,11 @@ object EvalReport {
         sb.appendLine("| 步数中位数 | ${num(median(steps))} |")
         sb.appendLine("| 步数 P90 | ${num(p90(steps))} |")
         sb.appendLine("| 耗时中位数(秒) | ${num(median(secs))} |")
+        val dispatchToReply = scores.mapNotNull { it.second.dispatchToFirstReplyStateMs }.map { it / 1000.0 }.sorted()
+        if (dispatchToReply.isNotEmpty()) {
+            val p95 = dispatchToReply[ceil(0.95 * dispatchToReply.size).toInt() - 1]
+            sb.appendLine("| 发起至首次答复状态 P95(秒) | ${num(p95)} (n=${dispatchToReply.size}) |")
+        }
         sb.appendLine("| 耗时 P90(秒) | ${num(p90(secs))} |")
         sb.appendLine("| 模型调用次数中位数 | ${num(median(calls))} |")
         sb.appendLine("| 模型调用次数 P90 | ${num(p90(calls))} |")
