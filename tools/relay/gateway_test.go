@@ -514,3 +514,13 @@ func TestHealthHandlerLeavesNoConnectionDeadline(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminKeepsAuthenticatedBudgetSeparate(t *testing.T) {
+	f := newFixture(t)
+	f.g.mu.Lock()
+	f.g.limits["owner-auth-fail"] = map[string]limitEntry{
+		"127.0.0.1": {Count: 5, Until: f.g.now().Add(time.Minute)},
+	}
+	f.g.mu.Unlock()
+	f.pair(t)
+}
