@@ -22,6 +22,20 @@ class TaskRegistryTest {
     private var limit = ParallelLimit(2, null)
     private val registry = TaskRegistry({ limit }, { it.conversationId }, { it.key }) { c, g -> Run(c, g) }
 
+    @Test fun scheduledWindowIsDurableAtFirstRegistrationAndCancelledRunIsNeverRestarted() {
+        limit = ParallelLimit(1, null)
+        val first = (registry.tryStart("a", "started", triggerWindowKey = "p:1") as StartResult.Started).run
+        assertEquals("p:1", registry.store.get(RunId(first.key))?.triggerWindowKey)
+        val next = (registry.tryStart("b", "queued", triggerWindowKey = "other:2", triggerCondition = "check") as StartResult.Queued).run
+        val record = registry.store.get(RunId(next.key))!!
+        assertEquals("other:2", record.triggerWindowKey)
+        assertEquals("check", record.userText)
+        assertTrue(registry.cancelIfQueued(next))
+        assertEquals(RunPhase.Ended, registry.store.get(record.id)?.phase)
+        assertNull(neverStartedScheduledRun(registry.store.all(), "other:2"))
+        assertTrue(registry.onEnded(first).isEmpty())
+    }
+
     @Test fun secondConversationStartsWhenLimitTwo() {
         val a = registry.tryStart("a", "设置版本号")
         val b = registry.tryStart("b", "新建闹钟")

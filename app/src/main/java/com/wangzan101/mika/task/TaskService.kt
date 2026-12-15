@@ -537,7 +537,8 @@ class TaskService : Service() {
         // 定时和电脑交来的任务不丢:这个对话还有任务时排在它后面
         val queueHere = provenance.origin == RunOrigin.Trigger || provenance.origin == RunOrigin.Mcp || provenance.origin == RunOrigin.Channel
         when (val r = center.tryStart(conversationId, newGoal, queueInConversation = queueHere,
-            channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp, epoch = epoch)) {
+            channelPeer = channelPeer, channelMessageId = channelMessageId, followUp = followUp, epoch = epoch,
+            triggerWindowKey = triggerKey, triggerCondition = triggerCondition)) {
             StartResult.DuplicateChannelMessage -> acknowledgeChannel(channelPeer, channelMessageId)
             StartResult.DuplicateFollowUp -> keepForeground()
             StartResult.AlreadyRunningInConversation -> keepForeground()
@@ -552,9 +553,6 @@ class TaskService : Service() {
                 r.run.miniappScope = miniappScope
                 r.run.miniappFeed = miniappFeed
                 r.run.feedTitle = feedTitle(miniappScope, newGoal)
-                if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(r.run.key))?.let {
-                    center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
-                }
                 r.run.mcpExternalId = mcpExternalId
                 r.run.workflowAttemptId = workflowAttemptId
                 r.run.channelPeer = channelPeer
@@ -585,9 +583,6 @@ class TaskService : Service() {
                 run.miniappScope = miniappScope
                 run.miniappFeed = miniappFeed
                 run.feedTitle = feedTitle(miniappScope, newGoal)
-                if (triggerKey != null) center.store.get(com.wangzan101.mika.core.run.RunId(run.key))?.let {
-                    center.store.save(it.copy(triggerWindowKey = triggerKey, userText = triggerCondition))
-                }
                 run.mcpExternalId = mcpExternalId
                 run.workflowAttemptId = workflowAttemptId
                 run.channelPeer = channelPeer
@@ -862,6 +857,10 @@ class TaskService : Service() {
 
     /** 排队中的任务被取消(已移出队伍):没开跑,直接记为已取消;排在它后面的下一件接着取。 */
     private fun cancelQueued(run: TaskRun) {
+        run.triggerWindowKey?.let { key ->
+            runCatching { TriggerRuntime.cancelQueued(applicationContext, key) }
+                .onFailure { Log.w(TAG, "could not close cancelled trigger window", it) }
+        }
         run.handoffUnconsumed(cancelled = true)
         run.mcpExternalId?.let { (application as com.wangzan101.mika.MikaApp).remoteTasks.ended(it, TaskState.Cancelled, run.steers.value, run.runId.value, run.sharedFiles.value) }
         run.workflowAttemptId?.let { attempt ->

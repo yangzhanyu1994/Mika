@@ -53,7 +53,8 @@ class TaskCenter<R : Any>(
      */
     fun tryStart(conversationId: String, goal: String, queueInConversation: Boolean = false,
         channelPeer: ChannelPeer? = null, channelMessageId: String? = null,
-        followUp: QueuedFollowUp? = null, epoch: Long = 0): StartResult<R> {
+        followUp: QueuedFollowUp? = null, epoch: Long = 0,
+        triggerWindowKey: String? = null, triggerCondition: String? = null): StartResult<R> {
         if (channelMessageId != null && store.all().any {
             it.channelMessageId == channelMessageId && it.channelPeer == channelPeer
         }) return StartResult.DuplicateChannelMessage
@@ -69,7 +70,8 @@ class TaskCenter<R : Any>(
         }
         val run = create(conversationId, goal)
         val record = StoredRun(RunId(keyOf(run)), conversationId, goal, RunPhase.Preparing,
-            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id, epoch = epoch)
+            channelPeer = channelPeer, channelMessageId = channelMessageId, followUpId = followUp?.id, epoch = epoch,
+            triggerWindowKey = triggerWindowKey, userText = triggerCondition.takeIf { triggerWindowKey != null })
         return if (!sameConversation && running.size < limit().max) {
             store.save(record)
             running += run
