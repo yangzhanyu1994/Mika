@@ -182,7 +182,10 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // 沙箱路径契约(core 的 testFixtures):AndroidSandbox 在 JVM 与真机上都跑同一套
     testImplementation(testFixtures(project(":core")))
-    androidTestImplementation(testFixtures(project(":core")))
+    androidTestImplementation(testFixtures(project(":core"))) {
+        // Android runs the shared sandbox contract, not the JVM-only JDBC fixture.
+        exclude(group = "org.xerial", module = "sqlite-jdbc")
+    }
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

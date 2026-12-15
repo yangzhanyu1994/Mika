@@ -9,3 +9,12 @@
     @org.junit.Rule <methods>;
     @org.junit.Rule <fields>;
 }
+
+# AndroidX Test carries these static-analysis annotations without a runtime dependency.
+-dontwarn com.google.errorprone.annotations.CanIgnoreReturnValue
+-dontwarn com.google.errorprone.annotations.MustBeClosed
+
+# The shared fixture jar also contains a JVM-only class. Its driver is excluded on Android.
+# Require R8 to discard the fixture, so no instrumentation case can accidentally use it.
+-dontwarn org.sqlite.SQLiteConfig
+-checkdiscard class com.wangzan101.mika.core.miniapp.JdbcSqlDb
