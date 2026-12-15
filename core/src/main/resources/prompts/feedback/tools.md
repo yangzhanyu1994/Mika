@@ -45,12 +45,6 @@ You have done the same action on the same target {{count}} times.
 ## guard.no_progress
 The last {{count}} actions changed nothing in the interface.
 
-## guard.same_state
-You have come back to the same state of the interface {{count}} times without reaching anything new. If you are deliberately going through items one by one, put the remaining items in one do_each call instead of doing them one at a time.
-
-## guard.state_cycle
-You are going round the same {{states}} states of the interface ({{count}} rounds).
-
 ## guard.no_new_state
 {{count}} actions in a row have not reached any state of the interface you had not already seen.
 
