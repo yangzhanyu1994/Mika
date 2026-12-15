@@ -1592,9 +1592,15 @@ class ProviderStore(
 
     private fun keysJson() = buildJsonObject { keys.forEach { (id, v) -> put(id, v) } }.toString()
 
-    private fun writeAtomically(f: File, text: String) {
+    private fun writeAtomically(f: File, text: String): Unit = synchronized(writeLock) {
         check(!storageBlocked || (f != configFile && f != keyFile)) { "provider storage unavailable" }
-        val tmp = File.createTempFile(f.name, ".tmp", f.parentFile)
+        // Keep the established sibling staging path. Never truncate a pre-existing file
+        // through a link or remove a directory that prevented opening the stage.
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        if (java.nio.file.Files.isRegularFile(tmp.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            java.nio.file.Files.delete(tmp.toPath())
+        }
+        java.nio.file.Files.createFile(tmp.toPath())
         try {
             java.io.FileOutputStream(tmp).use { out ->
                 out.write(text.toByteArray(Charsets.UTF_8))
@@ -1602,6 +1608,7 @@ class ProviderStore(
             }
             java.nio.file.Files.move(tmp.toPath(), f.toPath(),
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            Unit
         } finally {
             tmp.delete()
         }
@@ -1616,6 +1623,7 @@ class ProviderStore(
     }
 
     companion object {
+        private val writeLock = Any()
         private const val CONFIG_FILE = "providers.json"
         private const val KEY_FILE = "provider-keys.json"
         private const val CHATGPT_HOST_FILE = "chatgpt-host.json"
