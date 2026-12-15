@@ -4,6 +4,7 @@ import com.wangzan101.mika.R
 import com.wangzan101.mika.i18n.tr
 import com.wangzan101.mika.chat.ConversationStore
 import com.wangzan101.mika.core.agent.StopSummary
+import com.wangzan101.mika.core.agent.RunOutcome
 import com.wangzan101.mika.core.model.takeWhole
 import com.wangzan101.mika.core.agent.Turn
 import com.wangzan101.mika.core.record.RunRecords
@@ -22,6 +23,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** null means no reliable verdict, not implicit success. */
+internal fun scheduledOutcome(outcome: RunOutcome?): Boolean? = when (outcome) {
+    RunOutcome.Done -> true
+    RunOutcome.Partial, RunOutcome.NotPossible -> false
+    RunOutcome.Unknown, null -> null
+}
 
 /** 恢复时要告诉定时触发的几件事;产品里转给 [TriggerRuntime]。 */
 interface TriggerOutcomes {
@@ -142,7 +150,11 @@ class RunRecovery(
     private fun finish(run: StoredRun, reply: String) {
         store.save(run.copy(phase = RunPhase.Ended, roundInProgress = false))
         run.triggerWindowKey?.let { key ->
-            if (run.runSucceeded == false) triggers.actionFailed(key, reply) else triggers.delivered(key)
+            when (run.runSucceeded) {
+                true -> triggers.delivered(key)
+                false -> triggers.actionFailed(key, reply)
+                null -> Unit // A recovered reply is not evidence that the requested work was done.
+            }
         }
     }
 

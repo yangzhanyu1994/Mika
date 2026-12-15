@@ -26,6 +26,25 @@ class TriggerEngineTest {
         assertEquals(0, failureStreakBefore(store.windows(), "p:3000"))
     }
 
+    @Test fun awaitingJudgementIsNotReplayedAndOnlyConfirmedOneShotSuccessRetires() {
+        for (terminal in listOf(TriggerWindowState.Delivered, TriggerWindowState.Unknown, TriggerWindowState.Failed)) {
+            val store = MemoryTriggerStore()
+            val dispatched = mutableListOf<String>()
+            store.upsert(TriggerDefinition("once", "t", "g", 1_000))
+            val engine = TriggerEngine(store, {}) { _, w -> dispatched += w.key }
+            engine.fire(1_000)
+            assertTrue(store.mark("once:1000", TriggerWindowState.Unknown))
+            store.retireDeliveredOneShots()
+            assertTrue(store.get("once") != null)
+            engine.fire(1_005)
+            assertTrue(store.mark("once:1000", terminal))
+            store.retireDeliveredOneShots()
+            engine.fire(1_010)
+            assertEquals(listOf("once:1000"), dispatched)
+            assertEquals(terminal == TriggerWindowState.Delivered, store.get("once") == null)
+        }
+    }
+
     @Test fun cancelQueuedActionCannotReviveOneShot() {
         val store = MemoryTriggerStore()
         val dispatched = mutableListOf<String>()

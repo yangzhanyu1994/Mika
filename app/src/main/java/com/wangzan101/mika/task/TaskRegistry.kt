@@ -40,6 +40,14 @@ class TaskCenter<R : Any>(
 ) {
     private val running = mutableListOf<R>()
     private val queued = mutableListOf<R>()
+    private var generation = 0L
+
+    /** An idle observation expires even if the next run also finishes during cleanup. */
+    @Synchronized fun idleTicket(): Long? =
+        generation.takeIf { running.isEmpty() && queued.isEmpty() }
+
+    @Synchronized fun stillIdle(ticket: Long): Boolean =
+        ticket == generation && running.isEmpty() && queued.isEmpty()
     /** 同时操作手机的名额,按任务编号([keyOf])占;任务收尾时在 [onEnded] 里放掉。 */
     val seats = PhoneSeats(seatCount)
     /** 迁移中的调用方继续从这里拿资源，实际所有权归 [resources]。 */
@@ -74,11 +82,13 @@ class TaskCenter<R : Any>(
             triggerWindowKey = triggerWindowKey, userText = triggerCondition.takeIf { triggerWindowKey != null })
         return if (!sameConversation && running.size < limit().max) {
             store.save(record)
+            generation++
             running += run
             StartResult.Started(run)
         } else {
             // 容量队列也保留持久排队项，真正 markRunning 时才移除；进程死亡不会留下无法恢复的空档。
             store.save(record.copy(phase = RunPhase.Queued))
+            generation++
             queued += run
             StartResult.Queued(run, queued.size)
         }
@@ -170,6 +180,12 @@ class TaskCenter<R : Any>(
     @Synchronized fun markResult(run: R, reply: String?, deliveryId: String? = null, successful: Boolean? = null) {
         store.get(RunId(keyOf(run)))?.let { store.save(it.copy(phase = RunPhase.Aftercare, reply = reply,
             deliveryId = deliveryId, runSucceeded = successful)) }
+    }
+
+    /** Delivery and the judged outcome are independent, and can arrive in either order. */
+    @Synchronized fun markOutcome(run: R, succeeded: Boolean?) {
+        val record = store.get(RunId(keyOf(run))) ?: return
+        if (record.runSucceeded != succeeded) store.save(record.copy(runSucceeded = succeeded))
     }
 
     @Synchronized fun markDelivered(run: R) {

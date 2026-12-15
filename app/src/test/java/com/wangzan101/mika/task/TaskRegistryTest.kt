@@ -36,6 +36,43 @@ class TaskRegistryTest {
         assertTrue(registry.onEnded(first).isEmpty())
     }
 
+    @Test fun judgedOutcomeAndDeliveryDoNotOverwriteOneAnother() {
+        for ((name, first) in listOf("a" to true, "b" to false)) {
+            val run = (registry.tryStart(name, "goal", triggerWindowKey = "$name:1") as StartResult.Started).run
+            registry.markResult(run, "delivered", "d-$name")
+            if (first) registry.markDelivered(run)
+            registry.markOutcome(run, false)
+            if (!first) registry.markDelivered(run)
+            val saved = registry.store.get(RunId(run.key))!!
+            assertEquals(RunPhase.Ended, saved.phase)
+            assertEquals(false, saved.runSucceeded)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun cleanupOfEarlierRunCannotStopSuccessorEvenIfItAlreadyFinished() = runTest {
+        val a = (registry.tryStart("a", "old") as StartResult.Started).run
+        registry.onEnded(a)
+        val ticket = registry.idleTicket()!!
+        val resumeCleanup = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var stopped = false
+        val cleanup = launch {
+            resumeCleanup.await()
+            if (registry.stillIdle(ticket)) stopped = true
+        }
+        runCurrent()
+        val b = (registry.tryStart("b", "new") as StartResult.Started).run
+        assertNull(registry.idleTicket())
+        assertFalse(registry.stillIdle(ticket))
+        resumeCleanup.complete(Unit)
+        cleanup.join()
+        assertFalse(stopped)
+        assertEquals(listOf(b), registry.running())
+        registry.onEnded(b)
+        assertFalse(registry.stillIdle(ticket))
+        assertTrue(registry.stillIdle(registry.idleTicket()!!))
+    }
+
     @Test fun secondConversationStartsWhenLimitTwo() {
         val a = registry.tryStart("a", "设置版本号")
         val b = registry.tryStart("b", "新建闹钟")
