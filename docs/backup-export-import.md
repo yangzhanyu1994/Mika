@@ -1,6 +1,6 @@
 # Backup & data (Settings > Backup & data)
 
-Export everything to a plain ZIP file, or restore from one. The ZIP is not encrypted
+Export transferable data to a plain ZIP file, or restore from one. The ZIP is not encrypted
 on purpose: it is a simple file the user hands to the new install.
 
 ## Why a backup is needed
@@ -14,21 +14,38 @@ only it holds the KeyStore keys that can decrypt the data.
 ## What it does
 
 `BackupEngine` walks the app's files directory and SharedPreferences, decrypts
-every encrypted file with its own KeyStore key, and packs the plaintext into one
+each eligible encrypted file with its own KeyStore key, and packs the plaintext into one
 ZIP with a `manifest.json` (backup format version 1). Import validates the whole
 ZIP first (manifest, version, entry list, paths), then re-encrypts every secret
 under the fresh install's KeyStore keys.
 
 Included: providers and keys, chats, personas, skills, memory, workflows, saved
 checklists, task runs, proactive data, and settings (including web search/fetch,
-voice/speech, calls, SMS login consent, and device directory settings).
+voice/speech, calls, and device directory settings).
 Not included: wireless-debugging pairing (re-pair after import), the accessibility
 service setting (turn it back on in Android Settings), the sandbox workspace, and
 file library attachments. The sandbox workspace and library attachments are
 deliberately left out because they can be very large.
 
-The ZIP contains all secrets in plaintext. The screen warns the user to keep it
+Saved lock-screen credentials and auto-unlock settings, SMS sign-in consent,
+and Discord/Slack missed DM review settings, cursors and messages are device-only.
+Export excludes them. Import ignores those entries even in legacy archives and
+keeps the current install’s local state. After reinstalling, configure them again;
+previous review history is not migrated. Older archives may include the screen
+lock credential in plaintext. Do not upload or share them.
+
+The ZIP contains transferable secrets in plaintext. The screen warns the user to keep it
 private, not share it, and delete it after importing. Nothing is uploaded anywhere.
+
+## Transaction and recovery
+
+After validation and overwrite consent, stage all destination bytes (re-encrypt
+secrets first) and rollback copies in app-private storage outside the exported
+directories. Allow enough free space for both. Publish the journal before
+replacing files. Each replacement is atomic; a failure rolls the batch back,
+and process restart retries an interrupted rollback before normal startup.
+The journal is removed only after the whole batch succeeds. This is not a
+snapshot of concurrent edits: finish active work before migrating.
 
 ## After an import
 
