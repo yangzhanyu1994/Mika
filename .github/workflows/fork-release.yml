@@ -105,7 +105,7 @@ jobs:
           umask 077
           printf '%s' "$MIKA_FORK_KEYSTORE_BASE64" | base64 --decode > "$MIKA_FORK_KEYSTORE"
           unset MIKA_FORK_KEYSTORE_BASE64
-          ./gradlew :app:assembleForkRelease :app:assembleForkReleaseAndroidTest -PmikaReleaseSmoke -PmikaVersionName="$MIKA_VERSION" -PmikaVersionCode="$MIKA_VERSION_CODE" -PmikaBeta=false --no-build-cache --stacktrace
+          ./gradlew :app:assembleForkRelease :app:assembleForkReleaseAndroidTest -PmikaReleaseSmoke -PmikaVersionName="$MIKA_VERSION" -PmikaVersionCode="$MIKA_VERSION_CODE" -PmikaBeta=false --no-build-cache --no-daemon --stacktrace
           APK_DIR="app/build/outputs/apk/forkRelease"
           UNIVERSAL="$(find "$APK_DIR" -type f -iname '*universal*.apk' -print -quit)"
           ARM64="$(find "$APK_DIR" -type f -iname '*arm64-v8a*.apk' -print -quit)"
@@ -123,40 +123,11 @@ jobs:
             "$SIGNER" verify "Mika-v$MIKA_VERSION.apk"
             "$SIGNER" verify "Mika-v$MIKA_VERSION-arm64.apk"
             "$SIGNER" verify instrumentation.apk
-            sha256sum "Mika-v$MIKA_VERSION.apk" "Mika-v$MIKA_VERSION-arm64.apk" instrumentation.apk > SHA256SUMS
+            sha256sum "Mika-v$MIKA_VERSION.apk" "Mika-v$MIKA_VERSION-arm64.apk" > SHA256SUMS
           )
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/mika-fork-release.p12"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ${{ steps.version.outputs.artifact }}
-          path: |
-            release-assets/Mika-v*.apk
-            release-assets/instrumentation.apk
-            release-assets/SHA256SUMS
-          retention-days: 1
-          if-no-files-found: error
-
-  verify-device:
-    needs: sign
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      MIKA_VERSION: ${{ needs.sign.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: ${{ needs.sign.outputs.artifact }}
-          path: release-assets
       - name: Complete a task in the signed APK on Android 16
         shell: bash
         run: |
@@ -164,8 +135,20 @@ jobs:
           source tools/release/boot-android-36.sh
           bash tools/release/verify-task-run.sh "release-assets/Mika-v$MIKA_VERSION.apk" "release-assets/Mika-v$MIKA_VERSION-arm64.apk" release-assets/instrumentation.apk
 
+      - name: Remove signed instrumentation package
+        if: always()
+        run: rm -f release-assets/instrumentation.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.version.outputs.artifact }}
+          path: |
+            release-assets/Mika-v*.apk
+            release-assets/SHA256SUMS
+          retention-days: 1
+          if-no-files-found: error
+
   publish:
-    needs: [sign, verify-device]
+    needs: sign
     permissions:
       contents: write
     runs-on: ubuntu-latest
