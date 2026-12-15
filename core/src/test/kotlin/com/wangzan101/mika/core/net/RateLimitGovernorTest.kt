@@ -1,6 +1,9 @@
 package com.wangzan101.mika.core.net
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import org.junit.After
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,6 +12,21 @@ import org.junit.Test
 
 class RateLimitGovernorTest {
     @Before fun clear() = RateLimitGovernor.reset()
+
+    @After fun restoreClock() = RateLimitGovernor.reset()
+
+    @Test fun oldWaiterHonorsNewerWindow() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
+        RateLimitGovernor.reportRateLimited("m", 1_000L)
+        val waiter = launch { RateLimitGovernor.awaitClear("m") }
+        advanceTimeBy(500L)
+        RateLimitGovernor.reportRateLimited("m", 2_000L)
+        advanceTimeBy(600L)
+        assertTrue(waiter.isActive)
+        assertEquals(1_400L, RateLimitGovernor.remainingMs("m"))
+        waiter.join()
+        assertEquals(2_500L, currentTime)
+    }
 
     @Test fun retryAfterIsUsedAndCapped() {
         assertEquals(5_000L, RateLimitGovernor.reportRateLimited("m", 5_000L))
@@ -41,6 +59,7 @@ class RateLimitGovernorTest {
     }
 
     @Test fun awaitClearWaitsAndConsumes() = runTest {
+        RateLimitGovernor.reset { testScheduler.currentTime }
         RateLimitGovernor.reportRateLimited("m", 5_000L)
         val start = currentTime
         RateLimitGovernor.awaitClear("m")
