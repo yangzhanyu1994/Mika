@@ -124,6 +124,48 @@ class McpServerStoreTest {
         }
     }
 
+    @Test fun settingsDiscoveryDecryptsAwayFromCallerAndPersistsTheCombinedCatalog() = runBlocking {
+        val caller = Thread.currentThread()
+        val readsOnCaller = AtomicInteger()
+        val cipher = object : KeyCipher {
+            override fun encrypt(plain: ByteArray) = plain.reversedArray()
+            override fun decrypt(data: ByteArray): ByteArray {
+                if (Thread.currentThread() === caller) readsOnCaller.incrementAndGet()
+                return data.reversedArray()
+            }
+        }
+        val server = MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val id = body["id"] ?: return MockResponse().setResponseCode(202)
+                val result = when ((body["method"] as? JsonPrimitive)?.contentOrNull) {
+                    "initialize" -> """{"protocolVersion":"2025-03-26","serverInfo":{"name":"demo"}}"""
+                    "tools/list" -> """{"tools":[{"name":"search","inputSchema":{"type":"object"}}]}"""
+                    else -> return MockResponse().setResponseCode(202)
+                }
+                return MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
+            }
+        }
+        server.start()
+        try {
+            val s = McpServerStore(tmp.root, cipher, OkHttpClient())
+            val url = server.url("/mcp").newBuilder().host("127.0.0.1").build().toString()
+            val ids = listOf("A", "B").map {
+                s.add(McpServerConfig(name = it, url = url, allowLocalHttp = true), "synthetic").getOrThrow().id
+            }
+            readsOnCaller.set(0)
+            s.probeOnSettingsOpen(5_000)
+            assertEquals(0, readsOnCaller.get())
+            assertTrue(ids.all { s.health.value[it]?.probe == McpProbe.Connected })
+            val snapshot = Json.parseToJsonElement(File(tmp.root, "mcp-catalogs.json").readText()).jsonObject
+            assertEquals(ids.toSet(), snapshot.keys)
+        } finally {
+            server.shutdown()
+        }
+    }
+
     @Test fun settingsOpenOnlyDiscoversEnabledNetworkToolsAndRespectsOptOut() = runBlocking {
         val server = MockWebServer().also { it.start() }
         try {

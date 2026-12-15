@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -205,7 +206,14 @@ class McpServerStore(
         return null
     }
 
-    suspend fun test(config: McpServerConfig, workspace: String = SETTINGS_WORKSPACE): Result<McpTestResult> {
+    suspend fun test(config: McpServerConfig, workspace: String = SETTINGS_WORKSPACE): Result<McpTestResult> =
+        withContext(Dispatchers.IO) { testOne(config, workspace) }
+
+    private suspend fun testOne(
+        config: McpServerConfig,
+        workspace: String,
+        batch: MutableMap<McpServerConfig, CachedCatalog>? = null,
+    ): Result<McpTestResult> {
         validate(config)?.let { return Result.failure(IllegalArgumentException(it)) }
         val headers = try {
             authHeaders(config)
@@ -233,7 +241,7 @@ class McpServerStore(
                 else -> null
             }
             val result = McpTestResult(name, instructions, endpoint.tools().map { it.name })
-            cacheCatalog(config.id, endpoint)
+            if (batch == null) cacheCatalog(config.id, endpoint) else batch[config] = CachedCatalog.from(endpoint)
             _health.update { it + (config.id to McpHealth(true, null, result.tools, System.currentTimeMillis())) }
             Result.success(result)
         } finally {
@@ -242,8 +250,25 @@ class McpServerStore(
     }
 
     /** 刷新所有启用 server 的状态(并行)。 */
-    suspend fun testAll() = coroutineScope {
-        _servers.value.filter { it.enabled }.map { config -> async { test(config) } }.awaitAll()
+    suspend fun testAll() = withContext(Dispatchers.IO) {
+        testBatch(_servers.value.filter { it.enabled })
+    }
+
+    /** Discovery for N servers writes at most one snapshot; discard stale results after edits. */
+    private suspend fun testBatch(enabled: List<McpServerConfig>): List<Result<McpTestResult>> {
+        val batch = ConcurrentHashMap<McpServerConfig, CachedCatalog>()
+        return try {
+            coroutineScope { enabled.map { config -> async { testOne(config, SETTINGS_WORKSPACE, batch) } }.awaitAll() }
+        } finally {
+            synchronized(this) {
+                var changed = false
+                for ((config, catalog) in batch) {
+                    if (_servers.value.none { it === config }) continue
+                    if (catalogs.put(config.id, catalog) != catalog) changed = true
+                }
+                if (changed) saveCatalogs()
+            }
+        }
     }
 
     /** 启动时自动探测。缺文件时默认开。探测结果只来自这次连接，不读旧健康缓存。 */
@@ -255,7 +280,7 @@ class McpServerStore(
     }
 
     /** 打开设置时刷新已启用的网络连接；尊重现有自动刷新开关，不在浏览设置时启动本地进程。 */
-    suspend fun probeOnSettingsOpen(budgetMs: Long = 12_000) {
+    suspend fun probeOnSettingsOpen(budgetMs: Long = 12_000): Unit = withContext(Dispatchers.IO) {
         if (refreshOnStart()) probeEnabled(budgetMs, networkOnly = true)
     }
 
@@ -277,7 +302,7 @@ class McpServerStore(
             _health.update { it + checking }
             try {
                 val completed = withTimeoutOrNull(budgetMs) {
-                    coroutineScope { enabled.map { config -> async { test(config) } }.awaitAll() }
+                    withContext(Dispatchers.IO) { testBatch(enabled) }
                     true
                 } ?: false
                 if (!completed) _health.update { current ->

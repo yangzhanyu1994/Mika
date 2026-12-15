@@ -451,22 +451,23 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         )
     }
 
-    /** 播放工作区里的一段音频(生成结果);读不到时什么都不做。 */
+    /** 后台读取工作区音频;文件已被清理时只提示播放失败。 */
     private suspend fun playWorkspaceAudio(conversationId: String, path: String) {
         val prefix = com.wangzan101.mika.core.workspace.SandboxPaths.WORKSPACE + "/"
         if (!path.startsWith(prefix)) return
         val rel = path.removePrefix(prefix)
         if (rel.isEmpty() || rel.split('/').any { it.isEmpty() || it == "." || it == ".." }) return
-        val dirs = com.wangzan101.mika.cap.sandbox.SandboxDirs(this)
-        val bytes = dirs.tree.shared {
-            dirs.gate.openRead(dirs.workspace(conversationId), rel).use { g ->
-                if (g.size > 20L * 1024 * 1024) null else g.read(0, g.size.toInt())
-            }
-        } ?: return
         val mime = android.webkit.MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(path.substringAfterLast('.', "").lowercase())
             ?.takeIf { it.startsWith("audio/") } ?: "audio/wav"
-        voicePlayer.play(bytes, mime)
+        voicePlayer.playHistory(mime, getString(R.string.voice_play_failed, getString(R.string.retry))) {
+            val dirs = com.wangzan101.mika.cap.sandbox.SandboxDirs(this)
+            dirs.tree.shared {
+                dirs.gate.openRead(dirs.workspace(conversationId), rel).use { g ->
+                    if (g.size !in 1L..(20L * 1024 * 1024)) null else g.read(0, g.size.toInt())
+                }
+            }
+        }
     }
 
     /** 合成一句话并在本机播放;总开关关闭或没配置声音模型时跳过。 */
@@ -595,6 +596,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
 
     override fun onCreate() {
         super.onCreate()
+        com.wangzan101.mika.backup.BackupEngine.recoverInterruptedRestore(this)
         scope.launch(com.wangzan101.mika.memory.MemoryMaintenance.dispatcher) {
             runCatching { memory.maintenance.schedule() }
         }
@@ -642,7 +644,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         ) proactive.start(paused = quit)
         if (!quit) scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         if (!quit) com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
-        com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
+        com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope, flags.quitChanges())
         // 先对一下设备时区;退出期间不排闹钟,重新打开时再补排
         if (!quit) scope.launch(Dispatchers.IO) { runCatching { TriggerRuntime.syncTimeZone(this@MikaApp); TriggerRuntime.rearm(this@MikaApp) } }
         // 给电脑跑的「经 USB 连接」脚本;顺带清掉上次开机留下的 USB 连接信息
@@ -678,7 +680,7 @@ class MikaApp : Application(), WebOwner, SandboxOwner, TaskEnvironment.Owner, Ph
         ) proactive.start(paused = false)
         scope.launch(Dispatchers.IO) { runCatching { com.wangzan101.mika.miniapp.NoticeFeedListener.sync(this@MikaApp) } }
         com.wangzan101.mika.proactive.NoticeBriefRuntime.rearm(this)
-        com.wangzan101.mika.settings.McpStartupRefresh(mcpServers).launch(scope)
+        // The process-wide quitChanges collector resumes MCP discovery exactly once.
         scope.launch(Dispatchers.IO) {
             runCatching {
                 TriggerRuntime.syncTimeZone(this@MikaApp)

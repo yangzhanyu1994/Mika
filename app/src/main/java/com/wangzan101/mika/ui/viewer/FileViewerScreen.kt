@@ -79,10 +79,9 @@ import com.wangzan101.mika.ui.theme.MikaIcons
 import com.wangzan101.mika.ui.theme.MikaShapes
 import com.wangzan101.mika.ui.theme.MikaTheme
 import com.wangzan101.mika.ui.theme.MikaType
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -251,32 +250,51 @@ private fun PictureView(bitmap: Bitmap) {
 
 // ---------- PDF ----------
 
-/** 打开的 PDF:各页的原始尺寸先读好(排版占位用),画页时一页一页来(渲染器同时只能开一页)。 */
-private class PdfDoc(private val fd: ParcelFileDescriptor) {
-    private val renderer = PdfRenderer(fd)
+/** Do not open every page before the first frame. Only visible pages are measured/rendered. */
+private class PdfDoc private constructor(private val renderer: PdfRenderer, val count: Int) {
     private val lock = Mutex()
-    val sizes: List<IntSize> = (0 until renderer.pageCount).map { i -> renderer.openPage(i).use { IntSize(it.width, it.height) } }
+    private var closed = false
 
-    suspend fun render(index: Int, widthPx: Int): Bitmap = lock.withLock {
-        withContext(Dispatchers.IO) {
-            renderer.openPage(index).use { page ->
-                val height = (widthPx.toFloat() * page.height / page.width).roundToInt().coerceAtLeast(1)
-                Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888).also {
-                    it.eraseColor(android.graphics.Color.WHITE)
-                    page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                }
+    companion object {
+        fun open(fd: ParcelFileDescriptor): PdfDoc {
+            // PdfRenderer takes ownership only after successful construction.
+            val renderer = try { PdfRenderer(fd) } catch (failure: Throwable) {
+                runCatching { fd.close() }
+                throw failure
+            }
+            return try {
+                val count = renderer.pageCount
+                require(count > 0)
+                PdfDoc(renderer, count)
+            } catch (failure: Throwable) {
+                runCatching { renderer.close() }
+                throw failure
             }
         }
     }
 
-    /** 等手上这一页画完再关。 */
-    fun close() {
-        CoroutineScope(Dispatchers.IO).launch {
-            lock.withLock {
-                runCatching { renderer.close() }
-                runCatching { fd.close() }
+    suspend fun render(index: Int, widthPx: Int): Bitmap = lock.withLock {
+        check(!closed)
+        renderer.openPage(index).use { page ->
+            val height = (widthPx.toFloat() * page.height / page.width).roundToInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(android.graphics.Color.WHITE)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
+            } catch (failure: Throwable) {
+                bitmap.recycle()
+                throw failure
             }
         }
+    }
+
+    suspend fun close() = lock.withLock {
+        if (!closed) {
+            closed = true
+            runCatching { renderer.close() }
+        }
+        Unit
     }
 }
 
@@ -285,11 +303,20 @@ private class PdfDoc(private val fd: ParcelFileDescriptor) {
 private fun PdfView(uri: Uri, openElsewhere: () -> Unit) {
     val context = LocalContext.current
     val doc by produceState<Result<PdfDoc>?>(null, uri) {
-        val opened = withContext(Dispatchers.IO) {
-            runCatching { PdfDoc(context.contentResolver.openFileDescriptor(uri, "r") ?: error("打不开 $uri")) }
+        value = null
+        try {
+            withViewerResource(
+                open = { PdfDoc.open(context.contentResolver.openFileDescriptor(uri, "r") ?: error("PDF unavailable")) },
+                close = { it.close() },
+            ) { opened ->
+                value = Result.success(opened)
+                awaitCancellation()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            value = Result.failure(e)
         }
-        value = opened
-        try { awaitCancellation() } finally { opened.getOrNull()?.close() }
     }
     val d = doc
     when {
@@ -312,11 +339,11 @@ private fun PdfPages(doc: PdfDoc) {
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            itemsIndexed(doc.sizes) { index, size -> PdfPage(doc, index, size) }
+            items(doc.count) { index -> PdfPage(doc, index) }
         }
-        if (doc.sizes.isNotEmpty()) {
+        if (doc.count > 0) {
             Text(
-                "${current + 1} / ${doc.sizes.size}",
+                "${current + 1} / ${doc.count}",
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 12.dp)
                     .background(c.ink.copy(alpha = 0.72f), MikaShapes.Pill).padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MikaType.Label, color = c.bg,
@@ -333,21 +360,36 @@ private fun currentPage(list: LazyListState): Int {
 }
 
 @Composable
-private fun PdfPage(doc: PdfDoc, index: Int, size: IntSize) {
+private fun PdfPage(doc: PdfDoc, index: Int) {
     val c = MikaTheme.colors
+    var ratio by remember(doc, index) { mutableFloatStateOf(0.7071f) }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().aspectRatio(size.width.toFloat() / size.height.coerceAtLeast(1))
+        Modifier.fillMaxWidth().aspectRatio(ratio)
             .background(Color.White).border(0.5.dp, c.edge),
     ) {
         val widthPx = constraints.maxWidth
-        val bitmap by produceState<Bitmap?>(null, doc, index, widthPx) {
+        val bitmap by produceState<Result<Bitmap>?>(null, doc, index, widthPx) {
+            value = null
             if (widthPx <= 0) return@produceState
-            val b = runCatching { doc.render(index, widthPx) }.getOrNull() ?: return@produceState
-            value = b
-            // 滑出列表或尺寸变了:先撤下再回收,别让界面画到已回收的位图
-            try { awaitCancellation() } finally { value = null; b.recycle() }
+            try {
+                withViewerResource(
+                    open = { doc.render(index, widthPx) },
+                    close = { it.recycle() },
+                ) { b ->
+                    ratio = b.width.toFloat() / b.height
+                    value = Result.success(b)
+                    try { awaitCancellation() } finally { value = null }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                value = Result.failure(e)
+            }
         }
-        bitmap?.let { b ->
+        if (bitmap?.isFailure == true) {
+            Text(stringResource(R.string.viewer_read_error), color = Color.DarkGray)
+        }
+        bitmap?.getOrNull()?.let { b ->
             val image = remember(b) { b.asImageBitmap() }
             Image(image, stringResource(R.string.viewer_page, index + 1), Modifier.fillMaxSize())
         }

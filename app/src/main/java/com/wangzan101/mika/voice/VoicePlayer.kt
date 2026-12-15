@@ -10,6 +10,7 @@ import android.media.MediaPlayer
 import androidx.annotation.MainThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,27 @@ class VoicePlayer(private val context: Context) {
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
+
+    /** Claim first, then read off the main thread. A later tap/stop always wins. */
+    internal suspend fun playHistory(
+        mime: String,
+        failed: String,
+        read: suspend () -> ByteArray?,
+    ): Unit = withContext(Dispatchers.Main.immediate) {
+        active?.release(VoicePlayback.Idle)
+        active = this@VoicePlayer
+        val request = ++generation
+        _state.value = VoicePlayback.Loading
+        try {
+            val bytes = readAudioOrNull(read)
+            if (owns(request)) {
+                if (bytes == null) release(VoicePlayback.Error(failed))
+                else play(bytes, mime)
+            }
+        } finally {
+            if (owns(request)) release(VoicePlayback.Idle)
+        }
+    }
 
     /** 播一段合成好的音频;格式从 [mime] 猜扩展名,MediaPlayer 按文件内容解码。 */
     suspend fun play(bytes: ByteArray, mime: String) = withContext(Dispatchers.Main.immediate) {
@@ -105,16 +127,18 @@ class VoicePlayer(private val context: Context) {
         sampleRate: Int,
         producer: suspend (writeChunk: suspend (ShortArray) -> Unit) -> Unit,
     ): Boolean {
-        val request: Long
-        withContext(Dispatchers.Main.immediate) {
-            active?.release(VoicePlayback.Idle)
-            active = this@VoicePlayer
-            request = ++generation
-            _state.value = VoicePlayback.Loading
-        }
+        var request = 0L
+        var claimed = false
         var track: AudioTrack? = null
         var focusReq: AudioFocusRequest? = null
         try {
+            withContext(Dispatchers.Main.immediate) {
+                active?.release(VoicePlayback.Idle)
+                active = this@VoicePlayer
+                request = ++generation
+                claimed = true
+                _state.value = VoicePlayback.Loading
+            }
             return withContext(Dispatchers.IO) {
                 val minBuf = AudioTrack.getMinBufferSize(
                     sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -156,7 +180,6 @@ class VoicePlayer(private val context: Context) {
                     }
                     .build()
                 if (audioManager.requestAudioFocus(req) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                    runCatching { created.release() }
                     failOnMain(request, "audio focus is not available")
                     return@withContext false
                 }
@@ -165,6 +188,9 @@ class VoicePlayer(private val context: Context) {
                     if (owns(request)) {
                         streamTrack = created
                         focus = req
+                        // From here only release() owns these resources.
+                        track = null
+                        focusReq = null
                     }
                 }
                 if (!owns(request)) return@withContext false
@@ -182,22 +208,16 @@ class VoicePlayer(private val context: Context) {
                     }
                     var off = 0
                     while (off < samples.size && owns(request) && isActive) {
-                        val written = created.write(samples, off, samples.size - off, AudioTrack.WRITE_BLOCKING)
-                        if (written < 0) break
+                        val written = created.write(samples, off, samples.size - off, AudioTrack.WRITE_NON_BLOCKING)
+                        check(written >= 0) { "audio write failed" }
                         off += written
                         totalFrames += written
                         if (written == 0) delay(10)
                     }
                 }
                 if (started && totalFrames > 0L && owns(request) && isActive) {
-                    runCatching { created.stop() }
-                    var waitedMs = 0
-                    while (owns(request) && isActive && waitedMs < 4_000) {
-                        val head = created.playbackHeadPosition.toLong() and 0xFFFF_FFFFL
-                        if (head >= totalFrames) break
-                        delay(30)
-                        waitedMs += 30
-                    }
+                    // stop() resets the playback head. Wait for the last frame first.
+                    awaitPcmTail(totalFrames, { owns(request) }) { created.playbackHeadPosition }
                 }
                 withContext(Dispatchers.Main.immediate) {
                     if (owns(request)) release(VoicePlayback.Idle)
@@ -205,15 +225,13 @@ class VoicePlayer(private val context: Context) {
                 started
             }
         } catch (ce: CancellationException) {
-            withContext(Dispatchers.Main.immediate) {
-                if (owns(request)) release(VoicePlayback.Idle)
-            }
             throw ce
         } catch (e: Exception) {
             failOnMain(request, e.message ?: "cannot play audio")
             return false
         } finally {
-            if (!owns(request)) {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                if (claimed && owns(request)) release(VoicePlayback.Idle)
                 runCatching { track?.release() }
                 focusReq?.let { runCatching { audioManager.abandonAudioFocusRequest(it) } }
             }
@@ -277,7 +295,7 @@ class VoicePlayer(private val context: Context) {
 
     private companion object {
         // All accesses are on the Android main thread. Each surface keeps its own UI state.
-        var active: VoicePlayer? = null
+        @Volatile var active: VoicePlayer? = null
     }
 
     private fun extensionOf(mime: String): String = when (mime.substringAfter('/', "").lowercase()) {
