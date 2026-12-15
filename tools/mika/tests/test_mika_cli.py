@@ -134,10 +134,14 @@ elif args == ["get-state"]:
     if cfg.get("get_state_fails"):
         sys.exit(1)
     print("device")
-elif args[:2] == ["shell", "sh"]:
-    print("bootstrap " + cfg["info"]["token"])
-    sys.exit(cfg.get("bootstrap_exit", 0))
+elif args[:3] == ["shell", "am", "start-foreground-service"]:
+    if cfg.get("service_denied"):
+        print("Error: permission denial " + cfg["info"]["token"], file=sys.stderr)
+    sys.exit(cfg.get("service_exit", 0))
 elif args[:2] == ["shell", "cat"]:
+    if cfg.pop("cat_fails_once", False):
+        Path(os.environ["FAKE_ADB_CONFIG"]).write_text(json.dumps(cfg))
+        sys.exit(1)
     if cfg.get("cat_fails"):
         sys.exit(1)
     print(json.dumps(cfg["info"]))
@@ -410,7 +414,10 @@ else:
             self.assertIn(["-s", "phone-a", "forward", "tcp:0", "tcp:8765"], calls())
             self.assertEqual(["-s", "phone-a", "forward", "--remove", "tcp:" + str(server.server_port)], calls()[-1])
             root = "/sdcard/Android/data/com.wangzan101.mika/files"
-            self.assertIn(["-s", "phone-a", "shell", "sh", root + "/connect-computer.sh"], calls())
+            self.assertIn(["-s", "phone-a", "shell", "am", "start-foreground-service",
+                           "-n", "com.wangzan101.mika/com.wangzan101.mika.mcp.McpService",
+                           "-a", "com.wangzan101.mika.mcp.USB_ON"], calls())
+            self.assertFalse(any("sh" in call for call in calls()))
             self.assertIn(["-s", "phone-a", "shell", "cat", root + "/mcp-usb.json"], calls())
 
     def test_adb_targets_the_selected_mika_package(self):
@@ -424,9 +431,10 @@ else:
             self.assertEqual(0, result.returncode, body)
             result, body = self.invoke("--package", package, "task", "status", "t1", "--adb", str(adb), env=env)
             self.assertEqual(0, result.returncode, body)
-            package_calls = [call[2:] for call in calls() if call[2:4] in (["shell", "sh"], ["shell", "cat"])]
+            package_calls = [call[2:] for call in calls() if call[2:4] in (["shell", "am"], ["shell", "cat"])]
             self.assertEqual([
-                ["shell", "sh", root + "/connect-computer.sh"],
+                ["shell", "am", "start-foreground-service", "-n", package + "/com.wangzan101.mika.mcp.McpService",
+                 "-a", "com.wangzan101.mika.mcp.USB_ON"],
                 ["shell", "cat", root + "/mcp-usb.json"],
                 ["shell", "cat", root + "/mcp-usb.json"],
             ], package_calls)
@@ -505,9 +513,25 @@ else:
             self.assertNotEqual(0, result.returncode)
             self.assertEqual(["-s", "phone-a", "forward", "--remove", "tcp:" + str(server.server_port)], calls()[-1])
 
-    def test_bootstrap_failure_does_not_expose_script_output(self):
+    def test_connect_waits_for_publication_without_restarting_service(self):
         with api() as server:
-            adb, env, _, calls = self.fake_adb(server, bootstrap_exit=1)
+            adb, env, _, calls = self.fake_adb(server, cat_fails_once=True)
+            result, body = self.invoke("connect", "--adb", str(adb), "--package", "com.wangzan101.mika.fork", env=env)
+            self.assertEqual(0, result.returncode, body)
+            self.assertEqual(1, sum("start-foreground-service" in call for call in calls()))
+            self.assertEqual(2, sum("cat" in call for call in calls()))
+
+    def test_service_denial_never_uses_existing_file_or_fallback(self):
+        with api() as server:
+            adb, env, _, calls = self.fake_adb(server, service_denied=True)
+            result, body = self.invoke("connect", "--adb", str(adb), env=env)
+            self.assertEqual("adb", body["error"]["code"])
+            self.assertNotIn(TOKEN, result.stdout + result.stderr)
+            self.assertFalse(any("cat" in call or "sh" in call or "forward" in call for call in calls()))
+
+    def test_service_failure_does_not_expose_output(self):
+        with api() as server:
+            adb, env, _, calls = self.fake_adb(server, service_exit=1)
             result, body = self.invoke("connect", "--adb", str(adb), env=env)
             self.assertEqual("adb", body["error"]["code"])
             self.assertIn("open Mika once", body["error"]["message"])
@@ -574,7 +598,7 @@ else:
             adb, env, _, _ = self.fake_adb(server)
             result, body = self.invoke("connect", "--adb", str(adb), env=env)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            for line in ["starting ADB server...", "running phone bootstrap...", "contacting the phone..."]:
+            for line in ["starting ADB server...", "starting Mika USB service...", "contacting the phone..."]:
                 self.assertIn("mika: " + line, result.stderr)
             self.assertNotIn("mika:", result.stdout)
             result, _ = self.invoke("task", "run", "--goal", "quiet", server=server)

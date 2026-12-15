@@ -13,7 +13,7 @@ Do these in order, without asking the user unless a step says so.
 
 1. Pick the command. If `mika --version` works, use `mika`. Otherwise use the bundled script (skill-dir = the folder containing this SKILL.md; Python 3.10+): POSIX `python3 <skill-dir>/scripts/mika_cli.py`, Windows `py -3 <skill-dir>\scripts\mika_cli.py`. Below, `mika` means whichever you chose.
 2. Use the connection method the user picked on the phone. You cannot see the phone: if the user has not said which one, ask once.
-3. USB/ADB: `mika devices --json` lists ADB phones; run `mika connect --device SERIAL --json` for the chosen one. This enables computer access through Mika's official bootstrap script. With several phones online, ask the user which one, then keep that device for the whole task.
+3. USB/ADB: `mika devices --json` lists ADB phones; run `mika connect --device SERIAL --json` for the chosen one. This starts the selected app’s permission-protected USB service directly. Do not run phone storage scripts. If phone controls are not ready, complete setup in Mika on the phone. With several phones online, ask the user which one, then keep that device for the whole task.
 4. `mika doctor --device SERIAL --json` checks connection and phone state. Only then submit tasks.
 
 Wi-Fi/private VPN: use `--url http://PHONE:8765 --token-file /path/to/token-file` (both from the user) instead of `--device`. Never print, read aloud or put token contents in a command, goal or reply.

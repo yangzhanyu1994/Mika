@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">直接操作小畫面</string>
     <string name="settings_pip_operate_sub">在小窗裡點、滑，直接控制螢幕</string>
     <string name="settings_external_schedule">允許指令碼建立排程任務</string>
-    <string name="settings_external_schedule_sub">經由廣播接受其他 App 提交的任務；每分鐘至多幾條，來源標為指令碼</string>
+    <string name="settings_external_schedule_sub">外部指令碼需向 Mika 傳送指定廣播，並附帶 --es token &lt;權杖&gt;。每分鐘最多 5 筆。</string>
+    <string name="settings_schedule_token_hint">僅提供給可信的指令碼。重設後舊權杖立即失效。</string>
+    <string name="settings_schedule_token_error">權杖無法使用，請重試或產生新權杖。</string>
     <string name="self_notify_channel">Mika 的操作</string>
     <string name="self_notify_channel_desc">Mika 開啟或讓你看的內容</string>
     <string name="self_notify_open">查看</string>

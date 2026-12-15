@@ -175,6 +175,11 @@ object TriggerRuntime {
         catch (e: Exception) { reportStartFailure(context, store, trigger, window.key, e, before = trigger) }
     }
 
+    /** Recover the original source after queuing/restart. No window or deleted plan: fail closed. */
+    @Synchronized fun externalSchedule(context: Context, windowKey: String?): Boolean {
+        return externalScheduleWindow(store(context), windowKey)
+    }
+
     @Synchronized fun sendsWechat(context: Context, windowKey: String?): Boolean {
         val key = windowKey ?: return false
         val saved = store(context)
@@ -410,3 +415,10 @@ internal fun queuedRunsForRecovery(runs: List<StoredRun>, windowKey: String): Li
 
 internal fun neverStartedScheduledRun(runs: List<StoredRun>, windowKey: String): StoredRun? =
     queuedRunsForRecovery(runs, windowKey).firstOrNull()
+
+internal fun externalScheduleWindow(saved: com.wangzan101.mika.core.trigger.TriggerStore, key: String?): Boolean {
+    val window = saved.windows().singleOrNull { it.key == key } ?: return true
+    val plan = saved.get(window.triggerId) ?: return true
+    return plan.source == com.wangzan101.mika.core.trigger.TriggerSource.External ||
+        plan.id.startsWith(ExternalSchedule.EXTERNAL_ID_PREFIX)
+}

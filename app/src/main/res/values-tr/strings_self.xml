@@ -5,7 +5,9 @@
     <string name="settings_pip_operate">Küçük görünümü doğrudan çalıştır</string>
     <string name="settings_pip_operate_sub">Ekranı kontrol etmek için küçük pencerede dokunun ve kaydırın</string>
     <string name="settings_external_schedule">Betiklerin zamanlanmış görev oluşturmasına izin ver</string>
-    <string name="settings_external_schedule_sub">Diğer uygulamalardan yayın üzerinden görev isteklerini kabul edin; dakikada en fazla birkaç tane ve betik oluşturdu olarak işaretlenir</string>
+    <string name="settings_external_schedule_sub">Mika uygulamasına yönelik yayına --es token &lt;belirteç&gt; ekleyin. Dakikada en fazla 5 istek.</string>
+    <string name="settings_schedule_token_hint">Yalnızca güvenilir betiklerle paylaşın. Yenilendiğinde eski belirteç hemen geçersiz olur.</string>
+    <string name="settings_schedule_token_error">Belirteç kullanılamıyor. Tekrar deneyin veya yenisini oluşturun.</string>
     <string name="self_notify_channel">Mika eylemleri</string>
     <string name="self_notify_channel_desc">Mika\'nın açtıkları veya görmenizi istedikleri</string>
     <string name="self_notify_open">Görüntüle</string>
