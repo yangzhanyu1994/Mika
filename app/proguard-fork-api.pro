@@ -55,3 +55,7 @@
 -keep,allowoptimization class androidx.compose.runtime.** { public *; protected *; }
 -keep,allowoptimization class androidx.compose.ui.** { public *; protected *; }
 -keep,allowoptimization class androidx.activity.ComponentActivity { public *; protected *; }
+
+# AndroidJUnitRunner shares the app's AndroidX tracing library. Preserve its entry
+# point in the tested APK so the separate instrumentation APK can start.
+-keep,allowoptimization class androidx.tracing.Trace { public *; }
