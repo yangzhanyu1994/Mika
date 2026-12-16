@@ -103,11 +103,43 @@ internal object PhoneCollect : PhoneTool {
             if (collected.size >= maxItems) { stopped = "item_limit"; break }
             if (noNewPages >= 2) { stopped = "no_new_content"; break }
             if (page == pages - 1) break
-            val scroll = sub.run(Part.ToolCall("${ctx.callId}.scroll${page + 1}", "phone_scroll", buildJsonObject {
-                put("direction", direction); put("amount", 3)
-            }.toString()))
-            if (scroll.content["ok"] != JsonPrimitive(true)) {
-                stopped = (scroll.content["error"] as? JsonPrimitive)?.contentOrNull ?: "scroll_failed"
+            suspend fun scroll(x: Int? = null, y: Int? = null, amount: Int = 3): ToolExecution {
+                val suffix = if (x == null) "" else ".gesture"
+                return sub.run(Part.ToolCall("${ctx.callId}.scroll${page + 1}$suffix", "phone_scroll", buildJsonObject {
+                    put("direction", direction); put("amount", amount)
+                    if (x != null && y != null) { put("x", x); put("y", y) }
+                }.toString()))
+            }
+            var action = scroll()
+            // An accessibility scroll can be rejected by a normal scrollable node. Only retry an
+            // explicit unsuccessful action, through the same dispatcher after a fresh screen check.
+            if (action.content["ok"] != JsonPrimitive(true) && action.content["error"] == JsonPrimitive("action_failed") &&
+                action.changed != true && !action.committed) {
+                val low = maxOf(fromY, 50)
+                val high = minOf(toY, 949)
+                // Leave room for endpoint rounding in the normalized gesture.
+                val amount = minOf(3, (high - low) / 100)
+                if (amount >= 1) {
+                    val fresh = sub.run(Part.ToolCall("${ctx.callId}.beforeGesture${page + 1}", "phone_list_elements", "{}")).content
+                    if (fresh["ok"] != JsonPrimitive(true)) {
+                        stopped = (fresh["error"] as? JsonPrimitive)?.contentOrNull ?: "read_failed"
+                        break
+                    }
+                    if (fresh["protected"] == JsonPrimitive(true) || fresh["readable"] == JsonPrimitive(false) ||
+                        fresh["imageReason"] != null || fresh["captureError"] != null ||
+                        fresh["screenChangedDuringRead"] == JsonPrimitive(true)) {
+                        stopped = "screen_needs_review"
+                        break
+                    }
+                    if ((fresh["currentApp"] as? JsonPrimitive)?.contentOrNull != app) {
+                        stopped = "app_switched"
+                        break
+                    }
+                    action = scroll(500, (low + high) / 2, amount)
+                }
+            }
+            if (action.content["ok"] != JsonPrimitive(true)) {
+                stopped = (action.content["error"] as? JsonPrimitive)?.contentOrNull ?: "scroll_failed"
                 break
             }
             scrolled++

@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import threading
 import time
@@ -9,6 +10,7 @@ from .api import ApiError
 
 TERMINAL = {"done", "failed", "cancelled"}
 KNOWN = TERMINAL | {"starting", "running", "paused", "waiting_for_answer", "waiting_on_phone"}
+_UNDELIVERED = object()
 HELP = """Mika phone assistant (paired users, private messages only)
 Send text to start a task or answer the current question shown in Feishu.
 /status Show status and results
@@ -224,6 +226,14 @@ class Bridge:
         self.store.update(peer, task_id=result["task_id"], conversation=result["conversation"], uncertain=0, notice="")
         self.reply(e, "Task submitted to the phone.\nTask: " + result["task_id"] + "\nUse /status to check or /cancel to request cancellation.")
 
+    def _send_notice(self, chat, text, key):
+        try:
+            return self.send(chat, text, key)
+        except Exception as exc:
+            # SDK errors can contain credentials or message text. Log only the type.
+            logging.error("Status notification failed (%s)", type(exc).__name__)
+            return _UNDELIVERED
+
     def poll_once(self):
         for row in self.store.execute("SELECT * FROM sessions WHERE task_id IS NOT NULL"):
             s = dict(row)
@@ -249,20 +259,28 @@ class Bridge:
                     if saved_notice == current["notice"] and (status != "waiting_for_answer" or
                             self.store.question(s["peer"], s["task_id"], notice) is not None):
                         continue
-                    sent = self.send(chat, text, hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                    sent = self._send_notice(chat, text, hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                    if sent is _UNDELIVERED:
+                        continue
                     if status == "waiting_for_answer":
                         self.store.remember_question(s["peer"], s["task_id"], notice, sent)
                     self.store.execute("UPDATE sessions SET notice=? WHERE peer=? AND task_id=?",
                                        (saved_notice, s["peer"], s["task_id"]))
             except ApiError as exc:
                 if exc.status == 404 or exc.code.startswith("incompatible") or exc.code == "unknown_task_status":
-                    current = self.store.session(s["peer"])
-                    if current["task_id"] != s["task_id"]:
-                        continue
-                    notice = "error:" + exc.code
-                    if notice != current["notice"]:
-                        self.send(chat, "Cannot track this task (" + exc.code + "). The phone may have restarted or its API changed. No task was resubmitted. Check the phone.",
-                                  hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
-                    self.store.execute("UPDATE sessions SET uncertain=1, notice=? WHERE peer=? AND task_id=?",
-                                       (notice, s["peer"], s["task_id"]))
+                    with self.session_lock:
+                        current = self.store.session(s["peer"])
+                        if current["task_id"] != s["task_id"]:
+                            continue
+                        # Keep the no-write barrier even if delivering the error notice fails.
+                        self.store.execute("UPDATE sessions SET uncertain=1 WHERE peer=? AND task_id=?",
+                                           (s["peer"], s["task_id"]))
+                        notice = "error:" + exc.code
+                        if notice != current["notice"]:
+                            sent = self._send_notice(chat, "Cannot track this task (" + exc.code + "). The phone may have restarted or its API changed. No task was resubmitted. Check the phone.",
+                                                     hashlib.sha256((s["task_id"] + notice).encode()).hexdigest())
+                            if sent is _UNDELIVERED:
+                                continue
+                            self.store.execute("UPDATE sessions SET notice=? WHERE peer=? AND task_id=?",
+                                               (notice, s["peer"], s["task_id"]))
                 # Transient read failures are retried on the next poll; never repeat writes.

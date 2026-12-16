@@ -1,5 +1,10 @@
 ### 近期版本更新说明
 
+#### [v0.2.68](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.68) · 2026-12-17
+
+- **多屏采集遇到滚动失败时可继续**：只有普通滚动明确失败，且复核仍是原应用的正常界面，才在指定区域内试一次普通滑动。不改变权限或受保护页面的停机规则。参考上游 [#1384](https://github.com/wangzan101/Mika/pull/1384)。
+- **飞书通知互不阻塞**：一条通知发送失败时继续处理其他会话；失败通知不会标作送达，状态不明时不会重发任务。改编自上游 [#1372](https://github.com/wangzan101/Mika/pull/1372)。
+
 #### [v0.2.67](https://github.com/yangzhanyu1994/Mika/releases/tag/v0.2.67) · 2026-12-16
 
 - **应用分类漏掉后可补齐**：手动刷新并确认后，可重试之前失败或遗漏的分类；保留手动分类和已有权限。改编自上游 [#1357](https://github.com/wangzan101/Mika/pull/1357)。

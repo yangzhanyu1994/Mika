@@ -118,6 +118,97 @@ class PhoneAutomationToolsTest {
         assertFalse(result["truncated"]!!.jsonPrimitive.content.toBoolean())
     }
 
+    private suspend fun collectWithScrollFallback(
+        failure: String = "action_failed",
+        refreshedApp: String = "com.example.app",
+        protected: Boolean = false,
+        committed: Boolean = false,
+        initialChanged: Boolean? = null,
+        gestureFailure: String? = null,
+        fromY: Int = 100,
+        toY: Int = 900,
+    ): Pair<JsonObject, List<Part.ToolCall>> {
+        val dispatcher = toolDispatcher(FakeScreen())
+        val calls = mutableListOf<Part.ToolCall>()
+        var reads = 0
+        dispatcher.ctx.sub = SubActions { call ->
+            calls += call
+            if (call.name == "phone_scroll") {
+                val args = Json.parseToJsonElement(call.argsJson).jsonObject
+                val error = if ("x" !in args) failure else gestureFailure
+                ToolExecution(buildJsonObject {
+                    put("ok", error == null)
+                    if (error != null) put("error", error)
+                }, changed = if ("x" !in args) initialChanged else null,
+                    committed = "x" !in args && committed)
+            } else {
+                val recheck = call.id.endsWith(".beforeGesture1")
+                val names = if (!recheck && reads++ > 0) listOf("乙", "丙") else listOf("甲", "乙")
+                ToolExecution(buildJsonObject {
+                    put("ok", true); put("currentApp", if (recheck) refreshedApp else "com.example.app")
+                    put("protected", recheck && protected)
+                    put("elements", JsonArray(names.mapIndexed { i, name -> buildJsonObject {
+                        put("name", name)
+                        val y = fromY + 10 + i * 25
+                        put("bounds", JsonArray(listOf(0, y, 999, y + 20).map(::JsonPrimitive)))
+                    } }))
+                })
+            }
+        }
+        val args = Args(PhoneCollect.def, buildJsonObject {
+            put("direction", "down"); put("pages", 2); put("fromY", fromY); put("toY", toY)
+        })
+        return PhoneCollect.execute(args, dispatcher.ctx).content to calls
+    }
+
+    @Test fun collectRetriesOnceWithoutCountingPreflightAndDeduplicatesText() = runTest {
+        val (result, calls) = collectWithScrollFallback()
+        assertEquals(listOf("phone_list_elements", "phone_scroll", "phone_list_elements", "phone_scroll",
+            "phone_list_elements"), calls.map { it.name })
+        val gesture = Json.parseToJsonElement(calls[3].argsJson).jsonObject
+        assertEquals(JsonPrimitive(500), gesture["x"])
+        assertEquals(JsonPrimitive(500), gesture["y"])
+        assertEquals(JsonPrimitive(3), gesture["amount"])
+        assertEquals(JsonPrimitive(2), result["pagesInspected"])
+        assertEquals(JsonPrimitive(1), result["scrolls"])
+        assertTrue(result["text"]!!.jsonPrimitive.content.contains("甲\n乙\n丙"))
+    }
+
+    @Test fun collectNeverRetriesDenialCommittedChangesOrTinyRegion() = runTest {
+        val results = listOf(
+            collectWithScrollFallback(failure = "forbidden") to "forbidden",
+            collectWithScrollFallback(committed = true) to "action_failed",
+            collectWithScrollFallback(initialChanged = true) to "action_failed",
+            collectWithScrollFallback(fromY = 130, toY = 200) to "action_failed",
+        )
+        for ((attempt, reason) in results) {
+            assertEquals(JsonPrimitive(reason), attempt.first["stoppedBecause"])
+            assertEquals(listOf("phone_list_elements", "phone_scroll"), attempt.second.map { it.name })
+        }
+    }
+
+    @Test fun collectChecksSameUnprotectedAppBeforeGesture() = runTest {
+        val cases = listOf(
+            collectWithScrollFallback(refreshedApp = "com.example.other") to "app_switched",
+            collectWithScrollFallback(protected = true) to "screen_needs_review",
+        )
+        for ((attempt, reason) in cases) {
+            assertEquals(JsonPrimitive(reason), attempt.first["stoppedBecause"])
+            assertEquals(listOf("phone_list_elements", "phone_scroll", "phone_list_elements"),
+                attempt.second.map { it.name })
+        }
+    }
+
+    @Test fun collectDoesNotLoopAfterFailedGestureAndKeepsGestureInRegion() = runTest {
+        val (result, calls) = collectWithScrollFallback(gestureFailure = "action_failed", fromY = 210, toY = 385)
+        assertEquals(JsonPrimitive("action_failed"), result["stoppedBecause"])
+        assertEquals(JsonPrimitive(0), result["scrolls"])
+        assertEquals(4, calls.size)
+        val gesture = Json.parseToJsonElement(calls.last().argsJson).jsonObject
+        assertEquals(JsonPrimitive(1), gesture["amount"])
+        assertEquals(JsonPrimitive(297), gesture["y"])
+    }
+
     @Test fun collectInterleavesOcrOnlyLinesInVisualOrder() = runTest {
         val dispatcher = toolDispatcher(FakeScreen())
         dispatcher.ctx.sub = SubActions {
