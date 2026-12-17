@@ -74,6 +74,53 @@ class PlanEditorTest {
         assertEquals(Instant.parse("2026-11-27T01:00:00Z").toEpochMilli(), edited.nextAtMs)
     }
 
+    @Test fun textEditsRetainAWaitingIdleOccurrenceAndDispatchItOnlyOnce() {
+        val due = Instant.parse("2026-11-20T00:00:00Z").toEpochMilli()
+        val savedAt = due + 30 * 60_000L
+        val idleAt = savedAt + 5 * 60_000L
+        val original = TriggerDefinition(
+            "plan", "thread", "old goal", due, idleOnly = true,
+            calendarTime = "08:00", calendarZone = zone,
+        )
+        val store = MemoryTriggerStore()
+        store.upsert(original)
+        var idle = false
+        val dispatched = mutableListOf<Pair<Long, String>>()
+        val engine = TriggerEngine(store, {}, isIdle = { idle }) { trigger, window ->
+            dispatched += window.dueAtMs to trigger.goal
+        }
+
+        engine.fire(due)
+        assertTrue(store.windows().isEmpty())
+        val draft = original.toPlanDraft().copy(content = "new goal")
+        val edited = editedTrigger(draft, original, "unused", "unused", savedAt)
+        assertTrue(store.edit(edited, original))
+        assertEquals(due, store.get("plan")!!.nextAtMs)
+        engine.fire(savedAt)
+        assertTrue(dispatched.isEmpty())
+
+        idle = true
+        engine.fire(idleAt)
+        engine.fire(idleAt + 1)
+        assertEquals(listOf(due to "new goal"), dispatched)
+        assertEquals(Instant.parse("2026-11-21T00:00:00Z").toEpochMilli(), store.get("plan")!!.nextAtMs)
+    }
+
+    @Test fun changedRulesDoNotReviveAnElapsedIdleOccurrence() {
+        val due = Instant.parse("2026-11-20T00:00:00Z").toEpochMilli()
+        val now = due + 30 * 60_000L
+        val original = TriggerDefinition(
+            "plan", "thread", "goal", due, idleOnly = true,
+            calendarTime = "08:00", calendarZone = zone,
+        )
+        val draft = original.toPlanDraft().copy(content = "new goal")
+        for (changed in listOf(draft.copy(whenIdle = false), draft.copy(enabled = false), draft.copy(condition = "new condition"))) {
+            assertTrue(editedTrigger(changed, original, "unused", "unused", now).nextAtMs > now)
+        }
+        assertTrue(editedTrigger(draft, original.copy(enabled = false), "unused", "unused", now).nextAtMs > now)
+        assertTrue(editedTrigger(draft, original, "unused", "unused", now, preserveFutureCalendarStart = false).nextAtMs > now)
+    }
+
     @Test fun editsWithoutChangingOwnershipOrUnrelatedConditionHistory() {
         val original = TriggerDefinition(
             "plan", "thread", "old", now + 60_000,
