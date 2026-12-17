@@ -145,9 +145,11 @@ fun editedTrigger(
             } catch (e: Exception) {
                 invalid(PlanValidation.InvalidClock)
             }
-            // Text-only edits must not bring a deliberately delayed first occurrence forward.
+            // Keep an unchanged future slot, or an elapsed idle-only slot still waiting to be claimed.
             val originalStart = original?.takeIf {
-                preserveFutureCalendarStart && it.nextAtMs > nowMs && it.matchesCalendarRule(clocks, zone.id, days)
+                preserveFutureCalendarStart && it.matchesCalendarRule(clocks, zone.id, days) &&
+                    (it.nextAtMs > nowMs || (it.enabled && draft.enabled && it.idleOnly && draft.whenIdle &&
+                        it.conditionGoal == condition && (it.reminderText != null) == draft.reminder))
             }?.nextAtMs
             nextAt = originalStart ?: nextCalendarAt(clocks, zone.id, days, nowMs)
             calendarTime = clocks.first()
